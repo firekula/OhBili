@@ -24,6 +24,7 @@ import { ApiManager } from '@ohos/common';
 import { BLog } from '@ohos/common';
 import { ArchiveStatResponse } from '@ohos/common';
 import { PlayerView } from '@ohos/common';
+import { SlideTabBar } from '@ohos/common';
 
 @Entry
 @Component
@@ -262,26 +263,6 @@ struct VideoPlayer {
     }
   }
 
-  @Builder TabBuilder(targetIndex: number) {
-    Column() {
-      Text(this.tabTitle[targetIndex])
-        .fontSize(14)
-        .fontColor(this.currentIndex === targetIndex ? '#1698CE' : $r('app.color.tab_inactive'))
-        .border({ width: { bottom: this.currentIndex === targetIndex ? 2 : 0 }, color: '#1698CE' })
-        .height('100%')
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .border({ width: { bottom: 0.5 }, color: $r('app.color.border') })
-    // 点击即时切换：不等 Tabs 滑动动画结束（onChange 在动画后才回调，导致内容延迟切换）
-    .onClick(() => {
-      if (this.currentIndex !== targetIndex && this.replyItem == null) {
-        this.currentIndex = targetIndex;
-      }
-    })
-  }
-
   build() {
     Column() {
       PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
@@ -292,22 +273,30 @@ struct VideoPlayer {
             ReplyDetailView({ vInfo: this.vInfo })
           }.layoutWeight(1)
         } else {
-          Tabs({ index: this.currentIndex }) {
-            TabContent() {
-              VideoOverview({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount, archiveCount: $archiveCount, isLiked: $isLiked, isCoined: $isCoined })
-            }
-            .tabBar(this.TabBuilder(0))
+          Column() {
+            SlideTabBar({
+              tabTitles: this.tabTitle,
+              currentIndex: $currentIndex,
+              titleFontSize: 14,
+              barHeightVp: 40
+            })
+            Tabs({ index: this.currentIndex }) {
+              TabContent() {
+                VideoOverview({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount, archiveCount: $archiveCount, isLiked: $isLiked, isCoined: $isCoined })
+              }
 
-            TabContent() {
-              VideoReply({ vInfo: this.vInfo })
-            }
-            .tabBar(this.TabBuilder(1))
-          }.barHeight(40).onChange((index) => {
-            if (this.replyItem == null) {
-              BLog.i("onChange: " + index);
-              this.currentIndex = index
-            }
-          }).layoutWeight(1)
+              TabContent() {
+                VideoReply({ vInfo: this.vInfo })
+              }
+            }.barHeight(0).onChange((index) => {
+              if (this.replyItem == null) {
+                BLog.i("onChange: " + index);
+                this.currentIndex = index
+              }
+            }).layoutWeight(1)
+          }
+          .width('100%')
+          .layoutWeight(1)
         }
       }
     }

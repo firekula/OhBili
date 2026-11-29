@@ -13,7 +13,7 @@
 import { RecommendView } from './Recommend'
 import { PopularView } from './Popular'
 import { BingeWatchView } from './BingeWatch';
-import { HomeSearchBar } from '@ohos/common'
+import { HomeSearchBar, SlideTabBar } from '@ohos/common'
 import { ApiManager } from '@ohos/common';
 
 @Component
@@ -45,21 +45,6 @@ export struct HomeView {
     }
   }
 
-  @Builder TabBuilder(title: string | Resource, targetIndex: number) {
-    Column() {
-      Text(title)
-        .maxLines(1)
-        .fontSize(16)
-        .fontColor(this.currentIndex === targetIndex ? '#1698CE' : $r('app.color.tab_inactive'))
-        .border({width: {bottom: this.currentIndex === targetIndex ? 2 : 0}, color: '#1698CE'})
-        .height('100%')
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .border({width: {bottom: 0.5}, color: $r('app.color.border')})
-  }
-
   build() {
     Column() {
       HomeSearchBar().padding({ top: 16 })
@@ -76,24 +61,26 @@ export struct HomeView {
           .padding({ top: 16, bottom: 16 })
           .backgroundColor("#ffe1df")
       }
-      Tabs() {
+      SlideTabBar({
+        tabTitles: [$r('app.string.home_recommend'), $r('app.string.home_hot'), $r('app.string.home_animation')],
+        currentIndex: $currentIndex,
+        barWidthPercent: '80%'
+      })
+      Tabs({ index: this.currentIndex }) {
         TabContent() {
           RecommendView()
         }
-        .tabBar(this.TabBuilder($r('app.string.home_recommend'), 0))
 
         TabContent() {
           PopularView()
         }
-        .tabBar(this.TabBuilder($r('app.string.home_hot'), 1))
 
         TabContent() {
           BingeWatchView()
         }
-        .tabBar(this.TabBuilder($r('app.string.home_animation'), 2))
       }.onChange((index) => {
         this.currentIndex = index
-      }).barWidth('80%').barHeight(40)
+      }).barHeight(0)
     }
     .width('100%')
     .height('100%')
