@@ -1,0 +1,353 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>播放页改版布局草稿</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #2b2f36;
+    font-family: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 16px 64px;
+    color: #333;
+  }
+  h1 { color: #fff; font-size: 18px; font-weight: 600; margin-bottom: 6px; }
+  .subtitle { color: #9aa0a8; font-size: 13px; margin-bottom: 24px; }
+  .stage { display: flex; gap: 40px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+
+  .phone {
+    width: 375px;
+    background: #f6f7f8;
+    border-radius: 24px;
+    overflow: hidden;
+    box-shadow: 0 12px 48px rgba(0,0,0,.5);
+    border: 6px solid #111418;
+  }
+
+  /* ---------- 播放器区 ---------- */
+  .player {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16/9;
+    background:
+      radial-gradient(ellipse at 30% 30%, #35425a 0%, #1a2130 55%, #10141d 100%);
+    overflow: hidden;
+  }
+  .player .fake-video {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .fake-video span { color: #5b6b85; font-size: 13px; letter-spacing: 2px; }
+
+  .ctl-top {
+    position: absolute; top: 0; left: 0; right: 0;
+    display: flex; align-items: center;
+    padding: 8px 10px;
+    background: linear-gradient(rgba(0,0,0,.67), rgba(0,0,0,0));
+  }
+  .ctl-top .ic { width: 24px; height: 24px; filter: invert(1); }
+  .ctl-top .spacer { flex: 1; }
+
+  /* 控制行（进度条上方） */
+  .ctl-row {
+    position: absolute;
+    left: 0; right: 0;
+    bottom: 34px;               /* 进度条行高度，进度条贴最底 */
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 10px 0;
+  }
+  .btn-play { width: 28px; height: 28px; flex: none; filter: invert(1); }
+  .time { color: #fff; font-size: 12px; flex: none; letter-spacing: .3px; }
+  .ctl-row .spacer { flex: 1; }
+
+  .dm-input {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 110px;
+    height: 28px;
+    line-height: 28px;
+    padding: 0 12px;
+    border-radius: 14px;
+    background: rgba(0,0,0,.3);
+    color: #fff;
+    font-size: 12px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* 清晰度按钮：与弹幕按钮同排、同高、同背景风格 */
+  .qn-btn {
+    flex: none;
+    height: 28px;
+    line-height: 26px;
+    padding: 0 10px;
+    border-radius: 14px;
+    background: rgba(0,0,0,.3);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .qn-btn.variant-circle {   /* 备选：圆形，尺寸=弹幕开关圆钮 */
+    width: 34px; height: 34px; line-height: 34px;
+    padding: 0; border-radius: 17px;
+    font-size: 10px; text-align: center;
+  }
+
+  .dm-switch {
+    flex: none;
+    width: 34px; height: 34px;
+    border-radius: 17px;
+    background: rgba(0,0,0,.3);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .dm-switch svg { width: 22px; height: 22px; fill: #fff; }
+  .btn-fs { width: 24px; height: 24px; flex: none; filter: invert(1); }
+
+  /* 进度条行：贴播放器最底部，时间在左，滑条占满剩余宽度 */
+  .progress-row {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 34px;
+    display: flex; align-items: center;
+    gap: 10px;
+    padding: 0 10px;
+    background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.67));
+  }
+  .progress-row .time { flex: none; }
+  .slider { position: relative; flex: 1; height: 2px; background: rgba(255,255,255,.45); border-radius: 1px; }
+  .slider .sel { position: absolute; left: 0; top: 0; bottom: 0; width: 42%; background: #fb7299; border-radius: 1px; }
+  .slider .block {
+    position: absolute; left: 42%; top: 50%;
+    width: 12px; height: 12px;
+    transform: translate(-50%, -50%);
+    background: #fff; border-radius: 50%;
+    box-shadow: 0 1px 4px rgba(0,0,0,.4);
+  }
+
+  /* ---------- 页面内容区 ---------- */
+  .page { background: #fff; padding-bottom: 12px; }
+  .title { padding: 12px 16px 0; font-size: 15px; font-weight: 600; line-height: 1.45; }
+  .title .tag {
+    display: inline-block; font-size: 10px; color: #fb7299;
+    border: 1px solid #fb7299; border-radius: 3px;
+    padding: 0 3px; margin-right: 6px; vertical-align: 1px;
+  }
+  .up-row { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg,#8ea2c0,#5d729a); flex: none; }
+  .up-name { font-size: 13px; font-weight: 600; }
+  .up-fans { font-size: 11px; color: #999; margin-top: 2px; }
+  .follow-btn {
+    margin-left: auto; flex: none;
+    width: 64px; height: 28px; line-height: 28px; text-align: center;
+    background: #fb7299; color: #fff; font-size: 12px; border-radius: 14px;
+  }
+
+  /* ---------- 统一操作行（7 个图标按钮） ---------- */
+  .action-row {
+    display: flex;
+    padding: 10px 6px 12px;
+    background: #fff;
+  }
+  .action-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .action-item svg { width: 24px; height: 24px; fill: #333; }
+  .action-item .num { font-size: 11px; color: #333; line-height: 1; }
+  .action-item .num.on { color: #fb7299; }
+  .action-item.active svg { fill: #fb7299; }
+
+  /* 横屏全屏机框 */
+  .phone-h {
+    width: 800px; max-width: 96vw;
+    aspect-ratio: 800/360;
+    background: #000;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 12px 48px rgba(0,0,0,.5);
+    border: 6px solid #111418;
+    position: relative;
+  }
+  .player-h {
+    position: absolute; inset: 0;
+  }
+  .player-h .fake-video {
+    position: absolute; left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    width: calc(100% * 360 / 800 * 16 / 9);  /* 16:9 视频在 800x360 屏内信箱居中 */
+    height: 100%;
+    background: radial-gradient(ellipse at 30% 30%, #35425a 0%, #1a2130 55%, #10141d 100%);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .player-h .fake-video span { color: #5b6b85; font-size: 13px; letter-spacing: 2px; }
+  .frame-label {
+    color: #9aa0a8; font-size: 13px; margin: 26px 0 10px;
+    align-self: flex-start;
+  }
+  .stage-h { display: flex; flex-direction: column; align-items: center; }
+
+  /* ---------- 标注 ---------- */
+  .notes { max-width: 460px; }
+  .note-card {
+    background: #1d2127; border-radius: 12px; padding: 18px 20px; margin-bottom: 16px;
+    color: #d7dbe0; font-size: 13px; line-height: 1.8;
+  }
+  .note-card h3 { color: #fff; font-size: 14px; margin-bottom: 8px; }
+  .note-card b { color: #ffb3cd; font-weight: 600; }
+  .num-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: #fb7299; color: #fff; font-size: 11px; margin-right: 6px;
+  }
+  .variant-switch { margin-bottom: 20px; display: flex; gap: 10px; align-items: center; color: #9aa0a8; font-size: 13px; }
+  .variant-switch button {
+    background: #3a4048; color: #fff; border: none; border-radius: 8px;
+    padding: 6px 14px; font-size: 13px; cursor: pointer;
+  }
+  .variant-switch button.sel { background: #fb7299; }
+</style>
+</head>
+<body>
+
+<h1>播放页改版布局草稿</h1>
+<div class="subtitle">① 播放器竖屏控制栏重排（进度条贴底 + 清晰度按钮）　② 操作按钮统一为图标样式</div>
+
+<div class="stage-h">
+  <div class="frame-label">竖屏（改版布局）</div>
+  <div class="stage">
+  <div class="phone">
+    <div class="player">
+      <div class="fake-video"><span>视 频 画 面</span></div>
+
+      <div class="ctl-top">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M15.5 5l-7 7 7 7V5z"/></svg>
+        <div class="spacer"></div>
+        <svg class="ic" viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.3 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6zM13 15a3 3 0 1 1 0-6 3 3 0 0 1 0 6z" transform="translate(0 -1)"/></svg>
+      </div>
+
+      <!-- 控制行：位于进度条上方 -->
+      <div class="ctl-row">
+        <svg class="btn-play" viewBox="0 0 28 28"><path d="M9 6.5v15l12-7.5L9 6.5z"/></svg>
+        <div class="spacer"></div>
+        <div class="dm-input">发个弹幕见证当下</div>
+        <div class="qn-btn" id="qnBtn">1080P</div>
+        <div class="dm-switch">
+          <svg viewBox="0 0 24 24"><path d="M3 5h18v2H3zM3 11h12v2H3zM3 17h18v2H3z" opacity=".9"/><path d="M17.5 10.5l4 1.5-4 1.5v-3z"/></svg>
+        </div>
+        <svg class="btn-fs" viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4z"/></svg>
+      </div>
+
+      <!-- 进度条：贴最底部，时间在最左，进度条铺满剩余宽度 -->
+      <div class="progress-row">
+        <span class="time">12:34 / 15:00</span>
+        <div class="slider">
+          <div class="sel"></div>
+          <div class="block"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="page">
+      <div class="title"><span class="tag">独家</span>【4K修复】经典名场面混剪：那些年我们追过的番剧神回（第 42 期）</div>
+      <div class="up-row">
+        <div class="avatar"></div>
+        <div>
+          <div class="up-name">某UP主</div>
+          <div class="up-fans">12.3万粉丝 · 328个视频</div>
+        </div>
+        <div class="follow-btn">关注</div>
+      </div>
+
+      <!-- 统一操作行：7 个图标按钮，替换原「收藏/稍后再看/缓存」文字胶囊 + 图标行两行 -->
+      <div class="action-row">
+        <div class="action-item active">
+          <svg viewBox="0 0 24 24"><path d="M2 21h4V9H2v12zM23 10a2 2 0 0 0-2-2h-6.3l1-4.6v-.3a1.5 1.5 0 0 0-.4-1L14.2 1 7.6 7.6A2 2 0 0 0 7 9v10a2 2 0 0 0 2 2h9a2 2 0 0 0 1.8-1.2l3-7.1a2 2 0 0 0 .2-.7v-3z"/></svg>
+          <span class="num on">1.2万</span>
+        </div>
+        <div class="action-item">
+          <svg viewBox="0 0 24 24"><path d="M22 3h-4v12H2v4a2 2 0 0 0 2 2h6.3l-1 4.6v.3c0 .4.2.8.4 1l1.1 1 6.6-6.6a2 2 0 0 0 .6-1.4V5a2 2 0 0 0 2-2zM1 11h4V2H1v9z" transform="scale(1) translate(1 -1)"/></svg>
+          <span class="num">不喜欢</span>
+        </div>
+        <div class="action-item">
+          <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 16a6 6 0 1 1 0-12 6 6 0 0 1 0 12zm0-9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>
+          <span class="num">3421</span>
+        </div>
+        <div class="action-item">
+          <svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8L12 2z"/></svg>
+          <span class="num">8901</span>
+        </div>
+        <div class="action-item">
+          <svg viewBox="0 0 24 24"><path d="M18 16.1c-.8 0-1.5.3-2 .8l-7.1-4.2c0-.2.1-.5.1-.7s0-.5-.1-.7L16 7.2c.5.5 1.2.8 2 .8a3 3 0 1 0-3-3v.3L8 9.5a3 3 0 1 0 0 5l7 4.2v.3a3 3 0 1 0 3-2.9z"/></svg>
+          <span class="num">1234</span>
+        </div>
+        <div class="action-item">
+          <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 10.4l-4.2 2.5-.9-1.2 3.3-2-3.3-2 .9-1.2 4.2 2.5v1.4zM12 20a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>
+          <span class="num">稍后再看</span>
+        </div>
+        <div class="action-item">
+          <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+          <span class="num">缓存</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note-card">
+      <h3>播放器控制栏（竖屏）</h3>
+      <span class="num-badge">1</span><b>进度条贴播放器最底部</b>，播放时间固定在最左，滑条铺满剩余全宽，不再被右侧按钮挤压。<br>
+      <span class="num-badge">2</span><b>清晰度按钮（胶囊文字样式）</b>与弹幕开关同排，点击直接弹出「清晰度选择」面板（复用现有设置弹层）；按钮文案显示当前清晰度（如 1080P / 自动）。<br>
+      <span class="num-badge">3</span>播放/暂停键在控制行左侧；横屏全屏采用同款布局（见下方横屏预览），也可保持现状只改竖屏。
+    </div>
+    <div class="note-card">
+      <h3>操作行统一（合并原两行）</h3>
+      <span class="num-badge">4</span>删除原「收藏 / 稍后再看 / 缓存」文字胶囊行，全部并入图标行，变成一排 7 个：点赞 / 不喜欢 / 投币 / 收藏 / 分享 / 稍后再看 / 缓存。<br>
+      <span class="num-badge">5</span>图标<b>收藏</b>接通现有收藏夹弹窗（修复现在点击无反应的问题）；<b>稍后再看 / 缓存</b>沿用现有逻辑。<br>
+      <span class="num-badge">6</span><b>不喜欢</b>：B站无公开"点踩"接口，点击计划弹「不感兴趣」反馈提示（仅toast，或直接隐藏该按钮）。<br>
+      <span class="num-badge">7</span><b>分享</b>：点击复制视频链接到剪贴板并 toast 提示（也可调系统分享面板）。
+    </div>
+  </div>
+  </div>
+
+  <div class="frame-label">横屏全屏（同款布局：时间+进度条贴底，清晰度胶囊、弹幕开关同排）</div>
+  <div class="phone-h">
+    <div class="player-h">
+      <div class="fake-video"><span>视 频 画 面（信箱留黑）</span></div>
+
+      <div class="ctl-top">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M15.5 5l-7 7 7 7V5z"/></svg>
+        <span class="time" style="margin-left:10px; font-size:14px;">【4K修复】经典名场面混剪：那些年我们追过的番剧神回</span>
+        <div class="spacer"></div>
+        <svg class="ic" viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.3 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6zM13 15a3 3 0 1 1 0-6 3 3 0 0 1 0 6z" transform="translate(0 -1)"/></svg>
+      </div>
+
+      <!-- 控制行：位于进度条上方 -->
+      <div class="ctl-row">
+        <svg class="btn-play" viewBox="0 0 28 28"><path d="M9 6.5v15l12-7.5L9 6.5z"/></svg>
+        <div class="spacer"></div>
+        <div class="dm-input" style="max-width:160px;">发个弹幕见证当下</div>
+        <div class="qn-btn">1080P</div>
+        <div class="dm-switch">
+          <svg viewBox="0 0 24 24"><path d="M3 5h18v2H3zM3 11h12v2H3zM3 17h18v2H3z" opacity=".9"/><path d="M17.5 10.5l4 1.5-4 1.5v-3z"/></svg>
+        </div>
+        <!-- 退出全屏（收缩图标） -->
+        <svg class="btn-fs" viewBox="0 0 24 24"><path d="M8 4H4v4h2V6h2V4zm8 0h4v4h-2V6h-2V4zM8 20H4v-4h2v2h2v2zm8 0h4v-4h-2v2h-2v2z"/></svg>
+      </div>
+
+      <!-- 进度条：贴最底部，时间在最左 -->
+      <div class="progress-row">
+        <span class="time">12:34 / 15:00</span>
+        <div class="slider">
+          <div class="sel"></div>
+          <div class="block"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
