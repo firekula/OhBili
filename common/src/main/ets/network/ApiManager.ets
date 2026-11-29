@@ -974,6 +974,52 @@ export class ApiManager {
   }
 
   /**
+   * 推荐流「不感兴趣」云端上报（可降级：失败仅返回 false，本地移除仍生效）。
+   * 端点为现行 web 版 x/web-interface/feedback/dislike（WBI 签名 + Cookie 鉴权，无 csrf），
+   * 参数集与 bilibili.com 首页 laputa bundle 一致（app_id=100/platform=5/spmid=333.1007.0.0 等）。
+   * TODO: 若返回 -108/-352/-412（Cookie 被风控），按设计书预案仅保留本地移除。
+   * @param aid 视频 aid（BaseVideo.aid，无效（<=0）直接返回 false）
+   * @param reasonId 反馈理由：1=内容不感兴趣（单视频）、4=不想看此 UP 主
+   *（来源：web 菜单 reason 映射 {内容不感兴趣:1, 不想看此UP主:4}，非候选文档的 1/2）
+   */
+  async reportFeedDislike(aid: number, reasonId: number): Promise<boolean> {
+    if (aid <= 0) {
+      BLog.w("reportFeedDislike skip: invalid aid=" + aid);
+      return false;
+    }
+    if (!(AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false)) {
+      BLog.w("reportFeedDislike skip: not logged in");
+      return false;
+    }
+    BLog.d("reportFeedDislike aid=" + aid + ", reasonId=" + reasonId);
+    let cookie: string = LoginHelper.buildCookieHeader();
+    // 参数集与 web 首页一致，全部参与 WBI 签名（发送集与签名集必须一致）
+    let signed: Record<string, string> = await WbiSigner.signParams({
+      'app_id': '100',
+      'platform': '5',
+      'from_spmid': '',
+      'spmid': '333.1007.0.0',
+      'goto': 'av',
+      'id': aid.toString(),
+      'mid': '0',
+      'track_id': '',
+      'feedback_page': '1',
+      'reason_id': reasonId.toString()
+    });
+    let wRid: string = signed['w_rid'] ?? '';
+    let wts: string = signed['wts'] ?? '';
+    let response = await TaskManager.getInstance().feedDislike(cookie, 'av', aid, '0',
+      reasonId, '', '1', '333.1007.0.0', '', '5', '100', wRid, wts);
+    if (response.code == -1 || response.result == null || response.result.code != 0) {
+      BLog.e("reportFeedDislike failed, code=" + response.code
+        + ", bizCode=" + (response.result == null ? -1 : response.result.code)
+        + ", msg=" + response.message);
+      return false;
+    }
+    return true;
+  }
+
+  /**
    * 拉取收藏夹列表（含默认夹）：
    * rid>0 时（视频页收藏入口）每夹带 fav_state 标记该视频是否已收藏于该夹。
    */

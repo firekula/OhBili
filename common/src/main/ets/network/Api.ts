@@ -594,6 +594,34 @@ export class DataService extends BaseService {
   }
 
   /**
+   * 推荐流「不感兴趣」上报（POST，WBI 签名 + Cookie 鉴权，无 csrf 参数）
+   * 端点勘误：现行 web 版为 x/web-interface/feedback/dislike
+   * （来源：bilibili.com 首页 laputa 主 bundle 实证 2026-11；
+   * APP 端点 x/feed/dislike 需 access_key 不适用 web Cookie 客户端，
+   * 候选 x/web-feed/dislike 未在现行 web bundle 中出现）
+   * 参数集与 web 首页一致：goto/id/mid/reason_id/track_id/feedback_page/
+   * spmid/from_spmid/platform/app_id（全部参与 WBI 签名）
+   */
+  @POST("x/web-interface/feedback/dislike")
+  @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': ApiConstants.biliBase })
+  async feedDislike(@Header('Cookie') cookie: string,
+                    @Query('goto') gotoType: string,
+                    @Query('id') id: number,
+                    @Query('mid') mid: string,
+                    @Query('reason_id') reasonId: number,
+                    @Query('track_id') trackId: string,
+                    @Query('feedback_page') feedbackPage: string,
+                    @Query('spmid') spmid: string,
+                    @Query('from_spmid') fromSpmid: string,
+                    @Query('platform') platform: string,
+                    @Query('app_id') appId: string,
+                    @Query('w_rid') wRid: string,
+                    @Query('wts') wts: string):
+    Promise<Response<EmptyResponse>> {
+    return <Response<EmptyResponse>>{};
+  }
+
+  /**
    * 获取视频标签列表（x/tag/archive/tags，data 直出标签数组，无需登录）
    * @param @Query('bvid') bvid 视频 bvid
    */

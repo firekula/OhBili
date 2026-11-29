@@ -85,6 +85,27 @@ export struct RecommendItemView {
       }.width('100%').padding(4).linearGradient({
         colors: [["#00000000", 0.0], ["#aa000000", 1.0]]
       })
+      if (this.showDislikeMenu) {
+        // 右上角「⋮」不感兴趣按钮：点击弹出与长按同款菜单；
+        // 命中层用 None（自身不响应、子节点响应）：触摸穿透到父级，
+        // 保住卡片 onClick 导航与 bindContextMenu 长按菜单（Transparent 会吞掉父级长按手势）
+        Row() {
+          Blank()
+          Text('⋮')
+            .fontSize(18)
+            .fontColor(Color.White)
+            .width(24)
+            .height(24)
+            .borderRadius(12)
+            .backgroundColor('#66000000')
+            .bindMenu(this.DislikeMenuBuilder())
+        }
+        .width('100%')
+        .height('100%')
+        .alignItems(VerticalAlign.Top)
+        .padding({ top: 4, right: 4 })
+        .hitTestBehavior(HitTestMode.None)
+      }
     }.width('100%')
     .aspectRatio(this.ratio)
     .alignContent(Alignment.BottomStart)

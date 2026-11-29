@@ -104,6 +104,37 @@ export class StringUtil {
         }
     }
 
+    /**
+     * BV 号转 av 号（bvid → aid）：B 站标准 58 进制混淆算法，离线推导。
+     * 供推荐流等响应缺失 aid 字段时兜底（推荐流 item 仅有 bvid，云端 dislike
+     * 上报需 av 号作 id）。非法输入返回 0。
+     * 算法实证：BV17x411w7KC→av170001、BV1xx411c7mD→av2（PiliPlus 同款）
+     */
+    public static bv2av(bvid: string): number {
+        const ALPHABET = 'FcwAPNKTMug3GV5Lj7EJnHpWsx4tb8haYeviqBz6rkCy12mUSDQX9RdoZf';
+        const XOR_CODE = 23442827791579;
+        const MASK_CODE = 2251799813685247;
+        if (bvid == null || bvid.length < 12) {
+            return 0;
+        }
+        const sub: string[] = bvid.split('').slice(3);
+        let t: string = sub[0];
+        sub[0] = sub[6];
+        sub[6] = t;
+        t = sub[1];
+        sub[1] = sub[4];
+        sub[4] = t;
+        let tmp: number = 0;
+        for (let i = 0; i < sub.length; i++) {
+            const idx: number = ALPHABET.indexOf(sub[i]);
+            if (idx < 0) {
+                return 0;
+            }
+            tmp = tmp * 58 + idx;
+        }
+        return (tmp & MASK_CODE) ^ XOR_CODE;
+    }
+
     public static timeStampToAgoDate(timeStamp: number): string {
         let timeMs = timeStamp * 1000;
         var dateNow = new Date();

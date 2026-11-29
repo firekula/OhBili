@@ -292,6 +292,17 @@ export class TaskManager {
     return response;
   }
 
+  async feedDislike(cookie: string, gotoType: string, id: number, mid: string,
+                    reasonId: number, trackId: string, feedbackPage: string,
+                    spmid: string, fromSpmid: string, platform: string,
+                    appId: string, wRid: string, wts: string):
+    Promise<ApiResponse<EmptyResponse>> {
+    var task = new taskPool.Task(feedDislikeTask, cookie, gotoType, id, mid, reasonId,
+      trackId, feedbackPage, spmid, fromSpmid, platform, appId, wRid, wts);
+    var response = await taskPool.execute(task) as ApiResponse<EmptyResponse>;
+    return response;
+  }
+
   async requestArchiveTags(bvid: string): Promise<ApiResponse<TagArchiveResponse>> {
     var task = new taskPool.Task(requestArchiveTagsTask, bvid);
     var response = await taskPool.execute(task) as ApiResponse<TagArchiveResponse>;
@@ -1235,6 +1246,31 @@ async function clearHistoryTask(cookie: string, csrf: string):
       .setEndpoint(ApiConstants.apiBase)
       .build(DataService);
     let resp: Response<EmptyResponse> = await dataService.clearHistory(cookie, csrf);
+    code = resp.code();
+    message = resp.message();
+    result = resp.result;
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+async function feedDislikeTask(cookie: string, gotoType: string, id: number, mid: string,
+                               reasonId: number, trackId: string, feedbackPage: string,
+                               spmid: string, fromSpmid: string, platform: string,
+                               appId: string, wRid: string, wts: string):
+  Promise<ApiResponse<EmptyResponse>> {
+  "use concurrent"
+  let code: number = 0;
+  let result: EmptyResponse;
+  let message: string = "";
+  try {
+    let dataService = new ServiceBuilder()
+      .setEndpoint(ApiConstants.apiBase)
+      .build(DataService);
+    let resp: Response<EmptyResponse> = await dataService.feedDislike(cookie, gotoType, id,
+      mid, reasonId, trackId, feedbackPage, spmid, fromSpmid, platform, appId, wRid, wts);
     code = resp.code();
     message = resp.message();
     result = resp.result;
