@@ -265,47 +265,57 @@ export class ApiManager {
     if (!loggedIn) {
       return null;
     }
+    // WBI 签名（mixinKey 为空时经 requestNavInfo 取钥）与请求均走 taskPool，可能永不 settle：
+    // 5s 超时竞速须包住整个取数流程（含 signParams），任一环节挂起都按失败走本地兜底，
+    // 保证调用方（Video 页 resumeChecked 门控）必定推进
+    let workPromise: Promise<PlayerV2Info | null> = this.fetchLastPlay(bvid, cid);
+    let timeoutPromise: Promise<never> = new Promise<never>((resolve, reject) => {
+      setTimeout(() => {
+        reject(new Error('requestLastPlay timeout 5s'));
+      }, 5000);
+    });
     try {
-      let cookie: string = LoginHelper.buildCookieHeader();
-      let signed: Record<string, string> = await WbiSigner.signParams({
-        'bvid': bvid,
-        'cid': cid.toString()
-      });
-      let wRid: string = signed['w_rid'] ?? '';
-      if (wRid === '') {
-        BLog.w("requestLastPlay: no wbi signature, skip");
-        return null;
-      }
-      // taskPool 底层 Promise 可能永不 settle（网络层挂起）：5s 超时竞速，超时按失败走本地兜底
-      let playPromise: Promise<ApiResponse<PlayerV2Response>> = TaskManager.getInstance()
-        .requestPlayerV2(cookie, bvid, cid, wRid, signed['wts'] ?? '');
-      let timeoutPromise: Promise<never> = new Promise<never>((resolve, reject) => {
-        setTimeout(() => {
-          reject(new Error('requestLastPlay timeout 5s'));
-        }, 5000);
-      });
-      let response: ApiResponse<PlayerV2Response> = await Promise.race([playPromise, timeoutPromise]);
-      if (response.code == -1) {
-        BLog.e("requestLastPlay err=" + response.message);
-        return null;
-      }
-      if (response.result == null || response.result.data == null) {
-        return null;
-      }
-      // retrofit 的 code() 为 HTTP 状态码；B 站业务码在响应体（result.code），非 0 视为失败
-      if (response.result.code != 0) {
-        BLog.e("requestLastPlay biz err, code=" + response.result.code
-          + ", msg=" + response.result.message);
-        return null;
-      }
-      let data: PlayerV2Data = response.result.data;
-      // last_play_time 原始单位为毫秒（B 站 x/player/wbi/v2 语义），此处归一化为秒，
-      // 与 last_play_cid（分 P cid）一并供续播阈值判定/合成 startAt
-      return new PlayerV2Info(Math.floor((data.last_play_time ?? 0) / 1000), data.last_play_cid ?? 0);
+      return await Promise.race([workPromise, timeoutPromise]);
     } catch (err) {
       BLog.w("requestLastPlay err=" + err);
       return null;
     }
+  }
+
+  /**
+   * x/player/wbi/v2 实际取数：WBI 签名 → 请求 → 归一化。
+   * 独立成方法使超时竞速能包住整个流程（含 signParams 的取钥链路）。
+   */
+  private async fetchLastPlay(bvid: string, cid: number): Promise<PlayerV2Info | null> {
+    let cookie: string = LoginHelper.buildCookieHeader();
+    let signed: Record<string, string> = await WbiSigner.signParams({
+      'bvid': bvid,
+      'cid': cid.toString()
+    });
+    let wRid: string = signed['w_rid'] ?? '';
+    if (wRid === '') {
+      BLog.w("fetchLastPlay: no wbi signature, skip");
+      return null;
+    }
+    let response: ApiResponse<PlayerV2Response> = await TaskManager.getInstance()
+      .requestPlayerV2(cookie, bvid, cid, wRid, signed['wts'] ?? '');
+    if (response.code == -1) {
+      BLog.e("fetchLastPlay err=" + response.message);
+      return null;
+    }
+    if (response.result == null || response.result.data == null) {
+      return null;
+    }
+    // retrofit 的 code() 为 HTTP 状态码；B 站业务码在响应体（result.code），非 0 视为失败
+    if (response.result.code != 0) {
+      BLog.e("fetchLastPlay biz err, code=" + response.result.code
+        + ", msg=" + response.result.message);
+      return null;
+    }
+    let data: PlayerV2Data = response.result.data;
+    // last_play_time 原始单位为毫秒（B 站 x/player/wbi/v2 语义），此处归一化为秒，
+    // 与 last_play_cid（分 P cid）一并供续播阈值判定/合成 startAt
+    return new PlayerV2Info(Math.floor((data.last_play_time ?? 0) / 1000), data.last_play_cid ?? 0);
   }
 
   async requestReply(oid: string, next: number,

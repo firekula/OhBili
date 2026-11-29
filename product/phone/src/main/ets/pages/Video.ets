@@ -186,8 +186,11 @@ struct VideoPlayer {
       if (loggedIn) {
         let info: PlayerV2Info | null = await ApiManager.getInstance().requestLastPlay(bvid, cid);
         if (info != null) {
-          // 云端成功：仅按云端阈值判定，不回落本地（登录态下云端 last_play 为权威进度）
-          if (info.lastPlayTime > 5 && (info.lastPlayCid == cid || info.lastPlayCid == 0)) {
+          // 云端成功：仅按云端阈值判定，不回落本地（登录态下云端 last_play 为权威进度）；
+          // 已看完（片尾 30s 内）跳过续播从头播、不 toast（实测 B 站不清空完播进度，
+          // 直接续播会 seek 到片尾立即播完）
+          if (info.lastPlayTime > 5 && (info.lastPlayCid == cid || info.lastPlayCid == 0)
+            && !this.isWatchedToEnd(info.lastPlayTime)) {
             this.applyResume(info.lastPlayTime);
           }
         } else {
@@ -205,13 +208,59 @@ struct VideoPlayer {
   }
 
   /**
-   * 本地历史续播兜底：未登录或云端接口失败时以本机观看记录合成续播进度
+   * 本地历史续播兜底：未登录或云端接口失败时以本机观看记录合成续播进度；
+   * 已看完（片尾 30s 内）跳过续播从头播、不 toast
    */
   private async composeFromLocalHistory(bvid: string, cid: number): Promise<void> {
     let entry: LocalHistoryEntry | null = await HistoryLocalStore.get(bvid);
-    if (entry != null && entry.progress > 5 && entry.cid == cid) {
+    if (entry != null && entry.progress > 5 && entry.cid == cid
+      && !this.isWatchedToEnd(entry.progress)) {
       this.applyResume(entry.progress);
     }
+  }
+
+  /**
+   * 完播判定：续播进度落在片尾 30s 内（或超过片长）视为已看完。
+   * 实测（2026-11-30 模拟器）：B 站对完播条目不清空 last_play_time（返回片长毫秒值）、
+   * 本地 HistoryLocalStore 亦保留片尾钳制值，直接续播会 seek 到片尾立即播完；
+   * 时长不可得（0/无法解析）时不过滤，保持正常续播
+   */
+  private isWatchedToEnd(startAt: number): boolean {
+    let durationSec: number = this.parseDurationSec(this.vInfo.duration);
+    if (durationSec <= 0) {
+      return false;
+    }
+    return startAt >= durationSec - 30;
+  }
+
+  /**
+   * 解析视频总时长（秒）：BaseVideo.duration 为 string | number——
+   * 数字（秒，推荐/热门等主流接口）直接取值；"mm:ss"/"h:mm:ss" 字符串
+   * （历史/稍后再看/收藏经 parseSecondToVideoDuration 格式化、搜索接口原样）解析为秒；
+   * 无法解析返回 0
+   */
+  private parseDurationSec(raw: string | number): number {
+    if (typeof raw === 'number') {
+      return raw > 0 ? raw : 0;
+    }
+    let text: string = (raw ?? '').trim();
+    if (text === '') {
+      return 0;
+    }
+    let parts: string[] = text.split(':');
+    if (parts.length === 1) {
+      let sec: number = Number.parseInt(parts[0]);
+      return Number.isNaN(sec) ? 0 : (sec > 0 ? sec : 0);
+    }
+    let total: number = 0;
+    for (let i = 0; i < parts.length; i++) {
+      let v: number = Number.parseInt(parts[i]);
+      if (Number.isNaN(v) || v < 0) {
+        return 0;
+      }
+      total = total * 60 + v;
+    }
+    return total > 0 ? total : 0;
   }
 
   /**
