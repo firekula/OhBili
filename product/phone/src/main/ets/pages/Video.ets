@@ -266,7 +266,8 @@ struct VideoPlayer {
   build() {
     Column() {
       PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
-        startAt: this.startAt, localPath: this.localPath, videoTitle: this.vInfo.title ?? '' })
+        startAt: this.startAt, localPath: this.localPath, videoTitle: this.vInfo.title ?? '',
+        aid: this.vInfo.aid ?? 0 })
       if (this.isPortrait && !this.playerFullScreen) {
         if (this.replyItem != null) {
           Column() {

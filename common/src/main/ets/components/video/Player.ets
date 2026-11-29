@@ -52,6 +52,7 @@ import { VideoPartsResponse } from '../../model/response/VideoPartsResponse';
 import { ApiConstants } from '../../network/ApiConstants';
 import { StringUtil } from '../../utils/StringUtil';
 import { NavHelper } from '../../utils/NavHelper';
+import { HistoryProgressService } from '../../utils/HistoryProgressService';
 
 let PROGRESS_MAX_VALUE: number = 100;
 let DANMAKU_TIME: number = 360000;
@@ -153,8 +154,14 @@ export struct PlayerView {
   @State @Watch('onDanmakuInputToggled') mDanmakuInputVisible: boolean = false;
   @State mDanmakuInputText: string = '';
   @State mDanmakuSending: boolean = false;
+  /** 视频 aid（创建入参：Video.ets 传 BaseVideo.aid，0=未提供走懒解析；番剧入口用 bangumiAid） */
+  private aid: number = 0;
   /** 视频 aid（发弹幕接口需要，懒解析缓存） */
   private mAid: number = 0;
+  /** 当前播放秒（onTimeUpdate 更新，历史进度心跳用） */
+  private mCurSec: number = 0;
+  /** 上次历史进度上报时的播放秒（-1=本视频未上报过） */
+  private mLastReportSec: number = -1;
   /** 视频标题（AVSession 元数据展示用） */
   private videoTitle: string = '';
   /** 媒体会话（媒体播控中心播控，后台播放必备） */
@@ -253,6 +260,8 @@ export struct PlayerView {
             this.mResumeOnShow = true;
             this.player.pause();
           }
+          // 关键事件：页内跳转立即上报当前进度（播放中 pause 触发的上报同秒会被去重）
+          this.reportProgress(this.mCurSec * 1000, this.player.getDuration());
         }, 200);
         break;
       case "aboutToDisappear":
@@ -277,6 +286,8 @@ export struct PlayerView {
     this.mDestroyed = true;
     this.mActive = false;
     BLog.i('BiliPlayer releasePlayer bvid:' + this.bvid);
+    // 关键事件：页面销毁前立即上报当前进度（同步快照后 fire-and-forget，不阻塞释放）
+    this.reportProgress(this.mCurSec * 1000, this.player.getDuration());
     if (this.mHideCheckTimer >= 0) {
       clearTimeout(this.mHideCheckTimer);
       this.mHideCheckTimer = -1;
@@ -523,6 +534,10 @@ export struct PlayerView {
     }
     this.updateCutoutPads();
     this.player.setPlayId(this.bvid);
+    // 创建入参 aid 回填缓存（>0 时历史进度上报免 archive/stat 懒解析）
+    if (this.aid > 0) {
+      this.mAid = this.aid;
+    }
     // 大会员状态（清晰度档位解锁）、默认弹幕开关、记忆倍速
     this.mIsVip = (AppStorage.get<number>('ohBiliVipStatus') ?? 0) === 1;
     this.mIsShowDanmaku = (AppStorage.get<string>('openDanmu') ?? '1') !== '0';
@@ -1109,6 +1124,13 @@ export struct PlayerView {
     if (this.epId <= 0 || this.mDestroyed) {
       return;
     }
+    // 关键事件：切集前上报旧集进度（cid/mAid 尚为旧集值；aid 从未解析过则放弃本次，
+    // 避免懒解析误用切集后的新集 aid）；上报后心跳计窗随新集归零
+    if (this.mCurSec >= HistoryProgressService.MIN_PLAY_SEC && this.mAid > 0) {
+      this.reportProgress(this.mCurSec * 1000, this.player.getDuration());
+    }
+    this.mCurSec = 0;
+    this.mLastReportSec = -1;
     this.cid = this.bangumiCid;
     this.mAid = this.bangumiAid;
     this.startAt = 0;
@@ -1410,6 +1432,8 @@ export struct PlayerView {
 
   /** 记忆播放位置 + 弹幕分段对齐后带请求头切换数据源（切清晰度共用） */
   private switchSourceResume(curMs: number): void {
+    // 关键事件：清晰度/解码重建切换前立即上报当前位置（换源后位置续接，上报不丢段）
+    this.reportProgress(curMs, this.player.getDuration());
     this.startAt = curMs / 1000.0;
     // 重载期间冻结弹幕，挂起续播点：恢复播放时对齐到 curMs，避免重载期间弹幕继续走（重复/漂移）
     this.mDanmakuResumeAtMs = curMs;
@@ -1538,6 +1562,9 @@ export struct PlayerView {
     let thisClass = this;
     // 全新起播：清掉历史换源挂起点
     this.mDanmakuResumeAtMs = -1;
+    // 全新起播：历史进度心跳重新计窗
+    this.mCurSec = 0;
+    this.mLastReportSec = -1;
     this.player.setOnTimeUpdateCallback({
       onTimeUpdate(current: number, total: number) {
         if (total > 0) {
@@ -1548,6 +1575,13 @@ export struct PlayerView {
 
           if (current != 0 && thisClass.danmakuPn * DANMAKU_TIME < current) {
             thisClass.danmakuPn = Math.floor(current / DANMAKU_TIME) + 1;
+          }
+          // 历史进度心跳：15s 间隔触发上报（<5s/片尾抑制与同秒去重在 reportProgress 内）；
+          // 回退跳转（curSec < 上报秒）也触发一次，重置计窗防心跳长时间静默
+          thisClass.mCurSec = Math.floor(current / 1000);
+          if (thisClass.mCurSec - thisClass.mLastReportSec >= HistoryProgressService.HEARTBEAT_INTERVAL_SEC
+            || thisClass.mCurSec < thisClass.mLastReportSec) {
+            thisClass.reportProgress(current, total);
           }
         }
       }
@@ -1597,6 +1631,8 @@ export struct PlayerView {
         } else if (status == IPlayStatus.PAUSE) {
           thisClass.hideLoadIng();
           thisClass.mDanmakuModel.pause();
+          // 关键事件：暂停立即上报当前进度（手动暂停与页内跳转/退出前的暂停收敛于此）
+          thisClass.reportProgress(thisClass.mCurSec * 1000, thisClass.player.getDuration());
           thisClass.updateAVPlaybackState(false);
           thisClass.stopBackgroundTask();
         } else if (status == IPlayStatus.ERROR) {
@@ -1825,6 +1861,46 @@ export struct PlayerView {
     item.textSize = this.danmakuParsedFontPxBase();
     DanmakuUtils.fillText(item, item.text);
     this.mDanmakuModel.addDanmaku(item);
+  }
+
+  /**
+   * 上报历史进度（fire-and-forget，不阻塞播放）：
+   * 抑制规则——播放 <5s 直接返回（快速划过不写历史）；
+   * 距结尾 <30s 按完整时长上报（视为看完）；
+   * 与上次上报同秒去重（暂停回调与退出钩子同秒收敛为一次网络请求）。
+   * @param current 当前播放位置（毫秒）
+   * @param total 总时长（毫秒）
+   */
+  private reportProgress(current: number, total: number): void {
+    let curSec: number = Math.floor(current / 1000);
+    let totalSec: number = Math.floor(total / 1000);
+    if (curSec < HistoryProgressService.MIN_PLAY_SEC) {
+      return;
+    }
+    if (curSec == this.mLastReportSec) {
+      return;
+    }
+    let progressSec: number = curSec;
+    if (totalSec > 0 && totalSec - curSec < HistoryProgressService.NEAR_END_SEC) {
+      progressSec = totalSec;
+    }
+    // realtime：本次与上次上报的间隔秒（本视频首次上报取当前进度）
+    let lastReportSec: number = this.mLastReportSec;
+    let realtimeSec: number = lastReportSec >= 0 ? Math.max(curSec - lastReportSec, 1) : curSec;
+    this.mLastReportSec = curSec;
+    let aid: number = this.mAid;
+    if (aid <= 0) {
+      // aid 未解析：经 archive/stat 回填（失败放弃本次，由后续心跳重试）
+      this.resolveAid().then((resolved: number) => {
+        if (resolved <= 0) {
+          BLog.w('BiliPlayer reportProgress skip: aid unresolved, bvid=' + this.bvid);
+          return;
+        }
+        HistoryProgressService.report(this.bvid, resolved, this.cid, progressSec, realtimeSec);
+      });
+      return;
+    }
+    HistoryProgressService.report(this.bvid, aid, this.cid, progressSec, realtimeSec);
   }
 
   /**

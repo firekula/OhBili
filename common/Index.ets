@@ -6,6 +6,8 @@ export { ResUtils } from './src/main/ets/utils/ResUtils'
 export { StringUtil, RichString, RichStringType } from './src/main/ets/utils/StringUtil'
 export { WindowManager } from './src/main/ets/utils/WindowManager'
 export { ThemeUtil } from './src/main/ets/utils/ThemeUtil'
+export { HistoryLocalStore, LocalHistoryEntry } from './src/main/ets/utils/HistoryLocalStore'
+export { HistoryProgressService } from './src/main/ets/utils/HistoryProgressService'
 
 export { DanmakuItem } from './src/main/ets/model/proto/DanmakuItem'
 export { DanmakuParser } from './src/main/ets/model/proto/DanmakuParser'

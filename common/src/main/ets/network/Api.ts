@@ -23,7 +23,9 @@ import {
   Response,
   Header,
   Headers,
-  Query
+  Query,
+  FormUrlEncoded,
+  Field
 } from '@ohos/retrofit';
 import { ViewResponse } from '../model/response/ViewResponse';
 import { CountryListResponse } from '../model/response/GenericCountryListResponse';
@@ -589,6 +591,47 @@ export class DataService extends BaseService {
   @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': ApiConstants.biliBase })
   async clearHistory(@Header('Cookie') cookie: string,
                      @Query('csrf') csrf: string):
+    Promise<Response<EmptyResponse>> {
+    return <Response<EmptyResponse>>{};
+  }
+
+  /**
+   * 上报观看进度（双端，Cookie+csrf）
+   * 参数：aid/cid/progress（秒）/csrf（来源：bilibili-API-collect「视频观看数据上报」；
+   * realtime 为本链路附加参数，文档无但服务端容忍）
+   */
+  @POST("x/v2/history/report")
+  @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': ApiConstants.biliBase })
+  async reportHistory(@Header('Cookie') cookie: string,
+                      @Query('aid') aid: number,
+                      @Query('cid') cid: number,
+                      @Query('progress') progress: number,
+                      @Query('realtime') realtime: number,
+                      @Query('csrf') csrf: string):
+    Promise<Response<EmptyResponse>> {
+    return <Response<EmptyResponse>>{};
+  }
+
+  /**
+   * web 官方播放器历史心跳通道（默认 15s 一次，亦记录播放历史）
+   * form-urlencoded 正文（@FormUrlEncoded + @Field 由 axios 序列化）；
+   * 正文参数蛇形 played_time（bilibili-API-collect 实证，「驼峰 playedTime」
+   * 系可选 URL 参数 w_playedtime 的误读）；type：3=投稿视频 4=剧集
+   */
+  @POST("x/click-interface/web/heartbeat")
+  @FormUrlEncoded
+  @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': ApiConstants.biliBase })
+  async webHeartbeat(@Header('Cookie') cookie: string,
+                     @Field('aid') aid: number,
+                     @Field('bvid') bvid: string,
+                     @Field('cid') cid: number,
+                     @Field('played_time') playedTime: number,
+                     @Field('realtime') realtime: number,
+                     @Field('start_ts') startTs: number,
+                     @Field('type') type: number,
+                     @Field('dt') dt: number,
+                     @Field('play_type') playType: number,
+                     @Field('csrf') csrf: string):
     Promise<Response<EmptyResponse>> {
     return <Response<EmptyResponse>>{};
   }

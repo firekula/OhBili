@@ -292,6 +292,23 @@ export class TaskManager {
     return response;
   }
 
+  async reportHistory(cookie: string, aid: number, cid: number, progress: number,
+                      realtime: number, csrf: string): Promise<ApiResponse<EmptyResponse>> {
+    var task = new taskPool.Task(reportHistoryTask, cookie, aid, cid, progress, realtime, csrf);
+    var response = await taskPool.execute(task) as ApiResponse<EmptyResponse>;
+    return response;
+  }
+
+  async webHeartbeat(cookie: string, aid: number, bvid: string, cid: number,
+                     playedTime: number, realtime: number, startTs: number,
+                     heartbeatType: number, csrf: string):
+    Promise<ApiResponse<EmptyResponse>> {
+    var task = new taskPool.Task(webHeartbeatTask, cookie, aid, bvid, cid, playedTime,
+      realtime, startTs, heartbeatType, csrf);
+    var response = await taskPool.execute(task) as ApiResponse<EmptyResponse>;
+    return response;
+  }
+
   async feedDislike(cookie: string, gotoType: string, id: number, mid: string,
                     reasonId: number, trackId: string, feedbackPage: string,
                     spmid: string, fromSpmid: string, platform: string,
@@ -1246,6 +1263,54 @@ async function clearHistoryTask(cookie: string, csrf: string):
       .setEndpoint(ApiConstants.apiBase)
       .build(DataService);
     let resp: Response<EmptyResponse> = await dataService.clearHistory(cookie, csrf);
+    code = resp.code();
+    message = resp.message();
+    result = resp.result;
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+async function reportHistoryTask(cookie: string, aid: number, cid: number, progress: number,
+                                 realtime: number, csrf: string):
+  Promise<ApiResponse<EmptyResponse>> {
+  "use concurrent"
+  let code: number = 0;
+  let result: EmptyResponse;
+  let message: string = "";
+  try {
+    let dataService = new ServiceBuilder()
+      .setEndpoint(ApiConstants.apiBase)
+      .build(DataService);
+    let resp: Response<EmptyResponse> = await dataService.reportHistory(cookie, aid, cid,
+      progress, realtime, csrf);
+    code = resp.code();
+    message = resp.message();
+    result = resp.result;
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+async function webHeartbeatTask(cookie: string, aid: number, bvid: string, cid: number,
+                                playedTime: number, realtime: number, startTs: number,
+                                heartbeatType: number, csrf: string):
+  Promise<ApiResponse<EmptyResponse>> {
+  "use concurrent"
+  let code: number = 0;
+  let result: EmptyResponse;
+  let message: string = "";
+  try {
+    let dataService = new ServiceBuilder()
+      .setEndpoint(ApiConstants.apiBase)
+      .build(DataService);
+    // web 心跳正文参数：dt=2 固定（bilibili-API-collect 实证）、play_type=0 播放中
+    let resp: Response<EmptyResponse> = await dataService.webHeartbeat(cookie, aid, bvid, cid,
+      playedTime, realtime, startTs, heartbeatType, 2, 0, csrf);
     code = resp.code();
     message = resp.message();
     result = resp.result;

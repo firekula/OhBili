@@ -55,12 +55,15 @@ import { MsgFeedLikeResponse } from '../model/response/MsgFeedLikeResponse';
 import { MsgFeedUnreadData, MsgFeedUnreadResponse } from '../model/response/MsgFeedUnreadResponse';
 import { SysNoticeResponse } from '../model/response/SysNoticeResponse';
 import { TagArchiveTag } from '../model/response/TagArchiveResponse';
+import { HistoryLocalStore, LocalHistoryEntry } from '../utils/HistoryLocalStore';
 
 export class ApiManager {
   /** 最近一次搜索请求是否被风控（-412 等），供搜索结果页区分"无结果"与"请求过于频繁" */
   public lastSearchBlocked: boolean = false;
   /** 推荐流会话级请求计数（AppStorage 会话级，不持久化），用于 fresh_idx_1h/fresh_idx_4h */
   private static readonly KEY_RECOMMEND_SESSION_COUNT: string = 'ohBiliRecommendSessionCount';
+  /** 历史上报端点模式（AppStorage 会话级）：report（默认）| heartbeat | local */
+  private static readonly KEY_HISTORY_REPORT_MODE: string = 'ohBiliHistoryReportMode';
   /** 空间投稿每页项数 */
   private static readonly SPACE_ARC_PAGE_SIZE: number = 30;
   /** 空间投稿已加载页码（mid → pn，按用户隔离） */
@@ -971,6 +974,70 @@ export class ApiManager {
       return false;
     }
     return true;
+  }
+
+  /**
+   * 上报历史进度（fire-and-forget 语义，不抛异常，调用方无需 await）：
+   * 未登录 → 仅写本地；mode='report' 失败码 -108/-352/-412 → 降级 'heartbeat' 重试，
+   * 仍失败 → mode='local'（本会话后续仅本地）；任何路径最后 HistoryLocalStore.put 本地兜底。
+   * @param bvid 视频 bvid（番剧场景为空串，本地键回退 'av'+aid）
+   * @param aid 视频 aid（<=0 不请求，由调用方保证）
+   * @param progressSec 观看进度（秒，片尾附近为完整时长）
+   * @param realtimeSec 本次与上次上报的间隔秒（首次为当前进度）
+   */
+  async reportHistoryProgress(bvid: string, aid: number, cid: number,
+    progressSec: number, realtimeSec: number): Promise<void> {
+    if (aid <= 0) {
+      BLog.w("reportHistoryProgress skip: invalid aid=" + aid);
+      return;
+    }
+    let localKey: string = bvid !== '' ? bvid : 'av' + aid;
+    let entry: LocalHistoryEntry = new LocalHistoryEntry();
+    entry.cid = cid;
+    entry.progress = progressSec;
+    entry.ts = Math.floor(Date.now() / 1000);
+    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+    if (!loggedIn) {
+      await HistoryLocalStore.put(localKey, entry);
+      return;
+    }
+    let cookie: string = LoginHelper.buildCookieHeader();
+    let csrf: string = ApiManager.getCsrf();
+    let mode: string = AppStorage.get<string>(ApiManager.KEY_HISTORY_REPORT_MODE) ?? 'report';
+    if (mode === 'report') {
+      let response = await TaskManager.getInstance().reportHistory(cookie, aid, cid,
+        progressSec, realtimeSec, csrf);
+      let bizCode: number = response.result == null ? -1 : response.result.code;
+      BLog.i("reportHistoryProgress report, aid=" + aid + ", code=" + response.code
+        + ", bizCode=" + bizCode);
+      if (response.code != -1 && bizCode == 0) {
+        await HistoryLocalStore.put(localKey, entry);
+        return;
+      }
+      if (response.code != -1
+        && (bizCode == -108 || bizCode == -352 || bizCode == -412)) {
+        // 端点封闭/风控：降级 web 心跳通道重试
+        mode = 'heartbeat';
+      }
+      // 网络异常（code==-1）或其他业务错误（-101 等）：不降级，仅本地兜底
+    }
+    if (mode === 'heartbeat') {
+      // 心跳正文 type：3=投稿视频 4=剧集（番剧入口 bvid 为空串）
+      let heartbeatType: number = bvid === '' ? 4 : 3;
+      let response = await TaskManager.getInstance().webHeartbeat(cookie, aid, bvid, cid,
+        progressSec, realtimeSec, Math.floor(Date.now() / 1000), heartbeatType, csrf);
+      let bizCode: number = response.result == null ? -1 : response.result.code;
+      BLog.i("reportHistoryProgress heartbeat, aid=" + aid + ", code=" + response.code
+        + ", bizCode=" + bizCode);
+      if (response.code != -1 && bizCode == 0) {
+        AppStorage.setOrCreate(ApiManager.KEY_HISTORY_REPORT_MODE, 'heartbeat');
+        await HistoryLocalStore.put(localKey, entry);
+        return;
+      }
+      // 心跳仍失败：本会话剩余上报仅本地
+      AppStorage.setOrCreate(ApiManager.KEY_HISTORY_REPORT_MODE, 'local');
+    }
+    await HistoryLocalStore.put(localKey, entry);
   }
 
   /**
