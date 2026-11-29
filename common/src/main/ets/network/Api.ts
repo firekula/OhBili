@@ -66,6 +66,7 @@ import { MsgFeedAtResponse } from '../model/response/MsgFeedAtResponse';
 import { MsgFeedLikeResponse } from '../model/response/MsgFeedLikeResponse';
 import { MsgFeedUnreadResponse } from '../model/response/MsgFeedUnreadResponse';
 import { SysNoticeResponse } from '../model/response/SysNoticeResponse';
+import { TagArchiveResponse } from '../model/response/TagArchiveResponse';
 
 @BasePath("/")
 export class DataService extends BaseService {
@@ -590,6 +591,17 @@ export class DataService extends BaseService {
                      @Query('csrf') csrf: string):
     Promise<Response<EmptyResponse>> {
     return <Response<EmptyResponse>>{};
+  }
+
+  /**
+   * 获取视频标签列表（x/tag/archive/tags，data 直出标签数组，无需登录）
+   * @param @Query('bvid') bvid 视频 bvid
+   */
+  @GET("x/tag/archive/tags")
+  @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': ApiConstants.biliBase })
+  async getArchiveTags(@Query('bvid') bvid: string):
+    Promise<Response<TagArchiveResponse>> {
+    return <Response<TagArchiveResponse>>{};
   }
 
   /**

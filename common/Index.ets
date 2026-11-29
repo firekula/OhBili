@@ -48,6 +48,7 @@ export { SeriesArchivesResponse, SeriesArchivesData, SeriesArchiveItem, SeriesSt
   SeriesOwner } from './src/main/ets/model/response/SeriesArchivesResponse'
 export { HistoryResponse, HistoryItem, HistoryEntry, HistoryResult,
   isPlayableHistoryItem } from './src/main/ets/model/response/HistoryResponse'
+export { TagArchiveResponse, TagArchiveTag } from './src/main/ets/model/response/TagArchiveResponse'
 export { FavFolderResponse, FavFolderData, FavFolder } from './src/main/ets/model/response/FavFolderResponse'
 export { FavResourceResponse, FavResourceData, FavResourceInfo, FavMedia, FavUpper,
   FavCntInfo, FavResourceResult, isFavMediaInvalid } from './src/main/ets/model/response/FavResourceResponse'

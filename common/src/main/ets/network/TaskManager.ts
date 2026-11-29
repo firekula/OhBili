@@ -57,6 +57,7 @@ import { MsgFeedAtResponse } from '../model/response/MsgFeedAtResponse';
 import { MsgFeedLikeResponse } from '../model/response/MsgFeedLikeResponse';
 import { MsgFeedUnreadResponse } from '../model/response/MsgFeedUnreadResponse';
 import { SysNoticeResponse } from '../model/response/SysNoticeResponse';
+import { TagArchiveResponse } from '../model/response/TagArchiveResponse';
 
 export class TaskManager {
   public static getInstance(): TaskManager {
@@ -288,6 +289,12 @@ export class TaskManager {
   async clearHistory(cookie: string, csrf: string): Promise<ApiResponse<EmptyResponse>> {
     var task = new taskPool.Task(clearHistoryTask, cookie, csrf);
     var response = await taskPool.execute(task) as ApiResponse<EmptyResponse>;
+    return response;
+  }
+
+  async requestArchiveTags(bvid: string): Promise<ApiResponse<TagArchiveResponse>> {
+    var task = new taskPool.Task(requestArchiveTagsTask, bvid);
+    var response = await taskPool.execute(task) as ApiResponse<TagArchiveResponse>;
     return response;
   }
 
@@ -1228,6 +1235,27 @@ async function clearHistoryTask(cookie: string, csrf: string):
       .setEndpoint(ApiConstants.apiBase)
       .build(DataService);
     let resp: Response<EmptyResponse> = await dataService.clearHistory(cookie, csrf);
+    code = resp.code();
+    message = resp.message();
+    result = resp.result;
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+async function requestArchiveTagsTask(bvid: string):
+  Promise<ApiResponse<TagArchiveResponse>> {
+  "use concurrent"
+  let code: number = 0;
+  let result: TagArchiveResponse;
+  let message: string = "";
+  try {
+    let dataService = new ServiceBuilder()
+      .setEndpoint(ApiConstants.apiBase)
+      .build(DataService);
+    let resp: Response<TagArchiveResponse> = await dataService.getArchiveTags(bvid);
     code = resp.code();
     message = resp.message();
     result = resp.result;

@@ -54,6 +54,7 @@ import { MsgFeedAtResponse } from '../model/response/MsgFeedAtResponse';
 import { MsgFeedLikeResponse } from '../model/response/MsgFeedLikeResponse';
 import { MsgFeedUnreadData, MsgFeedUnreadResponse } from '../model/response/MsgFeedUnreadResponse';
 import { SysNoticeResponse } from '../model/response/SysNoticeResponse';
+import { TagArchiveTag } from '../model/response/TagArchiveResponse';
 
 export class ApiManager {
   /** 最近一次搜索请求是否被风控（-412 等），供搜索结果页区分"无结果"与"请求过于频繁" */
@@ -483,6 +484,32 @@ export class ApiManager {
       return response.result.data;
     }
     return "";
+  }
+
+  /**
+   * 获取视频标签列表（x/tag/archive/tags，data 直出标签数组）：
+   * 失败（网络异常/业务码非 0）静默返回空数组，不抛出。
+   */
+  async requestArchiveTags(bvid: string): Promise<TagArchiveTag[]> {
+    BLog.d(`requestArchiveTags bvid: ${bvid}`);
+    try {
+      let response = await TaskManager.getInstance().requestArchiveTags(bvid);
+      if (response.code == -1) {
+        BLog.e("requestArchiveTags err=" + response.message);
+        return [];
+      }
+      if (response.result == null || response.result.code != 0) {
+        BLog.e("requestArchiveTags biz err");
+        return [];
+      }
+      if (response.result.data == null) {
+        return [];
+      }
+      return response.result.data;
+    } catch (err) {
+      BLog.e("requestArchiveTags exception=" + err);
+      return [];
+    }
   }
 
   async requestGenericCountryList(): Promise<CountryList> {

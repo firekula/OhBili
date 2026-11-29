@@ -12,16 +12,27 @@
 import { ApiManager } from '../../network/ApiManager';
 
 import { BaseVideo } from './../../model/response/Response';
+import { TagArchiveTag } from './../../model/response/TagArchiveResponse';
 import { RichString, RichStringType, StringUtil } from './../../utils/StringUtil';
 import { NavHelper } from './../../utils/NavHelper';
+import router from '@ohos.router';
+
+/** 简介折叠判定阈值（字符数启发式：不低于该值的长简介显示展开/收起按钮，同 DynamicTextView 先例） */
+const DESC_EXPAND_THRESHOLD: number = 120;
 
 @Component
 export struct VideoInfoView {
   @Link vInfo: BaseVideo;
   @State isShowMore: boolean = false;
+  @State isDescExpanded: boolean = false;
+  @State tags: TagArchiveTag[] = [];
   @Link isFollowing: boolean;
   @Link fansCount: number;
   @Link archiveCount: number;
+
+  aboutToAppear(): void {
+    this.loadTags();
+  }
 
   build() {
     Column() {
@@ -88,7 +99,7 @@ export struct VideoInfoView {
         .layoutWeight(1)
         .textAlign(TextAlign.Start)
         .align(Alignment.Top)
-        .maxLines(this.isShowMore ? 3 : 1)
+        .maxLines(this.isShowMore ? 100 : 1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
 
         Image(this.isShowMore ? $r('app.media.ic_arrow_up') :
@@ -102,6 +113,10 @@ export struct VideoInfoView {
       }.width('100%')
       .justifyContent(FlexAlign.Start)
       .padding({ top: 8, bottom: 8 })
+      .onClick(() => {
+        // 标题整行点击切换展开/收起（箭头点击同效）
+        this.isShowMore = !this.isShowMore;
+      })
 
       Row() {
         Image($r('app.media.ic_play_count'))
@@ -131,14 +146,89 @@ export struct VideoInfoView {
               .fontColor($r('app.color.text_secondary'))
           }.width('100%').justifyContent(FlexAlign.Start)
           .padding({ top: 8 })
-
-          Text(this.vInfo.desc)
-            .fontSize(11)
-            .fontColor($r('app.color.text_secondary'))
-            .padding({ top: 8 })
         }
       }
+
+      if (this.hasDesc()) {
+        Column() {
+          Text(this.vInfo.desc ?? '')
+            .fontSize(12)
+            .fontColor($r('app.color.text_secondary'))
+            .width('100%')
+            .textAlign(TextAlign.Start)
+            .maxLines(this.isDescExpanded ? 100 : 4)
+            .textOverflow({ overflow: this.isDescExpanded ? TextOverflow.None : TextOverflow.Ellipsis })
+          if (this.isDescTooLong()) {
+            Text(this.isDescExpanded ? '收起' : '展开')
+              .fontSize(12)
+              .fontColor('#1698CE')
+              .margin({ top: 4 })
+              .onClick(() => {
+                this.isDescExpanded = !this.isDescExpanded;
+              })
+          }
+        }.width('100%')
+        .alignItems(HorizontalAlign.Start)
+        .padding({ top: 8 })
+      }
+
+      if (this.tags.length > 0) {
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach(this.tags, (tag: TagArchiveTag) => {
+            Text(tag.tag_name)
+              .fontSize(11)
+              .fontColor($r('app.color.text_secondary'))
+              .backgroundColor('#f5f5f5')
+              .borderRadius(4)
+              .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+              .margin({ right: 4, bottom: 4 })
+              .onClick(() => {
+                this.goTagSearch(tag.tag_name);
+              })
+          }, (tag: TagArchiveTag) => `${tag.tag_id}`)
+        }.width('100%')
+        .padding({ top: 4 })
+      }
     }.margin(12)
+  }
+
+  /**
+   * 简介：空 desc 整块不渲染（undefined/空串均视为无简介）
+   */
+  private hasDesc(): boolean {
+    let desc: string = this.vInfo.desc ?? '';
+    return desc !== '';
+  }
+
+  /**
+   * 简介超长判定（字符数启发式，阈值同 DynamicTextView 先例）：
+   * 折叠 4 行放不下时才显示「展开/收起」。
+   */
+  private isDescTooLong(): boolean {
+    let desc: string = this.vInfo.desc ?? '';
+    return desc.length >= DESC_EXPAND_THRESHOLD;
+  }
+
+  /**
+   * 拉取视频标签（失败静默：标签区不渲染，不影响页面其余内容）
+   */
+  private loadTags(): void {
+    let bvid: string = this.vInfo.bvid ?? '';
+    if (bvid === '') {
+      return;
+    }
+    ApiManager.getInstance().requestArchiveTags(bvid).then((tags: TagArchiveTag[]) => {
+      this.tags = tags;
+    }).catch(() => {
+      this.tags = [];
+    });
+  }
+
+  /**
+   * 点击标签跳转对应关键词的搜索结果页（SearchBar.ets:122 先例）
+   */
+  private goTagSearch(keyword: string): void {
+    router.pushUrl({ url: "pages/SearchResult", params: { keyword: keyword } });
   }
 
   /**
