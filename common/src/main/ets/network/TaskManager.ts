@@ -430,6 +430,13 @@ export class TaskManager {
     return response;
   }
 
+  async modifyRelation(cookie: string, fid: number, act: number, reSrc: number,
+                       csrf: string): Promise<ApiResponse<EmptyResponse>> {
+    var task = new taskPool.Task(modifyRelationTask, cookie, fid, act, reSrc, csrf);
+    var response = await taskPool.execute(task) as ApiResponse<EmptyResponse>;
+    return response;
+  }
+
   async requestMyFollowBangumi(cookie: string, vmid: number, type: number, pn: number,
                                ps: number): Promise<ApiResponse<MyFollowBangumiResponse>> {
     var task = new taskPool.Task(requestMyFollowBangumiTask, cookie, vmid, type, pn, ps);
@@ -1662,6 +1669,27 @@ async function unfollowBangumiTask(cookie: string, seasonId: number,
       .setEndpoint(ApiConstants.apiBase)
       .build(DataService);
     let resp: Response<EmptyResponse> = await dataService.unfollowBangumi(cookie, seasonId, csrf);
+    code = resp.code();
+    message = resp.message();
+    result = resp.result;
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+async function modifyRelationTask(cookie: string, fid: number, act: number, reSrc: number,
+                                  csrf: string): Promise<ApiResponse<EmptyResponse>> {
+  "use concurrent"
+  let code: number = 0;
+  let result: EmptyResponse;
+  let message: string = "";
+  try {
+    let dataService = new ServiceBuilder()
+      .setEndpoint(ApiConstants.apiBase)
+      .build(DataService);
+    let resp: Response<EmptyResponse> = await dataService.modifyRelation(cookie, fid, act, reSrc, csrf);
     code = resp.code();
     message = resp.message();
     result = resp.result;

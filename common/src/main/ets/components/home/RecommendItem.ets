@@ -21,72 +21,118 @@ import { StringUtil } from './../../utils/StringUtil'
 export struct RecommendItemView {
   private item: BaseVideo
   private ratio: number = 4/3
+  /** 展示长按「不感兴趣」菜单（推荐流场景开启；空间投稿等场景不传保持无菜单） */
+  private showDislikeMenu: boolean = false
+  /** 长按菜单：不感兴趣（隐藏该视频） */
+  private onDislike: (item: BaseVideo) => void = () => {}
+  /** 长按菜单：不看该 UP 的视频（隐藏该 UP 全部视频） */
+  private onDislikeUp: (item: BaseVideo) => void = () => {}
 
   build() {
-    Column() {
-      Stack() {
-        /*ImageKnifeComponent({ imageKnifeOption: this.getImageKnifeOption()})
-          .width('100%')
-          .height('100%')*/
-        Image(this.item.pic ? this.item.pic : $r('app.media.bg_default_show'))
-          .width('100%')
-          .height('100%')
-          .borderRadius({ topLeft: 4, topRight: 4 })
-        Row() {
-          Image($r('app.media.ic_play_count_white'))
-            .width(16)
-            .height(16)
-          Text(StringUtil.generateCN(this.item.stat.view))
-            .fontSize(11)
-            .fontColor(Color.White)
-            .margin({ left: 4, right: 8 })
-          Image($r('app.media.ic_danmakus_white'))
-            .width(16)
-            .height(16)
-          Text(this.item.stat.danmaku + "")
-            .fontSize(11)
-            .fontColor(Color.White)
-            .margin({ left: 4, right: 8 })
-          Blank()
-          Text(StringUtil.stringForTime(<number>this.item.duration * 1000))
-            .fontSize(11)
-            .fontColor(Color.White)
-        }.width('100%').padding(4).linearGradient({
-          colors: [["#00000000", 0.0], ["#aa000000", 1.0]]
-        })
-      }.width('100%')
-      .aspectRatio(this.ratio)
-      .alignContent(Alignment.BottomStart)
+    if (this.showDislikeMenu) {
+      Column() {
+        this.CardContent()
+      }
+      .onClick(() => {
+        this.goVideo()
+      })
+      .bindContextMenu(this.DislikeMenuBuilder(), ResponseType.LongPress)
+      .borderRadius(4)
+      .backgroundColor($r('app.color.surface'))
+      .shadow({radius: 3, color: "#ff6d6d6d"})
+    } else {
+      Column() {
+        this.CardContent()
+      }
+      .onClick(() => {
+        this.goVideo()
+      })
+      .borderRadius(4)
+      .backgroundColor($r('app.color.surface'))
+      .shadow({radius: 3, color: "#ff6d6d6d"})
+    }
+  }
 
-      Text(this.item.title)
-        .fontSize(14)
-        .fontColor($r('app.color.text_primary'))
-        .fontWeight(FontWeight.Regular)
-        .height(48)
+  @Builder
+  CardContent() {
+    Stack() {
+      /*ImageKnifeComponent({ imageKnifeOption: this.getImageKnifeOption()})
         .width('100%')
-        .textAlign(TextAlign.Start)
-        .maxLines(2)
-        .align(Alignment.Top)
-        .padding({ left: 12, right: 12, top: 12 })
+        .height('100%')*/
+      Image(this.item.pic ? this.item.pic : $r('app.media.bg_default_show'))
+        .width('100%')
+        .height('100%')
+        .borderRadius({ topLeft: 4, topRight: 4 })
       Row() {
-        Image($r('app.media.music_icon_playlist_upper'))
+        Image($r('app.media.ic_play_count_white'))
           .width(16)
           .height(16)
-          .margin({ left: 12, right: 8 })
-        Text(this.item.owner.name)
-          .maxLines(1)
-          .fontSize(12)
-          .fontColor($r('app.color.text_faint'))
-          .height(30)
-          .width('100%')
-      }
+        Text(StringUtil.generateCN(this.item.stat.view))
+          .fontSize(11)
+          .fontColor(Color.White)
+          .margin({ left: 4, right: 8 })
+        Image($r('app.media.ic_danmakus_white'))
+          .width(16)
+          .height(16)
+        Text(this.item.stat.danmaku + "")
+          .fontSize(11)
+          .fontColor(Color.White)
+          .margin({ left: 4, right: 8 })
+        Blank()
+        Text(StringUtil.stringForTime(<number>this.item.duration * 1000))
+          .fontSize(11)
+          .fontColor(Color.White)
+      }.width('100%').padding(4).linearGradient({
+        colors: [["#00000000", 0.0], ["#aa000000", 1.0]]
+      })
+    }.width('100%')
+    .aspectRatio(this.ratio)
+    .alignContent(Alignment.BottomStart)
+
+    Text(this.item.title)
+      .fontSize(14)
+      .fontColor($r('app.color.text_primary'))
+      .fontWeight(FontWeight.Regular)
+      .height(48)
+      .width('100%')
+      .textAlign(TextAlign.Start)
+      .maxLines(2)
+      .align(Alignment.Top)
+      .padding({ left: 12, right: 12, top: 12 })
+    Row() {
+      Image($r('app.media.music_icon_playlist_upper'))
+        .width(16)
+        .height(16)
+        .margin({ left: 12, right: 8 })
+      Text(this.item.owner.name)
+        .maxLines(1)
+        .fontSize(12)
+        .fontColor($r('app.color.text_faint'))
+        .height(30)
+        .width('100%')
     }
-    .onClick(() => {
-      router.pushUrl({ url: 'pages/Video', params: { vInfo: this.item } });
-    })
-    .borderRadius(4)
-    .backgroundColor($r('app.color.surface'))
-    .shadow({radius: 3, color: "#ff6d6d6d"})
+  }
+
+  @Builder
+  DislikeMenuBuilder() {
+    Menu() {
+      MenuItem({ content: '不感兴趣' })
+        .onClick(() => {
+          if (this.onDislike != null) {
+            this.onDislike(this.item)
+          }
+        })
+      MenuItem({ content: '不看该 UP 的视频' })
+        .onClick(() => {
+          if (this.onDislikeUp != null) {
+            this.onDislikeUp(this.item)
+          }
+        })
+    }
+  }
+
+  private goVideo(): void {
+    router.pushUrl({ url: 'pages/Video', params: { vInfo: this.item } });
   }
 
   private getImageKnifeOption(): ImageKnifeOption {

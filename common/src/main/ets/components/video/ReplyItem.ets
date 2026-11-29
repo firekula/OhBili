@@ -13,6 +13,7 @@ import { ReplyItem } from './../../model/response/ReplyResponse';
 import { ResUtils } from './../../utils/ResUtils';
 import { StringUtil } from './../../utils/StringUtil';
 import { LoginHelper } from './../../utils/LoginHelper';
+import { NavHelper } from './../../utils/NavHelper';
 import { ReplyTextView } from './ReplyTextView';
 
 @Component
@@ -36,6 +37,10 @@ export struct ReplyItemView {
         .height(32)
         .borderRadius(16)
         .margin({ right: 16 })
+        .onClick(() => {
+          // 点击评论者头像进入其空间页（member.mid 接口返回为 string）
+          NavHelper.goUserSpace(Number(this.item.member.mid));
+        })
       Column() {
         Row() {
           Text(this.item.member.uname)
@@ -43,6 +48,10 @@ export struct ReplyItemView {
             .fontColor($r('app.color.text_primary'))
             .fontWeight(FontWeight.Regular)
             .maxLines(1)
+            .onClick(() => {
+              // 点击评论者昵称进入其空间页（member.mid 接口返回为 string）
+              NavHelper.goUserSpace(Number(this.item.member.mid));
+            })
           Image(ResUtils.getLevel(this.item.member.level_info.current_level))
             .height(12)
             .margin({ left: 6 })

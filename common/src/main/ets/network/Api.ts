@@ -905,6 +905,23 @@ export class DataService extends BaseService {
   };
 
   /**
+   * 关注/取关用户（POST，csrf 鉴权）
+   * @param fid 目标用户 mid
+   * @param act 1=关注 2=取关
+   * @param reSrc 来源标记（11）
+   */
+  @POST("x/relation/modify")
+  @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': ApiConstants.biliBase })
+  async modifyRelation(@Header('Cookie') cookie: string,
+                       @Query('fid') fid: number,
+                       @Query('act') act: number,
+                       @Query('re_src') reSrc: number,
+                       @Query('csrf') csrf: string):
+    Promise<Response<EmptyResponse>> {
+    return <Response<EmptyResponse>>{};
+  };
+
+  /**
    * 我的追番/追剧列表（需登录 Cookie）
    * @param vmid 用户 mid
    * @param type 1=追番 2=追剧

@@ -165,6 +165,8 @@ export struct PlayerView {
   private mDashFallbackUsed: boolean = false;
   /** DASH 本地代理基址（如 http://127.0.0.1:34567）：切换清晰度重建 MPD 时复用，代理不重启 */
   private mDashProxyBase: string = '';
+  /** 换源续播挂起点（视频绝对毫秒，-1 无）：切清晰度重载期间冻结弹幕，恢复时对齐到该点防重复/漂移 */
+  private mDanmakuResumeAtMs: number = -1;
 
   private createParser(source: ProtoSource): BaseDanmakuParser {
     let parser: BaseDanmakuParser = new DanmakuParser();
@@ -674,6 +676,9 @@ export struct PlayerView {
         },
         onDanmakuSettingsChanged: (): void => {
           this.onDanmakuSettingsChanged();
+        },
+        onUserSeekOverride: (): void => {
+          this.mDanmakuResumeAtMs = -1;
         }
       })
 
@@ -720,7 +725,7 @@ export struct PlayerView {
         .borderRadius(22)
         .backgroundColor('#66000000')
         .justifyContent(FlexAlign.Center)
-        .position({ x: 12, y: '50%' })
+        .position({ x: 12 + this.mCutoutSidePad, y: '50%' })
         .translate({ y: '-50%' })
         .onClick(() => {
           this.mIsLocked = true;
@@ -828,6 +833,13 @@ export struct PlayerView {
         this.initDanmaku(source);
       } else {
         this.updateDanmaku(source);
+      }
+    }).catch((err: BusinessError) => {
+      // 分段拉取失败：清掉换源挂起点防弹幕冻结，播放中按暂停位置恢复
+      BLog.e('BiliPlayer getDanmaku failed: ' + JSON.stringify(err));
+      this.mDanmakuResumeAtMs = -1;
+      if (this.mState == IPlayStatus.PLAY && !isInit) {
+        this.mDanmakuModel.resume();
       }
     });
   }
@@ -1309,6 +1321,9 @@ export struct PlayerView {
   /** 记忆播放位置 + 弹幕分段对齐后带请求头切换数据源（切清晰度共用） */
   private switchSourceResume(curMs: number): void {
     this.startAt = curMs / 1000.0;
+    // 重载期间冻结弹幕，挂起续播点：恢复播放时对齐到 curMs，避免重载期间弹幕继续走（重复/漂移）
+    this.mDanmakuResumeAtMs = curMs;
+    this.mDanmakuModel.pause();
     // 弹幕分段对齐（与进度条 seek 相同规则）
     if ((this.danmakuPn - 1) * DANMAKU_TIME <= curMs && this.danmakuPn * DANMAKU_TIME > curMs) {
       // 同段：重设数据源后弹幕计时随播放恢复
@@ -1373,6 +1388,27 @@ export struct PlayerView {
     this.replayVisible = false;
   }
 
+  /**
+   * 恢复播放时恢复弹幕：换源续播（切清晰度）存在挂起点则对齐到该点起播，
+   * 避免重载期间弹幕继续推进造成的重复/时间轴漂移；无挂起点按暂停位置恢复
+   */
+  private resumeDanmakuAfterSourceSwitch(): void {
+    if (this.mDanmakuResumeAtMs < 0) {
+      this.mDanmakuModel.resume();
+      return;
+    }
+    if (!this.mDanmakuModel.isPrepared()) {
+      // 弹幕分段仍在拉取：保留挂起点，待 prepared() 回调按位置起播
+      return;
+    }
+    let offset: number = this.mDanmakuResumeAtMs - (this.danmakuPn - 1) * DANMAKU_TIME;
+    if (offset < 0) {
+      offset = 0;
+    }
+    this.mDanmakuResumeAtMs = -1;
+    this.mDanmakuModel.start(offset);
+  }
+
   private showRePlay() {
     this.loadingVisible = false;
     this.replayVisible = true;
@@ -1380,6 +1416,8 @@ export struct PlayerView {
 
   private initPlay(url: string, strategy?: media.PlaybackStrategy) {
     let thisClass = this;
+    // 全新起播：清掉历史换源挂起点
+    this.mDanmakuResumeAtMs = -1;
     this.player.setOnTimeUpdateCallback({
       onTimeUpdate(current: number, total: number) {
         if (total > 0) {
@@ -1432,7 +1470,7 @@ export struct PlayerView {
           }
         } else if (status == IPlayStatus.PLAY) {
           thisClass.hideLoadIng();
-          thisClass.mDanmakuModel.resume();
+          thisClass.resumeDanmakuAfterSourceSwitch();
           thisClass.ensureAVSession();
           thisClass.updateAVPlaybackState(true);
           thisClass.startBackgroundTaskIfBackground();
@@ -1508,7 +1546,17 @@ export struct PlayerView {
 
         public prepared(): void {
           if (that.mState == IPlayStatus.PLAY) {
-            that.mDanmakuModel.start();
+            if (that.mDanmakuResumeAtMs >= 0) {
+              // 换源续播挂起点：对齐到视频当前进度起播（防分段重置到 0 后重复）
+              let offset: number = that.mDanmakuResumeAtMs - (that.danmakuPn - 1) * DANMAKU_TIME;
+              if (offset < 0) {
+                offset = 0;
+              }
+              that.mDanmakuResumeAtMs = -1;
+              that.mDanmakuModel.start(offset);
+            } else {
+              that.mDanmakuModel.start();
+            }
           }
         }
       });
@@ -1721,6 +1769,9 @@ struct PlayerControlView {
   /** 弹幕设置变更（滑条即时生效回调，由 PlayerView 应用到弹幕上下文） */
   onDanmakuSettingsChanged: () => void = () => {
   };
+  /** 用户手动 seek（滑条/拖动）：清除 PlayerView 侧换源弹幕挂起点 */
+  onUserSeekOverride: () => void = () => {
+  };
   /** 挖孔/刘海避让（vp）：全屏时顶栏/底栏避让挖孔（由 PlayerView 传入） */
   cutoutSidePad: number = 0;
   cutoutTopPad: number = 0;
@@ -1772,109 +1823,144 @@ struct PlayerControlView {
       }
       Blank()
       if (this.mIsShowCtl) {
-        Row() {
-          Image(this.mState == IPlayStatus.PLAY ? $r('app.media.ic_player_pause') :
-          $r('app.media.ic_player_play'))
-            .width(28)
-            .height(28)
-            .enabled(this.mState != IPlayStatus.INIT)
-            .onClick(_ => {
-              if (this.mState == IPlayStatus.PLAY) {
-                this.player.pause();
-              } else {
-                this.player.play();
-              }
-            })
-          Slider({
-            value: this.progressValue,
-            min: 0,
-            max: PROGRESS_MAX_VALUE,
-            step: 1,
-            style: SliderStyle.OutSet
-          })
-            .layoutWeight(1)
-            .margin({ left: 12 })
-            .blockColor(Color.White)
-            .trackColor(Color.Gray)
-            .trackThickness(2)
-            .selectedColor(Color.Red)
-            .showSteps(true)
-            .showTips(true)
-            .enabled(this.slideEnable)
-            .onChange((value: number, mode: SliderChangeMode) => {
-              this.player.pause();
-              this.showLoadIng();
-              let seekValue = value * (this.player.getDuration() / 100);
-              this.player.seekTo(seekValue);
-              if ((this.danmakuPn-1) * DANMAKU_TIME <= seekValue && this.danmakuPn * DANMAKU_TIME > seekValue ) {
-                this.mDanmakuModel.seekTo(seekValue - (this.danmakuPn-1) * DANMAKU_TIME);
-              } else {
-                this.danmakuPn = Math.floor(seekValue / DANMAKU_TIME) + 1;
-              }
-            })
-          Text(this.mIsFullScreen ? this.currentTime + "/" + this.totalTime : this.currentTime)
-            .fontSize(12)
-            .margin({ left: 8, right: 8 })
-            .fontColor(Color.White)
+        Column() {
+          // 控制行：位于进度条上方（播放键 + 弹幕输入 + 清晰度胶囊 + 弹幕开关 + 全屏）
+          Row() {
+            Image(this.mState == IPlayStatus.PLAY ? $r('app.media.ic_player_pause') :
+            $r('app.media.ic_player_play'))
+              .width(28)
+              .height(28)
+              .enabled(this.mState != IPlayStatus.INIT)
+              .onClick(_ => {
+                if (this.mState == IPlayStatus.PLAY) {
+                  this.player.pause();
+                } else {
+                  this.player.play();
+                }
+              })
 
-          Blank()
+            Blank()
 
-          // 弹幕输入入口：点击拉起底部弹幕输入条
-          Text('发个弹幕见证当下')
-            .fontSize(12)
-            .fontColor(Color.White)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .constraintSize({ maxWidth: this.mIsFullScreen ? 140 : 80 })
-            .height(28)
-            .padding({ left: 12, right: 12 })
-            .borderRadius(14)
-            .backgroundColor('#4d000000')
+            // 弹幕输入入口：点击拉起底部弹幕输入条
+            Text('发个弹幕见证当下')
+              .fontSize(12)
+              .fontColor(Color.White)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .constraintSize({ maxWidth: this.mIsFullScreen ? 200 : 120 })
+              .height(28)
+              .padding({ left: 12, right: 12 })
+              .borderRadius(14)
+              .backgroundColor('#4d000000')
+              .margin({ right: 8 })
+              .onClick(() => {
+                this.onRequestDanmakuInput();
+              })
+
+            // 清晰度胶囊：显示当前清晰度，点击弹出清晰度选择面板
+            Text(this.qualityPillLabel())
+              .fontSize(12)
+              .fontColor(Color.White)
+              .fontWeight(FontWeight.Medium)
+              .maxLines(1)
+              .height(28)
+              .padding({ left: 10, right: 10 })
+              .borderRadius(14)
+              .backgroundColor('#4d000000')
+              .margin({ right: 8 })
+              .onClick(() => {
+                this.mSheetMode = 'quality';
+                this.mSheetVisible = true;
+              })
+
+            // 弹幕开关：圆形按钮加大热区，开/关状态背景与透明度区分
+            Row() {
+              Image(this.mIsShowDanmaku ? $r("app.media.ic_danmaku_switch_on") :
+              $r("app.media.ic_danmaku_switch_off"))
+                .width(22)
+                .height(22)
+                .fillColor(Color.White)
+            }
+            .width(34)
+            .height(34)
+            .borderRadius(17)
+            .backgroundColor(this.mIsShowDanmaku ? '#4d000000' : '#26000000')
+            .opacity(this.mIsShowDanmaku ? 1.0 : 0.7)
+            .justifyContent(FlexAlign.Center)
             .margin({ right: 8 })
             .onClick(() => {
-              this.onRequestDanmakuInput();
-            })
+              this.mIsShowDanmaku = !this.mIsShowDanmaku;
+              this.mDanmakuModel.setVisibility(this.mIsShowDanmaku);
+            });
 
-          // 弹幕开关：圆形按钮加大热区，开/关状态背景与透明度区分
+            if (!this.mIsFullScreen) {
+              Image($r('app.media.ic_player_toggle_zoom'))
+                .width(24)
+                .height(24)
+                .onClick(() => {
+                  this.requestEnterFullScreen();
+                })
+            } else {
+              Image($r('app.media.ic_player_fullscreen_switch_halfscreen'))
+                .width(24)
+                .height(24)
+                .onClick(() => {
+                  this.requestExitFullScreen();
+                })
+            }
+          }
+          .padding({
+            left: 8 + this.cutoutSidePad,
+            right: 8 + this.cutoutSidePad,
+            top: 4,
+            bottom: 4
+          })
+          .width('100%')
+
+          // 进度行：时间在最左，进度条铺满剩余宽度，贴播放器最底部
           Row() {
-            Image(this.mIsShowDanmaku ? $r("app.media.ic_danmaku_switch_on") :
-            $r("app.media.ic_danmaku_switch_off"))
-              .width(22)
-              .height(22)
-              .fillColor(Color.White)
-          }
-          .width(34)
-          .height(34)
-          .borderRadius(17)
-          .backgroundColor(this.mIsShowDanmaku ? '#4d000000' : '#26000000')
-          .opacity(this.mIsShowDanmaku ? 1.0 : 0.7)
-          .justifyContent(FlexAlign.Center)
-          .onClick(() => {
-            this.mIsShowDanmaku = !this.mIsShowDanmaku;
-            this.mDanmakuModel.setVisibility(this.mIsShowDanmaku);
-          });
+            Text(this.currentTime + ' / ' + this.totalTime)
+              .fontSize(12)
+              .margin({ right: 8 })
+              .fontColor(Color.White)
 
-          if (!this.mIsFullScreen) {
-            Image($r('app.media.ic_player_toggle_zoom'))
-              .width(24)
-              .height(24)
-              .onClick(() => {
-                this.requestEnterFullScreen();
-              })
-          } else {
-            Image($r('app.media.ic_player_fullscreen_switch_halfscreen'))
-              .width(24)
-              .height(24)
-              .onClick(() => {
-                this.requestExitFullScreen();
+            Slider({
+              value: this.progressValue,
+              min: 0,
+              max: PROGRESS_MAX_VALUE,
+              step: 1,
+              style: SliderStyle.OutSet
+            })
+              .layoutWeight(1)
+              .blockColor(Color.White)
+              .trackColor('#66FFFFFF')
+              .trackThickness(2)
+              .selectedColor('#fb7299')
+              .showSteps(true)
+              .showTips(true)
+              .enabled(this.slideEnable)
+              .onChange((value: number, mode: SliderChangeMode) => {
+                this.player.pause();
+                this.showLoadIng();
+                // 手动 seek 覆盖换源挂起点：弹幕按下方 seek 对齐逻辑走
+                this.onUserSeekOverride();
+                let seekValue = value * (this.player.getDuration() / 100);
+                this.player.seekTo(seekValue);
+                if ((this.danmakuPn-1) * DANMAKU_TIME <= seekValue && this.danmakuPn * DANMAKU_TIME > seekValue ) {
+                  this.mDanmakuModel.seekTo(seekValue - (this.danmakuPn-1) * DANMAKU_TIME);
+                } else {
+                  this.danmakuPn = Math.floor(seekValue / DANMAKU_TIME) + 1;
+                }
               })
           }
-        }.padding({
-          left: 8 + this.cutoutSidePad,
-          right: 8 + this.cutoutSidePad,
-          top: 4,
-          bottom: 4
-        })
+          .padding({
+            left: 8 + this.cutoutSidePad,
+            right: 8 + this.cutoutSidePad,
+            top: 0,
+            bottom: 4
+          })
+          .width('100%')
+        }
         .width('100%')
         .linearGradient({
           colors: [["#00000000", 0.0], ["#aa000000", 1.0]]
@@ -1993,6 +2079,8 @@ struct PlayerControlView {
       return;
     }
     let seekValue: number = this.mPanTargetPos;
+    // 手动 seek 覆盖换源挂起点：弹幕按下方 seek 对齐逻辑走
+    this.onUserSeekOverride();
     this.player.pause();
     this.showLoadIng();
     this.player.seekTo(seekValue);
@@ -2376,6 +2464,23 @@ struct PlayerControlView {
       return '';
     }
     return this.qualityDescAt(this.mCurrentQn);
+  }
+
+  /** 清晰度胶囊短标签：'高清 1080P' → '1080P'，'自动' 原样 */
+  private qualityPillLabel(): string {
+    if (this.mStoredQn <= 0) {
+      return '自动';
+    }
+    let qn: number = this.mCurrentQn > 0 ? this.mCurrentQn : this.mStoredQn;
+    let desc: string = this.qualityDescAt(qn);
+    let tokens: string[] = desc.split(' ');
+    for (let i = 0; i < tokens.length; i++) {
+      let token: string = tokens[i];
+      if (token.length > 0 && (token.search(/\d/) >= 0 || token === 'HDR' || token === '杜比视界')) {
+        return token;
+      }
+    }
+    return desc;
   }
 
   /** qn → 描述：优先 playurl 返回的描述表，缺失时静态兜底 */

@@ -12,7 +12,6 @@
 
 import { VideoInfoView } from './VideoRelated';
 import { VideoTopBar } from './VideoTopBar';
-import { VideoActionRow } from './VideoActionRow';
 import { PopularItemView } from '../home/PopularItem';
 import { BaseVideo } from './../../model/response/Response';
 import { DataSourceManager } from './../../model/DataSourceManager';
@@ -34,10 +33,7 @@ export struct VideoOverview {
         LazyForEach(DataSourceManager.getRelatedSource(this.vInfo.bvid), (item: BaseVideo, index: number) => {
           ListItem() {
             if (index == 0) {
-              Column() {
-                VideoInfoView({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount, archiveCount: $archiveCount })
-                VideoActionRow({ vInfo: this.vInfo })
-              }
+              VideoInfoView({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount, archiveCount: $archiveCount })
             } else if (index == 1) {
               VideoTopBar({ vInfo: $vInfo, isLiked: $isLiked, isCoined: $isCoined })
             } else {

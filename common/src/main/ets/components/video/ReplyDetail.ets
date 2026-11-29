@@ -146,6 +146,28 @@ export struct ReplyDetailView {
 
           // 底部回复输入栏（楼中楼回复）
           Row() {
+            // 回复目标 chip：点击取消选中目标，回到回复根评论
+            if (this.replyTarget != null && this.replyItem != null
+              && this.replyTarget.rpid !== this.replyItem.rpid) {
+              Row() {
+                Text('回复 @' + this.replyTarget.member.uname)
+                  .fontSize(12)
+                  .fontColor('#fb7299')
+                  .maxLines(1)
+                Image($r('app.media.ic_close'))
+                  .width(14)
+                  .height(14)
+                  .fillColor($r('app.color.placeholder'))
+                  .margin({ left: 6 })
+              }
+              .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+              .backgroundColor($r('app.color.surface_soft'))
+              .borderRadius(14)
+              .margin({ right: 8 })
+              .onClick(() => {
+                this.replyTarget = null;
+              })
+            }
             TextInput({
               text: this.inputText,
               // 关闭面板瞬间 replyItem 被置 null 而组件仍会 rerender 一次，

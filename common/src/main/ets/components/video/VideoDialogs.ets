@@ -11,289 +11,16 @@
  */
 
 import { ApiManager } from '../../network/ApiManager';
-import { BaseVideo } from '../../model/response/Response';
+import { StringUtil } from '../../utils/StringUtil';
 import { FavFolder, FavFolderData } from '../../model/response/FavFolderResponse';
 import { PlayUrlResponse } from '../../model/response/PlayUrlResponse';
-import { VideoPartsResponse } from '../../model/response/VideoPartsResponse';
-import { CacheTask } from '../../model/CacheTask';
-import { DownloadManager } from '../../utils/DownloadManager';
-import { NavHelper } from '../../utils/NavHelper';
-import { StringUtil } from '../../utils/StringUtil';
-
-/**
- * 视频页操作行：收藏 / 稍后再看 / 缓存 三按钮。
- * 收藏：弹收藏夹多选弹窗（fav_state 预勾选），确认 favDeal 提交 add/del 差集；
- * 稍后再看/缓存：占位禁用（后续用户故事启用）。
- * 未登录点击收藏引导登录。
- */
-@Component
-export struct VideoActionRow {
-  vInfo: BaseVideo = null;
-  @State isFav: boolean = false;
-  private dialogController: CustomDialogController = null;
-
-  build() {
-    Row() {
-      this.ActionButton('收藏', this.isFav ? '#fb7299' : $r('app.color.text_mid'), () => {
-        this.onFavClick();
-      })
-
-      this.ActionButton('稍后再看', $r('app.color.text_mid'), () => {
-        this.onWatchLaterClick();
-      })
-
-      this.ActionButton('缓存', $r('app.color.text_mid'), () => {
-        this.onCacheClick();
-      })
-    }
-    .width('100%')
-    .justifyContent(FlexAlign.SpaceEvenly)
-    .padding({ top: 8, bottom: 8 })
-    .backgroundColor($r('app.color.surface'))
-  }
-
-  @Builder
-  private ActionButton(label: string, color: ResourceColor, onTap: () => void, enabled: boolean = true) {
-    Text(label)
-      .fontSize(13)
-      .fontColor(color)
-      .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-      .borderRadius(14)
-      .backgroundColor(enabled ? $r('app.color.surface_soft') : $r('app.color.surface_soft'))
-      .onClick(() => {
-        onTap();
-      })
-  }
-
-  /**
-   * 收藏点击：未登录引导登录；已登录解析 aid 后打开收藏夹多选弹窗
-   */
-  private onFavClick(): void {
-    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
-    if (!loggedIn) {
-      NavHelper.goLogin();
-      return;
-    }
-    this.resolveAid().then((aid: number) => {
-      if (aid <= 0) {
-        this.showToast('视频信息获取失败，请重试');
-        return;
-      }
-      this.openFavDialog(aid);
-    }).catch(() => {
-      this.showToast('视频信息获取失败，请重试');
-    });
-  }
-
-  /**
-   * 稍后再看点击：未登录引导登录；已登录解析 aid 后添加并 toast
-   */
-  private onWatchLaterClick(): void {
-    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
-    if (!loggedIn) {
-      NavHelper.goLogin();
-      return;
-    }
-    this.resolveAid().then((aid: number) => {
-      if (aid <= 0) {
-        this.showToast('视频信息获取失败，请重试');
-        return;
-      }
-      ApiManager.getInstance().addWatchLater(aid).then((ok: boolean) => {
-        if (ok) {
-          this.showToast('已加入稍后再看');
-        } else {
-          this.showToast('加入稍后再看失败，请重试');
-        }
-      }).catch(() => {
-        this.showToast('加入稍后再看失败，请重试');
-      });
-    }).catch(() => {
-      this.showToast('视频信息获取失败，请重试');
-    });
-  }
-
-  /**
-   * 解析视频 aid：BaseVideo.aid 缺失时经 archive/stat 接口兜底获取
-   */
-  private async resolveAid(): Promise<number> {
-    if (this.vInfo != null && this.vInfo.aid != null && this.vInfo.aid > 0) {
-      return this.vInfo.aid;
-    }
-    let response = await ApiManager.getInstance().requestArchiveStat(this.vInfo.bvid);
-    if (response != null && response.data != null && response.data.aid != null) {
-      let aid: number = response.data.aid;
-      if (this.vInfo != null) {
-        this.vInfo.aid = aid;
-      }
-      return aid;
-    }
-    return 0;
-  }
-
-  /**
-   * 打开收藏夹多选弹窗（每次点击重建，传入最新 aid）
-   */
-  private openFavDialog(aid: number): void {
-    this.dialogController = new CustomDialogController({
-      builder: FavFolderDialog({
-        aid: aid,
-        onResult: (fav: boolean) => {
-          this.isFav = fav;
-        }
-      }),
-      autoCancel: true,
-      alignment: DialogAlignment.Bottom
-    });
-    this.dialogController.open();
-  }
-
-  /**
-   * 缓存点击：解析 cid 后弹清晰度选择弹窗
-   */
-  private onCacheClick(): void {
-    this.resolveCid().then((cid: number) => {
-      if (cid <= 0) {
-        this.showToast('视频信息获取失败，请重试');
-        return;
-      }
-      this.openCacheDialog(cid);
-    }).catch(() => {
-      this.showToast('视频信息获取失败，请重试');
-    });
-  }
-
-  /**
-   * 打开清晰度选择弹窗（每次点击重建，传入 cid）
-   */
-  private openCacheDialog(cid: number): void {
-    this.dialogController = new CustomDialogController({
-      builder: QualitySelectDialog({
-        bvid: this.vInfo.bvid,
-        cid: cid,
-        onSelected: (qn: number, qualityDesc: string) => {
-          this.confirmCacheSize(cid, qn, qualityDesc);
-        }
-      }),
-      autoCancel: true,
-      alignment: DialogAlignment.Bottom
-    });
-    this.dialogController.open();
-  }
-
-  /**
-   * 选定清晰度后：请求该 qn 的 playurl，以 durl.size 预估大小二次确认（AlertDialog），
-   * 确认后构造 CacheTask 入队下载。
-   */
-  private confirmCacheSize(cid: number, qn: number, qualityDesc: string): void {
-    ApiManager.getInstance().requestPlayUrl(this.vInfo.bvid, cid, qn)
-      .then((response: PlayUrlResponse) => {
-        if (response == null || response.data == null
-          || response.data.durl == null || response.data.durl.length == 0) {
-          this.showToast('获取下载地址失败，请重试');
-          return;
-        }
-        let size: number = 0;
-        response.data.durl.forEach(durl => {
-          size += durl.size ?? 0;
-        });
-        let url: string = response.data.durl[0].url.replace(/\\u0026/g, '&');
-        AlertDialog.show({
-          title: '缓存视频',
-          message: '清晰度：' + qualityDesc + '\n预计大小：' + this.formatBytes(size) + '\n确定开始缓存吗？',
-          primaryButton: {
-            value: '取消',
-            action: () => {
-            }
-          },
-          secondaryButton: {
-            value: '开始缓存',
-            fontColor: '#fb7299',
-            action: () => {
-              this.enqueueCacheTask(cid, qn, qualityDesc, url, size);
-            }
-          }
-        });
-      }).catch(() => {
-        this.showToast('获取下载地址失败，请重试');
-      });
-  }
-
-  /**
-   * 构造 CacheTask 并入下载队列（同 id 去重）
-   */
-  private enqueueCacheTask(cid: number, qn: number, qualityDesc: string, url: string, size: number): void {
-    let task: CacheTask = new CacheTask();
-    task.id = this.vInfo.bvid + '_' + cid + '_' + qn;
-    task.bvid = this.vInfo.bvid;
-    task.cid = cid;
-    task.aid = this.vInfo.aid ?? 0;
-    task.title = this.vInfo.title ?? '';
-    task.cover = this.vInfo.pic ?? '';
-    task.upName = this.vInfo.owner == null ? '' : (this.vInfo.owner.name ?? '');
-    task.quality = qn;
-    task.qualityDesc = qualityDesc;
-    task.totalBytes = size;
-    task.localDir = 'offline/' + task.id;
-    task.fileName = 'video.mp4';
-    task.createTime = Math.floor(Date.now() / 1000);
-    let ok: boolean = DownloadManager.getInstance().enqueue(task, url);
-    if (ok) {
-      this.showToast('已加入缓存队列');
-    } else {
-      this.showToast('该视频已在缓存列表中');
-    }
-  }
-
-  /**
-   * 解析视频 cid：BaseVideo.cid 缺失时经分P列表接口兜底取第一P
-   */
-  private async resolveCid(): Promise<number> {
-    if (this.vInfo != null && this.vInfo.cid != null && this.vInfo.cid > 0) {
-      return this.vInfo.cid;
-    }
-    let response: VideoPartsResponse =
-      await ApiManager.getInstance().requestPageList(this.vInfo.bvid);
-    if (response != null && response.data != null && response.data.length > 0) {
-      let cid: number = response.data[0].cid;
-      if (this.vInfo != null) {
-        this.vInfo.cid = cid;
-      }
-      return cid;
-    }
-    return 0;
-  }
-
-  /**
-   * 字节数格式化（B/KB/MB/GB）
-   */
-  private formatBytes(bytes: number): string {
-    if (bytes < 0) {
-      bytes = 0;
-    }
-    if (bytes < 1024) {
-      return bytes + 'B';
-    }
-    if (bytes < 1024 * 1024) {
-      return (bytes / 1024).toFixed(1) + 'KB';
-    }
-    if (bytes < 1024 * 1024 * 1024) {
-      return (bytes / 1024 / 1024).toFixed(1) + 'MB';
-    }
-    return (bytes / 1024 / 1024 / 1024).toFixed(2) + 'GB';
-  }
-
-  private showToast(message: string): void {
-    this.getUIContext().getPromptAction().showToast({ message: message });
-  }
-}
 
 /**
  * 收藏夹多选弹窗：fav_state 预勾选，确认时 favDeal 提交 add/del 差集；
- * 成功后回调 onResult(anyChecked) 更新操作行收藏态。
+ * 成功后回调 onResult(anyChecked) 更新收藏态。
  */
 @CustomDialog
-struct FavFolderDialog {
+export struct FavFolderDialog {
   controller?: CustomDialogController;
   private aid: number = 0;
   onResult: (fav: boolean) => void = () => {
@@ -485,11 +212,12 @@ struct FavFolderDialog {
 }
 
 /**
- * 清晰度选择弹窗：匿名请求 playurl 拿 accept_quality/accept_description 列表，
+ * 清晰度选择弹窗（缓存用）：已登录走 WBI DASH 线路拉全量档位表（1080P+），
+ * 未登录/失败回退匿名 playurl（封顶 720P），
  * 点选某一档后回调 onSelected(qn, desc) 并关闭。
  */
 @CustomDialog
-struct QualitySelectDialog {
+export struct QualitySelectDialog {
   controller?: CustomDialogController;
   private bvid: string = '';
   private cid: number = 0;
@@ -561,11 +289,35 @@ struct QualitySelectDialog {
   }
 
   /**
-   * 加载可用清晰度列表（匿名请求即可）
+   * 加载可用清晰度列表：已登录走 WBI DASH 线路（qn=120 拉全量档位表，解锁 1080P+），
+   * 未登录或登录线路失败回退匿名 playurl（封顶 720P）
    */
   private loadQualities(): void {
     this.loading = true;
     this.loadFailed = false;
+    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+    if (!loggedIn) {
+      this.loadQualitiesFallback();
+      return;
+    }
+    ApiManager.getInstance().requestPlayUrlWbiDash(this.bvid, this.cid, 120)
+      .then((resp: PlayUrlResponse | null) => {
+        if (resp == null || resp.data == null || resp.data.accept_quality == null
+          || resp.data.accept_quality.length == 0) {
+          this.loadQualitiesFallback();
+          return;
+        }
+        this.applyQualities(resp.data.accept_quality, resp.data.accept_description);
+      })
+      .catch(() => {
+        this.loadQualitiesFallback();
+      });
+  }
+
+  /**
+   * 匿名 playurl 拉档位表（兜底线路）
+   */
+  private loadQualitiesFallback(): void {
     ApiManager.getInstance().requestPlayUrl(this.bvid, this.cid)
       .then((response: PlayUrlResponse) => {
         this.loading = false;
@@ -574,22 +326,28 @@ struct QualitySelectDialog {
           this.loadFailed = true;
           return;
         }
-        this.qualities = response.data.accept_quality;
-        if (response.data.accept_description != null
-          && response.data.accept_description.length == this.qualities.length) {
-          this.descriptions = response.data.accept_description;
-        } else {
-          // 描述缺失时以 qn 值兜底
-          let descs: string[] = [];
-          this.qualities.forEach(qn => {
-            descs.push(qn + 'P');
-          });
-          this.descriptions = descs;
-        }
+        this.applyQualities(response.data.accept_quality, response.data.accept_description);
       }).catch(() => {
         this.loading = false;
         this.loadFailed = true;
       });
+  }
+
+  /**
+   * 应用档位表：描述缺失或不匹配时以 qn 值兜底
+   */
+  private applyQualities(qualities: number[], descriptions: string[]): void {
+    this.loading = false;
+    this.qualities = qualities;
+    if (descriptions != null && descriptions.length == qualities.length) {
+      this.descriptions = descriptions;
+    } else {
+      let descs: string[] = [];
+      qualities.forEach(qn => {
+        descs.push(qn + 'P');
+      });
+      this.descriptions = descs;
+    }
   }
 
   /**

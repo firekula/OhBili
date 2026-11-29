@@ -1308,6 +1308,32 @@ export class ApiManager {
   }
 
   /**
+   * 关注/取关用户（x/relation/modify，csrf 鉴权）
+   * @param fid 目标用户 mid
+   * @param act 1=关注 2=取关
+   * @return 0=成功 其余=业务失败码
+   */
+  async modifyUserRelation(fid: number, act: number): Promise<number> {
+    BLog.d("modifyUserRelation fid=" + fid + ", act=" + act);
+    let cookie: string = LoginHelper.buildCookieHeader();
+    let csrf: string = ApiManager.getCsrf();
+    let response = await TaskManager.getInstance().modifyRelation(cookie, fid, act, 11, csrf);
+    if (response.code == -1) {
+      BLog.e("modifyUserRelation err=" + response.message);
+      return -1;
+    }
+    if (response.result == null) {
+      return -1;
+    }
+    if (response.result.code == 0) {
+      return 0;
+    }
+    BLog.e("modifyUserRelation biz err, code=" + response.result.code
+      + ", msg=" + response.result.message);
+    return response.result.code;
+  }
+
+  /**
    * 我的追番/追剧列表（需登录）
    * @param vmid 用户 mid
    * @param type 1=追番 2=追剧

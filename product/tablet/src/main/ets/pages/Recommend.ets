@@ -11,7 +11,7 @@
  */
 
 import { ApiManager } from '@ohos/common'
-import { RecommendItem } from '@ohos/common';
+import { RecommendItem, BaseVideo } from '@ohos/common';
 import { DataSourceManager } from '@ohos/common';
 import { RecommendItemView } from '@ohos/common';
 import { PullToRefresh } from '@ohos/pulltorefresh';
@@ -56,6 +56,40 @@ export struct RecommendView {
     }.backgroundColor($r('app.color.page_bg'))
   }
 
+  /**
+   * 推荐流长按「不感兴趣」：从当前推荐列表移除该视频
+   */
+  private hideFromRecommend(bvid: string): void {
+    let source = DataSourceManager.getRecommendSource();
+    let all: BaseVideo[] = source.getAllData();
+    let remain: BaseVideo[] = [];
+    all.forEach((v: BaseVideo) => {
+      if (v.bvid !== bvid) {
+        remain.push(v);
+      }
+    });
+    source.setData(remain);
+    this.getUIContext().getPromptAction().showToast({ message: '已减少此类内容推荐' });
+  }
+
+  /**
+   * 推荐流长按「不看该 UP 的视频」：从当前推荐列表移除该 UP 的全部视频
+   */
+  private hideUpFromRecommend(mid: number): void {
+    let source = DataSourceManager.getRecommendSource();
+    let all: BaseVideo[] = source.getAllData();
+    let remain: BaseVideo[] = [];
+    all.forEach((v: BaseVideo) => {
+      if (v.owner == null || v.owner.mid !== mid) {
+        remain.push(v);
+      }
+    });
+    let removed: number = all.length - remain.length;
+    source.setData(remain);
+    this.getUIContext().getPromptAction()
+      .showToast({ message: removed > 0 ? ('已隐藏该 UP 的 ' + removed + ' 个视频') : '已隐藏该 UP 的视频' });
+  }
+
   @Builder
   private getListView(_, onListStatus: (isListStart: boolean, isListEnd: boolean) => void) {
 
@@ -65,24 +99,60 @@ export struct RecommendView {
           ListItem() {
             Row() {
               Flex() {
-                RecommendItemView({ item: item, ratio: 16/9 })
+                RecommendItemView({
+                  item: item, ratio: 16/9,
+                  showDislikeMenu: true,
+                  onDislike: (v: BaseVideo) => {
+                    this.hideFromRecommend(v.bvid);
+                  },
+                  onDislikeUp: (v: BaseVideo) => {
+                    this.hideUpFromRecommend(v.owner.mid);
+                  }
+                })
               }.layoutWeight(1)
               Flex().width(18).height(18)
               Flex() {
                 if (index + 1 < DataSourceManager.getRecommendSource().totalCount() ){
-                  RecommendItemView({ item: DataSourceManager.getRecommendSource().getData(index + 1), ratio: 16/9 })
+                  RecommendItemView({
+                    item: DataSourceManager.getRecommendSource().getData(index + 1), ratio: 16/9,
+                    showDislikeMenu: true,
+                    onDislike: (v: BaseVideo) => {
+                      this.hideFromRecommend(v.bvid);
+                    },
+                    onDislikeUp: (v: BaseVideo) => {
+                      this.hideUpFromRecommend(v.owner.mid);
+                    }
+                  })
                 }
               }.layoutWeight(1)
               Flex().width(18).height(18)
               Flex() {
                 if (index + 2 < DataSourceManager.getRecommendSource().totalCount() ){
-                  RecommendItemView({ item: DataSourceManager.getRecommendSource().getData(index + 2), ratio: 16/9 })
+                  RecommendItemView({
+                    item: DataSourceManager.getRecommendSource().getData(index + 2), ratio: 16/9,
+                    showDislikeMenu: true,
+                    onDislike: (v: BaseVideo) => {
+                      this.hideFromRecommend(v.bvid);
+                    },
+                    onDislikeUp: (v: BaseVideo) => {
+                      this.hideUpFromRecommend(v.owner.mid);
+                    }
+                  })
                 }
               }.layoutWeight(1)
               Flex().width(18).height(18)
               Flex() {
                 if (index + 3 < DataSourceManager.getRecommendSource().totalCount() ){
-                  RecommendItemView({ item: DataSourceManager.getRecommendSource().getData(index + 3), ratio: 16/9 })
+                  RecommendItemView({
+                    item: DataSourceManager.getRecommendSource().getData(index + 3), ratio: 16/9,
+                    showDislikeMenu: true,
+                    onDislike: (v: BaseVideo) => {
+                      this.hideFromRecommend(v.bvid);
+                    },
+                    onDislikeUp: (v: BaseVideo) => {
+                      this.hideUpFromRecommend(v.owner.mid);
+                    }
+                  })
                 }
               }.layoutWeight(1)
             }

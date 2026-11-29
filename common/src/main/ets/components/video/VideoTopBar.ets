@@ -10,32 +10,69 @@
  * See the Mulan PSL v2 for more details.
  */
 
+import { pasteboard } from '@kit.BasicServicesKit';
 import { BaseVideo } from './../../model/response/Response';
 import { StringUtil } from './../../utils/StringUtil';
 import { ApiManager } from './../../network/ApiManager';
 import { NavHelper } from './../../utils/NavHelper';
+import { PlayUrlResponse } from './../../model/response/PlayUrlResponse';
+import { VideoPartsResponse } from './../../model/response/VideoPartsResponse';
+import { CacheTask } from './../../model/CacheTask';
+import { DownloadManager } from './../../utils/DownloadManager';
 import { CoinDialog } from './CoinDialog';
+import { FavFolderDialog, QualitySelectDialog } from './VideoDialogs';
+import { DataSourceManager } from './../../model/DataSourceManager';
+import { WatchLaterItem, WatchLaterResult } from './../../model/response/WatchLaterResponse';
 
 /**
- * 视频页顶部操作栏：点赞（可切换）/点踩（纯计数）/投币（弹窗）/收藏（纯计数）/分享（纯计数）。
+ * 视频页统一操作行（7 个图标按钮）：
+ * 点赞（可切换）/ 不喜欢（反馈 toast）/ 投币（弹窗）/ 收藏（收藏夹弹窗）/ 分享（复制链接）
+ * / 稍后再看 / 缓存（清晰度选择 + 大小预估 + 入队下载）。
  * 点赞/投币状态由页面级 isLiked/isCoined 注入（@Link 双向），
- * 未登录点击引导登录；aid 缺失时经 archive/stat 兜底解析。
+ * 未登录点击引导登录；aid/cid 缺失时经 archive/stat、分P列表接口兜底解析。
  */
 @Component
 export struct VideoTopBar {
   @Link vInfo: BaseVideo;
   @Link isLiked: boolean;
   @Link isCoined: boolean;
+  @State isFav: boolean = false;
+  /** 已在稍后再看（初始经 toview 列表校验，点击可增删切换） */
+  @State isWatchLater: boolean = false;
+  /** 不喜欢（B站无公开点踩接口，仅本地切换反馈） */
+  @State isDisliked: boolean = false;
   private dialogController: CustomDialogController = null;
+
+  aboutToAppear(): void {
+    // 已登录：拉取稍后再看列表校验当前视频是否已在列表（同时刷新稍后再看页数据源）
+    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+    if (!loggedIn) {
+      return;
+    }
+    ApiManager.getInstance().requestWatchLater().then((result: WatchLaterResult) => {
+      if (!result.success || this.vInfo == null) {
+        return;
+      }
+      let items: WatchLaterItem[] = DataSourceManager.getWatchLaterSource().getAllData();
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].bvid === this.vInfo.bvid) {
+          this.isWatchLater = true;
+          return;
+        }
+      }
+    });
+  }
 
   build() {
     Row() {
+      // 点赞
       Column() {
         Image(this.isLiked ? $r('app.media.ic_topbar_liked_bold') : $r('app.media.ic_topbar_like_bold'))
           .width(24)
           .height(24)
         Text(StringUtil.generateCN(this.vInfo.stat.like))
-          .fontSize(12)
+          .fontSize(11)
+          .maxLines(1)
           .fontColor(this.isLiked ? '#fb7299' : '#333333')
           .margin({ top: 8 })
       }
@@ -44,22 +81,36 @@ export struct VideoTopBar {
         this.onLikeClick();
       })
 
+      // 不喜欢（B站无公开点踩接口，本地切换选中态 + 反馈）
       Column() {
-        Image($r('app.media.ic_topbar_dislike_bold'))
+        Image(this.isDisliked ? $r('app.media.ic_topbar_disliked_bold') : $r('app.media.ic_topbar_dislike_bold'))
           .width(24)
           .height(24)
         Text($r('app.string.dislike'))
-          .fontSize(12)
-          .fontColor('#333333')
+          .fontSize(11)
+          .maxLines(1)
+          .fontColor(this.isDisliked ? '#fb7299' : '#333333')
           .margin({ top: 8 })
-      }.layoutWeight(1)
+      }
+      .layoutWeight(1)
+      .onClick(() => {
+        if (this.isDisliked) {
+          this.isDisliked = false;
+          this.showToast('已取消不喜欢');
+        } else {
+          this.isDisliked = true;
+          this.showToast('已收到反馈，将减少此类内容推荐');
+        }
+      })
 
+      // 投币
       Column() {
         Image(this.isCoined ? $r('app.media.ic_topbar_coined_bold') : $r('app.media.ic_topbar_coin_bold'))
           .width(24)
           .height(24)
         Text(StringUtil.generateCN(this.vInfo.stat.coin == undefined ? 0 : this.vInfo.stat.coin))
-          .fontSize(12)
+          .fontSize(11)
+          .maxLines(1)
           .fontColor(this.isCoined ? '#fb7299' : '#333333')
           .margin({ top: 8 })
       }
@@ -68,26 +119,71 @@ export struct VideoTopBar {
         this.onCoinClick();
       })
 
+      // 收藏
       Column() {
-        Image($r('app.media.ic_topbar_favorite_bold'))
+        Image(this.isFav ? $r('app.media.ic_topbar_favorited_bold') : $r('app.media.ic_topbar_favorite_bold'))
           .width(24)
           .height(24)
         Text(StringUtil.generateCN(this.vInfo.stat.favorite == undefined ? 0 : this.vInfo.stat.favorite))
-          .fontSize(12)
-          .fontColor('#333333')
+          .fontSize(11)
+          .maxLines(1)
+          .fontColor(this.isFav ? '#fb7299' : '#333333')
           .margin({ top: 8 })
-      }.layoutWeight(1)
+      }
+      .layoutWeight(1)
+      .onClick(() => {
+        this.onFavClick();
+      })
 
+      // 分享（复制视频链接）
       Column() {
         Image($r('app.media.ic_topbar_share_bold'))
           .width(24)
           .height(24)
         Text(StringUtil.generateCN(this.vInfo.stat.share == undefined ? 0 : this.vInfo.stat.share))
-          .fontSize(12)
+          .fontSize(11)
+          .maxLines(1)
           .fontColor('#333333')
           .margin({ top: 8 })
-      }.layoutWeight(1)
-    }.width('100%').padding(16)
+      }
+      .layoutWeight(1)
+      .onClick(() => {
+        this.onShareClick();
+      })
+
+      // 稍后再看
+      Column() {
+        Image($r('app.media.ic_topbar_watchlater_bold'))
+          .width(24)
+          .height(24)
+          .fillColor(this.isWatchLater ? '#fb7299' : '#333333')
+        Text('稍后再看')
+          .fontSize(11)
+          .maxLines(1)
+          .fontColor(this.isWatchLater ? '#fb7299' : '#333333')
+          .margin({ top: 8 })
+      }
+      .layoutWeight(1)
+      .onClick(() => {
+        this.onWatchLaterClick();
+      })
+
+      // 缓存
+      Column() {
+        Image($r('app.media.ic_topbar_cache_bold'))
+          .width(24)
+          .height(24)
+        Text('缓存')
+          .fontSize(11)
+          .maxLines(1)
+          .fontColor('#333333')
+          .margin({ top: 8 })
+      }
+      .layoutWeight(1)
+      .onClick(() => {
+        this.onCacheClick();
+      })
+    }.width('100%').padding({ left: 12, right: 12, top: 16, bottom: 16 })
   }
 
   /**
@@ -184,6 +280,193 @@ export struct VideoTopBar {
   }
 
   /**
+   * 收藏点击：未登录引导登录；已登录解析 aid 后打开收藏夹多选弹窗
+   */
+  private onFavClick(): void {
+    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+    if (!loggedIn) {
+      NavHelper.goLogin();
+      return;
+    }
+    this.resolveAid().then((aid: number) => {
+      if (aid <= 0) {
+        this.showToast('视频信息获取失败，请重试');
+        return;
+      }
+      this.openFavDialog(aid);
+    }).catch(() => {
+      this.showToast('视频信息获取失败，请重试');
+    });
+  }
+
+  /**
+   * 打开收藏夹多选弹窗（每次点击重建，传入最新 aid）
+   */
+  private openFavDialog(aid: number): void {
+    this.dialogController = new CustomDialogController({
+      builder: FavFolderDialog({
+        aid: aid,
+        onResult: (fav: boolean) => {
+          this.isFav = fav;
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Bottom
+    });
+    this.dialogController.open();
+  }
+
+  /**
+   * 分享点击：复制视频链接到剪贴板
+   */
+  private onShareClick(): void {
+    let link: string = 'https://www.bilibili.com/video/' + this.vInfo.bvid;
+    let systemPasteboard = pasteboard.getSystemPasteboard();
+    let pasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, link);
+    systemPasteboard.setData(pasteData);
+    this.showToast('视频链接已复制');
+  }
+
+  /**
+   * 稍后再看点击：未登录引导登录；已登录解析 aid 后按当前状态加入/移除切换
+   */
+  private onWatchLaterClick(): void {
+    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+    if (!loggedIn) {
+      NavHelper.goLogin();
+      return;
+    }
+    this.resolveAid().then((aid: number) => {
+      if (aid <= 0) {
+        this.showToast('视频信息获取失败，请重试');
+        return;
+      }
+      if (this.isWatchLater) {
+        ApiManager.getInstance().removeWatchLater(aid).then((ok: boolean) => {
+          if (ok) {
+            this.isWatchLater = false;
+            this.showToast('已从稍后再看移除');
+          } else {
+            this.showToast('移除失败，请重试');
+          }
+        }).catch(() => {
+          this.showToast('移除失败，请重试');
+        });
+        return;
+      }
+      ApiManager.getInstance().addWatchLater(aid).then((ok: boolean) => {
+        if (ok) {
+          this.isWatchLater = true;
+          this.showToast('已加入稍后再看');
+        } else {
+          this.showToast('加入稍后再看失败，请重试');
+        }
+      }).catch(() => {
+        this.showToast('加入稍后再看失败，请重试');
+      });
+    }).catch(() => {
+      this.showToast('视频信息获取失败，请重试');
+    });
+  }
+
+  /**
+   * 缓存点击：解析 cid 后弹清晰度选择弹窗
+   */
+  private onCacheClick(): void {
+    this.resolveCid().then((cid: number) => {
+      if (cid <= 0) {
+        this.showToast('视频信息获取失败，请重试');
+        return;
+      }
+      this.openCacheDialog(cid);
+    }).catch(() => {
+      this.showToast('视频信息获取失败，请重试');
+    });
+  }
+
+  /**
+   * 打开清晰度选择弹窗（每次点击重建，传入 cid）
+   */
+  private openCacheDialog(cid: number): void {
+    this.dialogController = new CustomDialogController({
+      builder: QualitySelectDialog({
+        bvid: this.vInfo.bvid,
+        cid: cid,
+        onSelected: (qn: number, qualityDesc: string) => {
+          this.confirmCacheSize(cid, qn, qualityDesc);
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Bottom
+    });
+    this.dialogController.open();
+  }
+
+  /**
+   * 选定清晰度后：请求该 qn 的 playurl，以 durl.size 预估大小二次确认（AlertDialog），
+   * 确认后构造 CacheTask 入队下载。
+   */
+  private confirmCacheSize(cid: number, qn: number, qualityDesc: string): void {
+    ApiManager.getInstance().requestPlayUrl(this.vInfo.bvid, cid, qn)
+      .then((response: PlayUrlResponse) => {
+        if (response == null || response.data == null
+          || response.data.durl == null || response.data.durl.length == 0) {
+          this.showToast('获取下载地址失败，请重试');
+          return;
+        }
+        let size: number = 0;
+        response.data.durl.forEach(durl => {
+          size += durl.size ?? 0;
+        });
+        let url: string = response.data.durl[0].url.replace(/\\u0026/g, '&');
+        AlertDialog.show({
+          title: '缓存视频',
+          message: '清晰度：' + qualityDesc + '\n预计大小：' + this.formatBytes(size) + '\n确定开始缓存吗？',
+          primaryButton: {
+            value: '取消',
+            action: () => {
+            }
+          },
+          secondaryButton: {
+            value: '开始缓存',
+            fontColor: '#fb7299',
+            action: () => {
+              this.enqueueCacheTask(cid, qn, qualityDesc, url, size);
+            }
+          }
+        });
+      }).catch(() => {
+        this.showToast('获取下载地址失败，请重试');
+      });
+  }
+
+  /**
+   * 构造 CacheTask 并入下载队列（同 id 去重）
+   */
+  private enqueueCacheTask(cid: number, qn: number, qualityDesc: string, url: string, size: number): void {
+    let task: CacheTask = new CacheTask();
+    task.id = this.vInfo.bvid + '_' + cid + '_' + qn;
+    task.bvid = this.vInfo.bvid;
+    task.cid = cid;
+    task.aid = this.vInfo.aid ?? 0;
+    task.title = this.vInfo.title ?? '';
+    task.cover = this.vInfo.pic ?? '';
+    task.upName = this.vInfo.owner == null ? '' : (this.vInfo.owner.name ?? '');
+    task.quality = qn;
+    task.qualityDesc = qualityDesc;
+    task.totalBytes = size;
+    task.localDir = 'offline/' + task.id;
+    task.fileName = 'video.mp4';
+    task.createTime = Math.floor(Date.now() / 1000);
+    let ok: boolean = DownloadManager.getInstance().enqueue(task, url);
+    if (ok) {
+      this.showToast('已加入缓存队列');
+    } else {
+      this.showToast('该视频已在缓存列表中');
+    }
+  }
+
+  /**
    * 解析视频 aid：BaseVideo.aid 缺失时经 archive/stat 接口兜底获取
    */
   private async resolveAid(): Promise<number> {
@@ -199,6 +482,44 @@ export struct VideoTopBar {
       return aid;
     }
     return 0;
+  }
+
+  /**
+   * 解析视频 cid：BaseVideo.cid 缺失时经分P列表接口兜底取第一P
+   */
+  private async resolveCid(): Promise<number> {
+    if (this.vInfo != null && this.vInfo.cid != null && this.vInfo.cid > 0) {
+      return this.vInfo.cid;
+    }
+    let response: VideoPartsResponse =
+      await ApiManager.getInstance().requestPageList(this.vInfo.bvid);
+    if (response != null && response.data != null && response.data.length > 0) {
+      let cid: number = response.data[0].cid;
+      if (this.vInfo != null) {
+        this.vInfo.cid = cid;
+      }
+      return cid;
+    }
+    return 0;
+  }
+
+  /**
+   * 字节数格式化（B/KB/MB/GB）
+   */
+  private formatBytes(bytes: number): string {
+    if (bytes < 0) {
+      bytes = 0;
+    }
+    if (bytes < 1024) {
+      return bytes + 'B';
+    }
+    if (bytes < 1024 * 1024) {
+      return (bytes / 1024).toFixed(1) + 'KB';
+    }
+    if (bytes < 1024 * 1024 * 1024) {
+      return (bytes / 1024 / 1024).toFixed(1) + 'MB';
+    }
+    return (bytes / 1024 / 1024 / 1024).toFixed(2) + 'GB';
   }
 
   private showToast(message: string): void {

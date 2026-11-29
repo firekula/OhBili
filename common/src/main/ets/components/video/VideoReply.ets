@@ -112,6 +112,27 @@ export struct VideoReply {
       .layoutWeight(1)
       // 底部评论输入栏（发评论/回复评论）
       Row() {
+        // 回复目标 chip：点击取消回复态，回到发表顶级评论
+        if (this.replyTarget != null) {
+          Row() {
+            Text('回复 @' + this.replyTarget.member.uname)
+              .fontSize(12)
+              .fontColor('#fb7299')
+              .maxLines(1)
+            Image($r('app.media.ic_close'))
+              .width(14)
+              .height(14)
+              .fillColor($r('app.color.placeholder'))
+              .margin({ left: 6 })
+          }
+          .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+          .backgroundColor($r('app.color.surface_soft'))
+          .borderRadius(14)
+          .margin({ right: 8 })
+          .onClick(() => {
+            this.replyTarget = null;
+          })
+        }
         TextInput({
           text: this.inputText,
           placeholder: this.replyTarget != null

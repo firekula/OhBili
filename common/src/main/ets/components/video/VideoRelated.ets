@@ -57,9 +57,15 @@ export struct VideoInfoView {
 
         Blank()
         if(this.isFollowing){
-          Button($r('app.string.subscribed')).height(24).fontSize(16).backgroundColor(Color.Gray);
+          Button($r('app.string.subscribed')).height(24).fontSize(16).backgroundColor(Color.Gray)
+            .onClick(() => {
+              this.onFollowClick();
+            });
         }else{
           Button($r('app.string.attention')).height(24).fontSize(16)
+            .onClick(() => {
+              this.onFollowClick();
+            })
         }
       }.width('100%').justifyContent(FlexAlign.Start)
 
@@ -133,5 +139,38 @@ export struct VideoInfoView {
         }
       }
     }.margin(12)
+  }
+
+  /**
+   * 关注/取关 UP 主：未登录引导登录；成功后切换选中态并提示
+   */
+  private onFollowClick(): void {
+    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+    if (!loggedIn) {
+      NavHelper.goLogin();
+      return;
+    }
+    let act: number = this.isFollowing ? 2 : 1;
+    ApiManager.getInstance().modifyUserRelation(this.vInfo.owner.mid, act).then((code: number) => {
+      if (code == 0) {
+        this.isFollowing = !this.isFollowing;
+        this.getUIContext().getPromptAction()
+          .showToast({ message: this.isFollowing ? '关注成功' : '已取消关注' });
+        return;
+      }
+      if (code == 22002 && act == 1) {
+        // 22002：已关注该用户，视为成功
+        this.isFollowing = true;
+        return;
+      }
+      if (code == -101) {
+        this.getUIContext().getPromptAction().showToast({ message: '登录已失效，请重新登录' });
+        NavHelper.goLogin();
+        return;
+      }
+      this.getUIContext().getPromptAction().showToast({ message: '操作失败，请重试' });
+    }).catch(() => {
+      this.getUIContext().getPromptAction().showToast({ message: '操作失败，请重试' });
+    });
   }
 }

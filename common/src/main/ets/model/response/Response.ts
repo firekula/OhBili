@@ -46,7 +46,7 @@ export interface StringResponse extends BaseResponse<string> {
 export interface BaseVideo {
     cid: number
     bvid?: string
-    /** 视频 aid（收藏/稍后再看写操作用；部分入口缺失时由 VideoActionRow 经 archive/stat 兜底获取） */
+    /** 视频 aid（收藏/稍后再看写操作用；部分入口缺失时由 VideoTopBar 经 archive/stat 兜底获取） */
     aid?: number
     title?: string
     desc?: string
