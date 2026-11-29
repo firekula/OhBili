@@ -716,7 +716,7 @@ export struct PlayerView {
 
       if (this.mIsFullScreen && !this.mIsLocked) {
         Row() {
-          Image($r('app.media.ic_player_lock'))
+          Image($r('app.media.ic_player_unlock'))
             .width(24)
             .height(24)
         }
@@ -737,7 +737,7 @@ export struct PlayerView {
         // 锁定态：透明拦截层吞掉所有触摸，仅保留左侧解锁按钮
         Column() {
           Row() {
-            Image($r('app.media.ic_player_unlock'))
+            Image($r('app.media.ic_player_lock'))
               .width(24)
               .height(24)
           }
@@ -1824,7 +1824,7 @@ struct PlayerControlView {
       Blank()
       if (this.mIsShowCtl) {
         Column() {
-          // 控制行：位于进度条上方（播放键 + 弹幕输入 + 清晰度胶囊 + 弹幕开关 + 全屏）
+          // 控制行：位于进度条上方（播放键 + 弹幕输入 + 清晰度胶囊 + 弹幕开关）
           Row() {
             Image(this.mState == IPlayStatus.PLAY ? $r('app.media.ic_player_pause') :
             $r('app.media.ic_player_play'))
@@ -1892,22 +1892,6 @@ struct PlayerControlView {
               this.mIsShowDanmaku = !this.mIsShowDanmaku;
               this.mDanmakuModel.setVisibility(this.mIsShowDanmaku);
             });
-
-            if (!this.mIsFullScreen) {
-              Image($r('app.media.ic_player_toggle_zoom'))
-                .width(24)
-                .height(24)
-                .onClick(() => {
-                  this.requestEnterFullScreen();
-                })
-            } else {
-              Image($r('app.media.ic_player_fullscreen_switch_halfscreen'))
-                .width(24)
-                .height(24)
-                .onClick(() => {
-                  this.requestExitFullScreen();
-                })
-            }
           }
           .padding({
             left: 8 + this.cutoutSidePad,
@@ -1917,7 +1901,7 @@ struct PlayerControlView {
           })
           .width('100%')
 
-          // 进度行：时间在最左，进度条铺满剩余宽度，贴播放器最底部
+          // 进度行：时间在最左，进度条铺满剩余宽度，全屏按钮在最右，贴播放器最底部
           Row() {
             Text(this.currentTime + ' / ' + this.totalTime)
               .fontSize(12)
@@ -1952,6 +1936,24 @@ struct PlayerControlView {
                   this.danmakuPn = Math.floor(seekValue / DANMAKU_TIME) + 1;
                 }
               })
+
+            if (!this.mIsFullScreen) {
+              Image($r('app.media.ic_player_toggle_zoom'))
+                .width(24)
+                .height(24)
+                .margin({ left: 8 })
+                .onClick(() => {
+                  this.requestEnterFullScreen();
+                })
+            } else {
+              Image($r('app.media.ic_player_fullscreen_switch_halfscreen'))
+                .width(24)
+                .height(24)
+                .margin({ left: 8 })
+                .onClick(() => {
+                  this.requestExitFullScreen();
+                })
+            }
           }
           .padding({
             left: 8 + this.cutoutSidePad,
