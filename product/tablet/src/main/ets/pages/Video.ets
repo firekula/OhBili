@@ -183,7 +183,8 @@ struct VideoPlayer {
 
   build() {
     Column() {
-      PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState })
+      PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
+        aid: this.vInfo.aid ?? 0 })
       if (this.isPortrait) {
         if (this.replyItem != null) {
           Column() {

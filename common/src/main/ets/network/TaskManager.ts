@@ -1308,9 +1308,11 @@ async function webHeartbeatTask(cookie: string, aid: number, bvid: string, cid: 
     let dataService = new ServiceBuilder()
       .setEndpoint(ApiConstants.apiBase)
       .build(DataService);
-    // web 心跳正文参数：dt=2 固定（bilibili-API-collect 实证）、play_type=0 播放中
-    let resp: Response<EmptyResponse> = await dataService.webHeartbeat(cookie, aid, bvid, cid,
-      playedTime, realtime, startTs, heartbeatType, 2, 0, csrf);
+    // web 心跳正文参数：dt=2 固定（bilibili-API-collect 实证）、play_type=0 播放中；
+    // @Field 值必须为 string（@ohos.url.URLSearchParams.append 拒绝 number）
+    let resp: Response<EmptyResponse> = await dataService.webHeartbeat(cookie, aid.toString(),
+      bvid, cid.toString(), playedTime.toString(), realtime.toString(), startTs.toString(),
+      heartbeatType.toString(), '2', '0', csrf);
     code = resp.code();
     message = resp.message();
     result = resp.result;

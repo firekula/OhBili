@@ -979,7 +979,8 @@ export class ApiManager {
   /**
    * 上报历史进度（fire-and-forget 语义，不抛异常，调用方无需 await）：
    * 未登录 → 仅写本地；mode='report' 失败码 -108/-352/-412 → 降级 'heartbeat' 重试，
-   * 仍失败 → mode='local'（本会话后续仅本地）；任何路径最后 HistoryLocalStore.put 本地兜底。
+   * 'heartbeat' 业务失败 → mode='local'（本会话后续仅本地）；网络异常（code==-1）为瞬时
+   * 故障不降级（report/heartbeat 两分支对齐）；任何路径最后 HistoryLocalStore.put 本地兜底。
    * @param bvid 视频 bvid（番剧场景为空串，本地键回退 'av'+aid）
    * @param aid 视频 aid（<=0 不请求，由调用方保证）
    * @param progressSec 观看进度（秒，片尾附近为完整时长）
@@ -1034,8 +1035,11 @@ export class ApiManager {
         await HistoryLocalStore.put(localKey, entry);
         return;
       }
-      // 心跳仍失败：本会话剩余上报仅本地
-      AppStorage.setOrCreate(ApiManager.KEY_HISTORY_REPORT_MODE, 'local');
+      if (response.code != -1) {
+        // 心跳真实业务失败（端点封闭/风控等）：本会话剩余上报仅本地
+        AppStorage.setOrCreate(ApiManager.KEY_HISTORY_REPORT_MODE, 'local');
+      }
+      // 网络异常（code==-1）：瞬时故障，与 report 分支对齐不降级，保持 'heartbeat' 下次重试
     }
     await HistoryLocalStore.put(localKey, entry);
   }

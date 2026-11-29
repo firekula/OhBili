@@ -617,20 +617,22 @@ export class DataService extends BaseService {
    * form-urlencoded 正文（@FormUrlEncoded + @Field 由 axios 序列化）；
    * 正文参数蛇形 played_time（bilibili-API-collect 实证，「驼峰 playedTime」
    * 系可选 URL 参数 w_playedtime 的误读）；type：3=投稿视频 4=剧集
+   * 注意：@Field 值必须为 string——底层 @ohos.url.URLSearchParams.append
+   * 拒绝 number（抛 401 参数错误，请求不会发出），数值由 TaskManager worker 转换
    */
   @POST("x/click-interface/web/heartbeat")
   @FormUrlEncoded
   @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': ApiConstants.biliBase })
   async webHeartbeat(@Header('Cookie') cookie: string,
-                     @Field('aid') aid: number,
+                     @Field('aid') aid: string,
                      @Field('bvid') bvid: string,
-                     @Field('cid') cid: number,
-                     @Field('played_time') playedTime: number,
-                     @Field('realtime') realtime: number,
-                     @Field('start_ts') startTs: number,
-                     @Field('type') type: number,
-                     @Field('dt') dt: number,
-                     @Field('play_type') playType: number,
+                     @Field('cid') cid: string,
+                     @Field('played_time') playedTime: string,
+                     @Field('realtime') realtime: string,
+                     @Field('start_ts') startTs: string,
+                     @Field('type') type: string,
+                     @Field('dt') dt: string,
+                     @Field('play_type') playType: string,
                      @Field('csrf') csrf: string):
     Promise<Response<EmptyResponse>> {
     return <Response<EmptyResponse>>{};
