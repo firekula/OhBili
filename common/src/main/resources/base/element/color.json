@@ -55,6 +55,10 @@
     {
       "name": "placeholder",
       "value": "#BBBBBB"
+    },
+    {
+      "name": "brand_pink",
+      "value": "#fb7299"
     }
   ]
 }

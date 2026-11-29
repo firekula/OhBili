@@ -91,8 +91,8 @@ export struct PlayerView {
   @State slideEnable: boolean = false;
   @State aspRatio: number = 16 / 9;
   @State mFirst: boolean = true;
-  @State mState: IPlayStatus = IPlayStatus.INIT;
-  @State mIsShowCtl: boolean = false;
+  @State @Watch('onPlayStateChanged') mState: IPlayStatus = IPlayStatus.INIT;
+  @State @Watch('onCtlShown') mIsShowCtl: boolean = false;
   @StorageLink('playerFullScreen') mIsFullScreen: boolean = false;
   @StorageLink('playerLocked') mIsLocked: boolean = false;
   /** 窗口尺寸（vp）：窗口旋转后由 windowSizeChange 更新，全屏布局跟随窗口实际尺寸 */
@@ -144,7 +144,7 @@ export struct PlayerView {
   /** 隐藏时正在播放：回到页面后恢复播放 */
   private mResumeOnShow: boolean = false;
   /** 弹幕发送输入条 */
-  @State mDanmakuInputVisible: boolean = false;
+  @State @Watch('onDanmakuInputToggled') mDanmakuInputVisible: boolean = false;
   @State mDanmakuInputText: string = '';
   @State mDanmakuSending: boolean = false;
   /** 视频 aid（发弹幕接口需要，懒解析缓存） */
@@ -157,6 +157,10 @@ export struct PlayerView {
   private mBgTaskRunning: boolean = false;
   /** onPageHide 延迟判定定时器 id（区分页内跳转/应用退后台） */
   private mHideCheckTimer: number = -1;
+  /** 控制栏 3s 自动隐藏定时器 id（-1 无） */
+  private mCtlAutoHideTimer: number = -1;
+  /** 三点菜单/清晰度弹层打开中（PlayerControlView 经 onSheetVisibleChanged 同步）：打开时控制栏不自动隐藏 */
+  private mSheetOpen: boolean = false;
   /** 本地 DASH 代理服务（MPD 分发 + CDN 段代理；随组件存活，releasePlayer 停止） */
   private mDashServer: LocalDashServer = new LocalDashServer();
   /** DASH 管线已接管当前播放 */
@@ -219,6 +223,8 @@ export struct PlayerView {
         //   应用退后台 → 不暂停，申请 audioPlayback 长时任务后台续播；
         //   页内跳转   → 暂停并记忆恢复（防止上一个视频继续出声）
         this.mActive = false;
+        // 页面隐藏：取消控制栏自动隐藏倒计时（回页后由交互/播放状态变化重新启动）
+        this.clearCtlHideTimer();
         if (this.mHideCheckTimer >= 0) {
           clearTimeout(this.mHideCheckTimer);
         }
@@ -269,6 +275,7 @@ export struct PlayerView {
       clearTimeout(this.mHideCheckTimer);
       this.mHideCheckTimer = -1;
     }
+    this.clearCtlHideTimer();
     if (this.mWindow != null) {
       this.mWindow.off('windowSizeChange', this.mSizeCb);
       this.mWindow = null;
@@ -281,6 +288,66 @@ export struct PlayerView {
     if (this.mIsFullScreen) {
       // 状态清理（页面销毁兜底），窗口/系统栏恢复由页面侧处理
       this.mIsFullScreen = false;
+    }
+  }
+
+  /** 取消控制栏 3s 自动隐藏倒计时 */
+  private clearCtlHideTimer(): void {
+    if (this.mCtlAutoHideTimer >= 0) {
+      clearTimeout(this.mCtlAutoHideTimer);
+      this.mCtlAutoHideTimer = -1;
+    }
+  }
+
+  /**
+   * 重置控制栏 3s 自动隐藏倒计时。
+   * 排除态（非播放中/弹层打开/锁定/弹幕输入聚焦）不启动倒计时；
+   * 倒计时到期时再次校验排除态（倒计时期间点暂停/拉起弹层等场景保持控制栏显示）。
+   */
+  private resetCtlHideTimer(): void {
+    this.clearCtlHideTimer();
+    if (this.mDestroyed) {
+      return;
+    }
+    if (this.mState != IPlayStatus.PLAY || this.mSheetOpen || this.mIsLocked || this.mDanmakuInputVisible) {
+      return;
+    }
+    this.mCtlAutoHideTimer = setTimeout(() => {
+      this.mCtlAutoHideTimer = -1;
+      if (this.mDestroyed) {
+        return;
+      }
+      if (this.mState != IPlayStatus.PLAY || this.mSheetOpen || this.mIsLocked || this.mDanmakuInputVisible) {
+        return;
+      }
+      this.mIsShowCtl = false;
+    }, 3000);
+  }
+
+  /** 控制栏显隐变化：显示时起 3s 隐藏倒计时，隐藏（手动点隐藏/自动隐藏）时取消倒计时 */
+  onCtlShown(): void {
+    if (this.mIsShowCtl) {
+      this.resetCtlHideTimer();
+    } else {
+      this.clearCtlHideTimer();
+    }
+  }
+
+  /** 播放状态变化：播放中且控制栏可见时保持/重启倒计时；暂停/结束/异常时取消（暂停态不隐藏） */
+  onPlayStateChanged(): void {
+    if (this.mState == IPlayStatus.PLAY && this.mIsShowCtl) {
+      this.resetCtlHideTimer();
+    } else {
+      this.clearCtlHideTimer();
+    }
+  }
+
+  /** 弹幕输入条拉起/收起：拉起（聚焦输入）取消倒计时；收起且控制栏可见时重启倒计时 */
+  onDanmakuInputToggled(): void {
+    if (this.mDanmakuInputVisible) {
+      this.clearCtlHideTimer();
+    } else if (this.mIsShowCtl) {
+      this.resetCtlHideTimer();
     }
   }
 
@@ -622,10 +689,10 @@ export struct PlayerView {
           Blank()
           Progress({ value: this.progressValue, total: PROGRESS_MAX_VALUE,
             type: ProgressType.Linear })
-            .color(Color.Red)
+            .color($r('app.color.brand_pink'))
             .backgroundColor(Color.Transparent)
             .width('100%')
-            .height(2)
+            .height(1)
         }.height('100%')
       }
 
@@ -679,6 +746,17 @@ export struct PlayerView {
         },
         onUserSeekOverride: (): void => {
           this.mDanmakuResumeAtMs = -1;
+        },
+        onCtlInteract: (): void => {
+          this.resetCtlHideTimer();
+        },
+        onSheetVisibleChanged: (visible: boolean): void => {
+          this.mSheetOpen = visible;
+          if (visible) {
+            this.clearCtlHideTimer();
+          } else if (this.mIsShowCtl) {
+            this.resetCtlHideTimer();
+          }
         }
       })
 
@@ -1772,6 +1850,12 @@ struct PlayerControlView {
   /** 用户手动 seek（滑条/拖动）：清除 PlayerView 侧换源弹幕挂起点 */
   onUserSeekOverride: () => void = () => {
   };
+  /** 控制栏交互（拖进度条/菜单/清晰度/倍速入口点击）：PlayerView 重置 3s 自动隐藏倒计时 */
+  onCtlInteract: () => void = () => {
+  };
+  /** 三点菜单/清晰度弹层开关同步：PlayerView 侧排除自动隐藏并联动倒计时 */
+  onSheetVisibleChanged: (visible: boolean) => void = (visible: boolean) => {
+  };
   /** 挖孔/刘海避让（vp）：全屏时顶栏/底栏避让挖孔（由 PlayerView 传入） */
   cutoutSidePad: number = 0;
   cutoutTopPad: number = 0;
@@ -1809,6 +1893,8 @@ struct PlayerControlView {
             .onClick(_ => {
               this.mSheetMode = 'menu';
               this.mSheetVisible = true;
+              this.onSheetVisibleChanged(true);
+              this.onCtlInteract();
             })
         }.padding({
           left: 8 + this.cutoutSidePad,
@@ -1871,6 +1957,8 @@ struct PlayerControlView {
               .onClick(() => {
                 this.mSheetMode = 'quality';
                 this.mSheetVisible = true;
+                this.onSheetVisibleChanged(true);
+                this.onCtlInteract();
               })
 
             // 弹幕开关：圆形按钮加大热区，开/关状态背景与透明度区分
@@ -1887,7 +1975,6 @@ struct PlayerControlView {
             .backgroundColor(this.mIsShowDanmaku ? '#4d000000' : '#26000000')
             .opacity(this.mIsShowDanmaku ? 1.0 : 0.7)
             .justifyContent(FlexAlign.Center)
-            .margin({ right: 8 })
             .onClick(() => {
               this.mIsShowDanmaku = !this.mIsShowDanmaku;
               this.mDanmakuModel.setVisibility(this.mIsShowDanmaku);
@@ -1919,11 +2006,12 @@ struct PlayerControlView {
               .blockColor(Color.White)
               .trackColor('#66FFFFFF')
               .trackThickness(2)
-              .selectedColor('#fb7299')
+              .selectedColor($r('app.color.brand_pink'))
               .showSteps(true)
               .showTips(true)
               .enabled(this.slideEnable)
               .onChange((value: number, mode: SliderChangeMode) => {
+                this.onCtlInteract();
                 this.player.pause();
                 this.showLoadIng();
                 // 手动 seek 覆盖换源挂起点：弹幕按下方 seek 对齐逻辑走
@@ -1997,6 +2085,7 @@ struct PlayerControlView {
       showClose: false,
       onDisappear: () => {
         this.mSheetMode = 'menu';
+        this.onSheetVisibleChanged(false);
       }
     })
     // 手势互斥组：双击播/停、单击显隐控制栏、横向拖动快进快退、
@@ -2221,6 +2310,7 @@ struct PlayerControlView {
       })
       this.menuRow('播放速度', this.speedLabel(), () => {
         this.mSheetMode = 'speed';
+        this.onCtlInteract();
       })
       this.menuRow('解码偏好', this.codecLabel(), () => {
         this.mSheetMode = 'codec';
