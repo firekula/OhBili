@@ -12,8 +12,8 @@
 
 ## 全局约束
 
-- 每任务验证循环：`devecocli check arkts <本轮全部改动 .ets/.ts 文件>`（每任务一次）→ `devecocli build --modules phone tablet`（必须 SUCCESS）→ 模拟器部署 `devecocli run --skip-build --module phone --device "Mate 90 Pro"` 按任务验收点手工验证 → commit。
-- 测试设备：模拟器 Mate 90 Pro（127.0.0.1:5555）。真机 nova 14 Ultra（54RUT25529005845）属用户，禁止部署。包名 com.wathinst.ohbili。
+- 每任务验证循环：`devecocli check arkts <本轮全部改动 .ets/.ts 文件>`（每任务一次）→ `devecocli build --modules phone tablet`（必须 SUCCESS）→ 真机部署 `devecocli run --skip-build --module phone --device "54RUT25529005845"` 按任务验收点手工验证 → commit。
+- 测试设备：真机 nova 14 Ultra（54RUT25529005845），经用户明确授权用于测试部署（模拟器因本机资源不足停用）。包名 com.wathinst.ohbili。
 - 项目无单测基建；「测试」即上述验证循环。
 - 新持久化键必须在 `product/phone/src/main/ets/pages/Splash.ets`（PersistProp 声明区 :75-106）以 `PersistentStorage.PersistProp` 声明；键值风格沿用现状（中文值，如现有 `'跟随系统'`）。
 - 新页面加入 `product/phone/src/main/resources/base/profile/main_pages.json`；页面导航一律经 `NavHelper` 静态方法并复制 `deviceInfo.deviceType !== 'phone'` 门禁（NavHelper.ets:28-31 模式）。
@@ -51,7 +51,7 @@
 
 运行：`devecocli check arkts common/src/main/ets/components/video/Player.ets` → 0 error；`devecocli build --modules phone tablet` → SUCCESS。
 
-- [ ] **步骤 4：模拟器验证**
+- [ ] **步骤 4：真机验证**
 
 部署后打开任意视频：竖屏控制栏全屏按钮位于进度条同一行最右侧，点击进全屏正常；控制行（弹幕输入那行）不再有全屏按钮。锁定按钮：未锁定时为开锁样式，点击锁定后变闭合锁样式，再点解锁恢复。
 
@@ -92,7 +92,7 @@ private resetCtlHideTimer(): void
 
 运行：`devecocli check arkts common/src/main/ets/components/video/Player.ets` → 0 error；`devecocli build --modules phone tablet` → SUCCESS。
 
-- [ ] **步骤 5：模拟器验证（逐排除态）**
+- [ ] **步骤 5：真机验证（逐排除态）**
 
 播放中 3s 无操作：控制栏隐藏，底部出现 1vp 粉色进度条且与播放进度同步；点击屏幕控制栏恢复、细条消失。拖动进度条/打开三点菜单/弹幕输入聚焦：不隐藏或重置计时。暂停态：不隐藏。锁定态：不隐藏。
 
@@ -150,7 +150,7 @@ Setting.ets：「弹幕字体大小」由 `SettingTextItem`（:94）改为内联
 
 运行：`devecocli check arkts common/src/main/ets/components/video/Player.ets common/src/main/ets/model/proto/DanmakuParser.ets product/phone/src/main/ets/pages/Splash.ets product/phone/src/main/ets/pages/Setting.ets` → 0 error；`devecocli build --modules phone tablet` → SUCCESS。
 
-- [ ] **步骤 7：模拟器验证（含迁移）**
+- [ ] **步骤 7：真机验证（含迁移）**
 
 先在旧版本设字号 '1.4X' 再升级（或手动预置 AppStorage）→ 迁移后为 35vp 量级，弹幕大小无突变回退。弹层滑条 15-40 实时改变弹幕大小；描边↔投影切换描边效果随之变化；三档区域切换弹幕仅出现在对应比例内且滚动/顶部/底部弹幕定位正常；杀进程重启设置保留；设置页四行读写一致。
 
@@ -194,7 +194,7 @@ barWidthPercent: string = '100%'   // 容器宽（Home 传 '80%'）
 
 运行：`devecocli check arkts common/src/main/ets/components/base/SlideTabBar.ets common/Index.ets product/phone/src/main/ets/pages/Home.ets product/phone/src/main/ets/pages/Video.ets` → 0 error；`devecocli build --modules phone tablet` → SUCCESS。
 
-- [ ] **步骤 4：模拟器验证**
+- [ ] **步骤 4：真机验证**
 
 首页：点击「热门」「追番」蓝线平滑滑动（约 250ms，非瞬移），内容联动；左右滑动内容区蓝线跟随。视频页：「简介/评论 xx」同样动画；评论数标题动态刷新正常；进入二楼评论（replyItem）时分栏消失行为与原一致。
 
@@ -234,7 +234,7 @@ async requestArchiveTags(bvid: string): Promise<TagArchiveTag[]>
 
 运行：`devecocli check arkts common/src/main/ets/network/ApiManager.ets common/src/main/ets/components/video/VideoRelated.ets common/src/main/ets/model/response/TagArchiveResponse.ts` → 0 error；`devecocli build --modules phone tablet` → SUCCESS。（Api.ts/TaskManager.ts 为 .ts，仅需 build 通过。）
 
-- [ ] **步骤 4：模拟器验证**
+- [ ] **步骤 4：真机验证**
 
 长标题视频：默认 1 行截断，点击标题或箭头展开完整多行标题，再点收起。长简介视频：简介默认可见、4 行截断，「展开」后全文。标签平铺显示、点击进入对应关键词搜索结果页。
 
@@ -274,7 +274,7 @@ phone/tablet Recommend.ets 的 `hideFromRecommend`/`hideUpFromRecommend` 内，�
 
 运行：`devecocli check arkts common/src/main/ets/components/home/RecommendItem.ets common/src/main/ets/network/ApiManager.ets product/phone/src/main/ets/pages/Recommend.ets product/tablet/src/main/ets/pages/Recommend.ets` → 0 error；`devecocli build --modules phone tablet` → SUCCESS。
 
-- [ ] **步骤 5：模拟器验证**
+- [ ] **步骤 5：真机验证**
 
 推荐卡片右上角「⋮」：点击弹两项菜单；「不感兴趣」移除该卡并 toast；「不看该 UP 的视频」移除该 UP 全部卡并 toast；长按菜单不回退；卡片其余区域点击正常进视频。接口失败时本地移除仍生效。
 
@@ -325,9 +325,9 @@ PlayerView 新增 `private mAid: number = 0;`（Video.ets 创建 PlayerView 处�
 
 运行：`devecocli check arkts common/src/main/ets/utils/HistoryLocalStore.ets common/src/main/ets/utils/HistoryProgressService.ets common/src/main/ets/network/ApiManager.ets common/src/main/ets/components/video/Player.ets` → 0 error；`devecocli build --modules phone tablet` → SUCCESS。
 
-- [ ] **步骤 5：模拟器验证（登录态）**
+- [ ] **步骤 5：真机验证（登录态）**
 
-模拟器登录后：播放视频 >15s → App 内「历史记录」页出现该视频且进度一致（播放 1 分钟，历史显示约 1 分钟）；播放 <5s 退出 → 历史无该记录；播至片尾 → 进度为完整时长；退出页面瞬间再进历史 → 进度为退出时位置。未登录播放 → 无网络错误、无崩溃（本地记录生效由任务 8 验证）。
+真机登录后：播放视频 >15s → App 内「历史记录」页出现该视频且进度一致（播放 1 分钟，历史显示约 1 分钟）；播放 <5s 退出 → 历史无该记录；播至片尾 → 进度为完整时长；退出页面瞬间再进历史 → 进度为退出时位置。未登录播放 → 无网络错误、无崩溃（本地记录生效由任务 8 验证）。
 
 - [ ] **步骤 6：Commit**
 
@@ -363,7 +363,7 @@ async requestLastPlay(bvid: string, cid: number):
 
 运行：`devecocli check arkts common/src/main/ets/network/ApiManager.ets common/src/main/ets/model/response/PlayerV2Response.ts product/phone/src/main/ets/pages/Video.ets` → 0 error；`devecocli build --modules phone tablet` → SUCCESS。
 
-- [ ] **步骤 4：模拟器验证**
+- [ ] **步骤 4：真机验证**
 
 登录态：播放视频 A 至 1 分钟退出 → 回首页从推荐卡片重新进入 A → 自动从约 1 分钟处续播并 toast；从相关推荐进入另一未看视频 → 从头播（无误触发）。未登录：同场景本地续播生效。历史页跳入：进度取历史页传值不冲突。
 
@@ -411,7 +411,7 @@ UserSpace.ets ProfileHeader 三列（:211-244）：「关注」列 onClick → `
 
 运行：`devecocli check arkts common/src/main/ets/network/ApiManager.ets common/src/main/ets/model/response/RelationListResponse.ts common/src/main/ets/utils/NavHelper.ets product/phone/src/main/ets/pages/FollowList.ets product/phone/src/main/ets/pages/UserSpace.ets` → 0 error；`devecocli build --modules phone tablet` → SUCCESS。
 
-- [ ] **步骤 4：模拟器验证**
+- [ ] **步骤 4：真机验证**
 
 从任意用户主页（历史页/搜索/粉丝列表条目均可进入）点击「关注」「粉丝」数字列：列表页加载、标题正确、滚动分页、点头像进对应用户主页、返回正常；未登录时 Error 态不崩溃。
 
@@ -454,7 +454,7 @@ async sendChatMsg(receiverId: number, text: string): Promise<boolean>
 
 运行：`devecocli check arkts common/src/main/ets/network/ApiManager.ets common/src/main/ets/model/response/ChatMessagesResponse.ts common/src/main/ets/utils/NavHelper.ets product/phone/src/main/ets/pages/Chat.ets` → 0 error；`devecocli build --modules phone tablet` → SUCCESS。
 
-- [ ] **步骤 4：模拟器验证（登录态）**
+- [ ] **步骤 4：真机验证（登录态）**
 
 进入会话页：历史消息渲染（有历史私信账号时）；发送一条文本 → 成功上屏、无崩溃；对方回复由用户真机自测。未登录进入 → 不崩溃、发送失败 toast。
 
@@ -497,7 +497,7 @@ UserSpace.ets `ProfileHeader` 下方新增操作行（登录时进页调 `reques
 
 运行：`devecocli check arkts common/src/main/ets/network/ApiManager.ets product/phone/src/main/ets/pages/UserSpace.ets` → 0 error；`devecocli build --modules phone tablet` → SUCCESS。
 
-- [ ] **步骤 5：模拟器验证**
+- [ ] **步骤 5：真机验证**
 
 关注/取关切换生效（toast、按钮态）；私信按钮进入会话页；拉黑弹确认、成功 toast、按钮变「取消拉黑」、取消生效；断网进用户主页 → 投稿区自动重试 3 次（可见 LoadingProgress）后空态，恢复网络下拉刷新成功；三列点击与列表页无回归；正常网络无回归。
 
@@ -536,7 +536,7 @@ async requestSpaceDynamics(mid: number, offset: string, isRefresh: boolean):
 
 运行：`devecocli check arkts common/src/main/ets/network/ApiManager.ets common/src/main/ets/model/DataSourceManager.ets product/phone/src/main/ets/pages/UserSpace.ets` → 0 error；`devecocli build --modules phone tablet` → SUCCESS。
 
-- [ ] **步骤 4：模拟器验证**
+- [ ] **步骤 4：真机验证**
 
 用户主页「投稿｜动态」蓝线滑动动画切换；动态列表加载、上拉分页、动态卡片点击进视频；切回投稿分栏数据保留、原功能不回退；无动态用户空态正常。
 
@@ -551,5 +551,5 @@ git commit -m "feat(user): 用户主页投稿/动态分栏（feed/space 游标�
 
 ## 收尾
 
-- [ ] **全量回归**：12 个任务完成后，按设计书「七、验收与回归」在模拟器执行 9 项全部验收点回归（部署 → 逐项验证 → 确认零崩溃），截图存 `.deveco-tmp/`。
+- [ ] **全量回归**：12 个任务完成后，按设计书「七、验收与回归」在真机执行 9 项全部验收点回归（部署 → 逐项验证 → 确认零崩溃），截图存 `.deveco-tmp/`。
 - [ ] **真机交付**：通知用户真机（nova 14 Ultra）自测清单（云端历史与官方 App 互通、私信对方回复、粉丝列表等需真实账号场景）。
