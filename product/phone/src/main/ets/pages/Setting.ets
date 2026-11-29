@@ -22,15 +22,18 @@ struct Setting {
   @StorageLink('showDefaultKeyword') showDefaultKeyword: string = '1';
   @StorageLink('showTopSearch') showTopSearch: string = '1';
   @StorageLink('openDanmu') openDanmu: string = '1';
-  @StorageLink('danmuFontSize') danmuFontSize: string = '1.0X';
+  @StorageLink('danmuFontPx') danmuFontPx: string = '25';
   @StorageLink('danmuOpacity') danmuOpacity: string = '100%';
+  @StorageLink('danmuRenderStyle') danmuRenderStyle: string = '描边';
+  @StorageLink('danmuDisplayArea') danmuDisplayArea: string = '1/2屏';
   @StorageLink('pagePlayOver') pagePlayOver: string = '1';
   @StorageLink('videoQuality') videoQuality: string = '1080P';
   @StorageLink('playSpeed') playSpeed: string = '1.0X';
   @StorageLink('ohBiliColorMode') @Watch('onColorModeChange') colorMode: string = '跟随系统';
 
-  private danmuFontSizeArr: string[] = ['0.6X', '0.9X', '1.0X', '1.2X', '1.4X', '1.6X']
   private danmuOpacityArr: string[] = ['50%', '60%', '70%', '80%', '90%', '100%']
+  private danmuRenderStyleArr: string[] = ['描边', '投影']
+  private danmuDisplayAreaArr: string[] = ['1/4屏', '1/2屏', '3/4屏']
   private videoQualityArr: string[] = ['4K超清', '1080P高码率', '1080P', '720P', '480P', '360P']
   // 播放速度：系统 AvPlayer 仅支持 0.75/1.0/1.25/1.75/2.0 五档
   private playSpeedArr: string[] = ['2.0X', '1.75X', '1.25X', '1.0X', '0.75X']
@@ -91,13 +94,51 @@ struct Setting {
         .margin({ top: 24, bottom: 8 })
       SettingSwitchItem({ title: "默认打开弹幕", value: $openDanmu })
       this.ItemDivider()
-      SettingTextItem({ title: "弹幕字体大小", value: $danmuFontSize, arr: this.danmuFontSizeArr })
+      // 弹幕字体大小：绝对字号滑条（15-40vp，样式同播放器弹幕设置弹层）
+      Row() {
+        Text("弹幕字体大小")
+          .fontSize(15)
+          .fontColor($r('app.color.text_primary'))
+        Blank()
+        Text(this.danmuFontPx + 'vp')
+          .fontSize(13)
+          .fontColor('#fb7299')
+      }
+      .width('100%')
+      .height(40)
+      Slider({
+        value: this.fontPxSliderValue(),
+        min: 15,
+        max: 40,
+        step: 1,
+        style: SliderStyle.InSet
+      })
+        .width('100%')
+        .blockColor('#fb7299')
+        .trackColor('#f0f0f0')
+        .selectedColor('#fb7299')
+        .onChange((value: number, mode: SliderChangeMode) => {
+          this.danmuFontPx = String(Math.round(value));
+        })
       this.ItemDivider()
       SettingTextItem({ title: "弹幕不透明度", value: $danmuOpacity, arr: this.danmuOpacityArr })
+      this.ItemDivider()
+      SettingTextItem({ title: "弹幕渲染", value: $danmuRenderStyle, arr: this.danmuRenderStyleArr })
+      this.ItemDivider()
+      SettingTextItem({ title: "弹幕显示区域", value: $danmuDisplayArea, arr: this.danmuDisplayAreaArr })
     }.borderRadius(18)
     .padding({ left: 16, right: 16 })
     .margin({ top: 24 })
     .backgroundColor($r('app.color.surface'))
+  }
+
+  /** 弹幕字号滑条当前值（'25' → 25，异常兜底 25，越界钳制 15-40） */
+  private fontPxSliderValue(): number {
+    let v: number = parseFloat(this.danmuFontPx);
+    if (isNaN(v) || v <= 0) {
+      return 25;
+    }
+    return Math.min(Math.max(v, 15), 40);
   }
 
   @Builder

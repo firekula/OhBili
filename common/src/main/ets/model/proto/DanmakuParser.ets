@@ -29,8 +29,12 @@ export class DanmakuParser extends BaseDanmakuParser {
 
   parse(): IDanmakus {
 
-    let danmuFontSize: string = AppStorage.Get("danmuFontSize") == undefined ? "1.0X" : AppStorage.Get("danmuFontSize");
-    let fontSizeScale: number = Number.parseFloat(danmuFontSize);
+    // 弹幕绝对字号（vp）：danmuFontPx 直接作为字号基准值（标准弹幕 25 → danmuFontPx）
+    let danmuFontPx: string = AppStorage.Get("danmuFontPx") == undefined ? "25" : AppStorage.Get("danmuFontPx");
+    let fontPx: number = Number.parseFloat(danmuFontPx);
+    if (isNaN(fontPx) || fontPx <= 0) {
+      fontPx = 25;
+    }
 
     if (this.mDataSource != null) {
       let result: Danmakus = new Danmakus({
@@ -43,7 +47,8 @@ export class DanmakuParser extends BaseDanmakuParser {
         let item = this.mContext.mDanmakuFactory.createDanmakuByContext(Number(sourceItem.DanmakuType), this.mContext)
         if (item != null) {
           item.setTime(Number.parseFloat(sourceItem.time));
-          item.textSize = Number.parseFloat(sourceItem.textSize) * fontSizeScale;
+          // 源字号按基准 25 等比换算到 danmuFontPx（保留小/标准弹幕相对差异）
+          item.textSize = Number.parseFloat(sourceItem.textSize) * fontPx / 25;
           item.textColor = Number(sourceItem.textColor);
           item.textShadowColor = Number(sourceItem.textShadowColor);
 

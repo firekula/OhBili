@@ -77,8 +77,15 @@ function storageInit() {
   PersistentStorage.PersistProp('showTopSearch', '1');
 
   PersistentStorage.PersistProp('openDanmu', '1');
+  // 旧字号倍率键：仅保留声明供一次性迁移读取，解析/设置链路已改用 danmuFontPx
   PersistentStorage.PersistProp('danmuFontSize', '1.0X');
   PersistentStorage.PersistProp('danmuOpacity', '100%');
+  // 弹幕绝对字号（vp，15-40）与渲染/显示区域偏好
+  PersistentStorage.PersistProp('danmuFontPx', '25');
+  PersistentStorage.PersistProp('danmuRenderStyle', '描边');
+  PersistentStorage.PersistProp('danmuDisplayArea', '1/2屏');
+  // 弹幕字号倍率→绝对字号一次性迁移完成标志（防重复迁移）
+  PersistentStorage.PersistProp('ohBiliDanmuMigrated', false);
 
   PersistentStorage.PersistProp('pagePlayOver', '1');
   PersistentStorage.PersistProp('videoQuality', '1080P');
@@ -104,4 +111,18 @@ function storageInit() {
   // 设备 Cookie（对齐网页版：指纹接口获取 buvid3/buvid4）
   PersistentStorage.PersistProp('ohBiliBuvid3', '');
   PersistentStorage.PersistProp('ohBiliBuvid4', '');
+
+  // 一次性迁移：旧字号倍率 danmuFontSize（'1.4X'）→ 绝对字号 danmuFontPx（35vp 量级），
+  // 布尔键 ohBiliDanmuMigrated 防重（幂等：迁移后不再执行）
+  if (!(AppStorage.get<boolean>('ohBiliDanmuMigrated') ?? false)) {
+    let oldScale: string = AppStorage.get<string>('danmuFontSize') ?? '1.0X';
+    let fontPx: string = AppStorage.get<string>('danmuFontPx') ?? '25';
+    if (oldScale !== '1.0X' && fontPx === '25') {
+      let scale: number = Number.parseFloat(oldScale);
+      if (!isNaN(scale) && scale > 0) {
+        AppStorage.setOrCreate('danmuFontPx', String(Math.round(scale * 25)));
+      }
+    }
+    AppStorage.setOrCreate('ohBiliDanmuMigrated', true);
+  }
 }

@@ -57,6 +57,8 @@ let PROGRESS_MAX_VALUE: number = 100;
 let DANMAKU_TIME: number = 360000;
 /** 竖向滑动调节亮度/音量的满程距离（vp）：滑动该距离对应 0-100% */
 let GESTURE_VPAN_RANGE: number = 350;
+/** 阴影渲染样式值：同库内 IDisplayer.DANMAKU_STYLE_SHADOW=1（未从 @ohos/danmakuflamemaster index 导出） */
+let DANMAKU_STYLE_SHADOW: number = 1;
 // 统一使用系统 AvPlayer：
 // 1. ijkplayer 的 HAR 只提供 arm32/arm64 原生库，无 x86_64 版本（模拟器本就不可用）；
 // 2. 其 2022 年构建的原生渲染层（libijksdl）在 HarmonyOS 7.0 新 GPU 驱动上
@@ -121,8 +123,12 @@ export struct PlayerView {
   /** 循环播放 */
   @State mLoopPlay: boolean = false;
   /** 弹幕设置（与设置页共享持久化键，经回调即时应用到弹幕上下文） */
-  @StorageLink('danmuFontSize') danmuFontSize: string = '1.0X';
+  @StorageLink('danmuFontPx') danmuFontPx: string = '25';
   @StorageLink('danmuOpacity') danmuOpacity: string = '100%';
+  @StorageLink('danmuRenderStyle') danmuRenderStyle: string = '描边';
+  @StorageLink('danmuDisplayArea') danmuDisplayArea: string = '1/2屏';
+  /** 解析期弹幕字号（vp）：解析器按 danmuFontPx 烘焙基准字号，滑条变更经实时候率即时生效 */
+  private mDanmakuParsedFontPx: number = 25;
   @State mDanmakuModel: DanmakuView.Model = new DanmakuView.Model();
   private mDanmakuContext: DanmakuContext;
   private mParser: BaseDanmakuParser;
@@ -697,8 +703,14 @@ export struct PlayerView {
       }
 
       Flex({ direction: FlexDirection.Column, alignItems: ItemAlign.Center,
-        justifyContent: FlexAlign.Center }) {
-        DanmakuView({ model: $mDanmakuModel })
+        justifyContent: FlexAlign.Start }) {
+        // 弹幕显示区域（'1/4屏'|'1/2屏'|'3/4屏'）：内层容器高度等比收缩、由 justifyContent 顶对齐；
+        // Flex 本身保持满尺寸，父 Stack 对齐不受影响（全屏宽幅视频信箱留黑仍垂直居中）
+        Column() {
+          DanmakuView({ model: $mDanmakuModel })
+        }
+        .width('100%')
+        .height(this.danmakuAreaPercent())
       }.width('100%')
       .height('100%')
 
@@ -1430,13 +1442,41 @@ export struct PlayerView {
     return speed.toFixed(2) + 'X';
   }
 
-  /** 弹幕字号倍率（相对基准 1.2，'1.0X' → 1.0） */
-  private danmakuScaleValue(): number {
-    let v: number = parseFloat(this.danmuFontSize);
+  /** 弹幕绝对字号（vp，'25' → 25，异常值兜底 25） */
+  private danmakuFontPxNum(): number {
+    let v: number = parseFloat(this.danmuFontPx);
     if (isNaN(v) || v <= 0) {
-      return 1.0;
+      return 25;
     }
     return v;
+  }
+
+  /** 解析期弹幕字号基准（异常兜底 25，防除零） */
+  private danmakuParsedFontPxBase(): number {
+    return this.mDanmakuParsedFontPx > 0 ? this.mDanmakuParsedFontPx : 25;
+  }
+
+  /** 弹幕显示区域高度：'1/4屏'→'25%'、'1/2屏'→'50%'、'3/4屏'→'75%' */
+  private danmakuAreaPercent(): string {
+    if (this.danmuDisplayArea === '1/4屏') {
+      return '25%';
+    }
+    if (this.danmuDisplayArea === '3/4屏') {
+      return '75%';
+    }
+    return '50%';
+  }
+
+  /** 弹幕渲染方式：'投影' → 阴影渲染；'描边' → 描边（默认） */
+  private applyDanmakuRenderStyle(): void {
+    if (this.mDanmakuContext == null) {
+      return;
+    }
+    if (this.danmuRenderStyle === '投影') {
+      this.mDanmakuContext.setDanmakuStyle(DANMAKU_STYLE_SHADOW, 4);
+    } else {
+      this.mDanmakuContext.setDanmakuStyle(DANMAKU_STYLE_STROKEN, 3);
+    }
   }
 
   /** 弹幕不透明度（'100%' → 1.0） */
@@ -1451,8 +1491,10 @@ export struct PlayerView {
   /** 弹幕设置变更（设置页/播放器菜单）：即时应用到弹幕上下文 */
   onDanmakuSettingsChanged(): void {
     if (this.mDanmakuContext != null) {
-      this.mDanmakuContext.setScaleTextSize(1.2 * this.danmakuScaleValue());
+      // 实时候率 = 当前字号 / 解析期字号（解析器已按解析期 danmuFontPx 烘焙基准字号）
+      this.mDanmakuContext.setScaleTextSize(this.danmakuFontPxNum() / this.danmakuParsedFontPxBase());
       this.mDanmakuContext.setDanmakuTransparency(this.danmakuOpacityNum());
+      this.applyDanmakuRenderStyle();
     }
   }
 
@@ -1598,11 +1640,12 @@ export struct PlayerView {
     overlappingEnablePair.set(BaseDanmaku.TYPE_SCROLL_RL, true);
     overlappingEnablePair.set(BaseDanmaku.TYPE_FIX_TOP, true);
     this.mDanmakuContext = DanmakuContext.create();
-    this.mDanmakuContext.setDanmakuStyle(DANMAKU_STYLE_STROKEN, 3)
+    // 渲染方式（描边/投影）按用户设置应用
+    this.applyDanmakuRenderStyle();
+    this.mDanmakuContext
       .setDuplicateMergingEnabled(false)
       .setScrollSpeedFactor(1.2)
-      // 字号/不透明度来自用户设置（与设置页/播放器菜单共享键）
-      .setScaleTextSize(1.2 * this.danmakuScaleValue())
+      // 不透明度来自用户设置（与设置页/播放器菜单共享键）；字号由解析器按 danmuFontPx 烘焙
       .setDanmakuTransparency(this.danmakuOpacityNum())
       .setCacheStuffer(new SpannedCacheStuffer(), this.mCacheStufferAdapter) // 图文混排使用SpannedCacheStuffer
       .setMaximumLines(maxLinesPair)
@@ -1611,6 +1654,8 @@ export struct PlayerView {
     let that = this
     if (this.mDanmakuModel != null) {
       this.mParser = this.createParser(source);
+      // 记录解析期字号基准：后续滑条变更按「当前/解析期」比率先即时生效
+      this.mDanmakuParsedFontPx = this.danmakuFontPxNum();
       this.mDanmakuModel.setCallback(new class implements Callback {
         public updateTimer(timer: DanmakuTimer): void {
         }
@@ -1670,6 +1715,11 @@ export struct PlayerView {
   private updateDanmaku(source: ProtoSource) {
     if (this.mDanmakuModel != null) {
       this.mParser = this.createParser(source);
+      // 重新解析已按当前 danmuFontPx 烘焙字号：更新基准并把实时候率复位为 1
+      this.mDanmakuParsedFontPx = this.danmakuFontPxNum();
+      if (this.mDanmakuContext != null) {
+        this.mDanmakuContext.setScaleTextSize(1.0);
+      }
       this.mDanmakuModel.prepare(this.mParser, this.mDanmakuContext);
     }
   }
@@ -1770,7 +1820,9 @@ export struct PlayerView {
     item.setTime(this.mDanmakuModel.getCurrentTime());
     item.text = text;
     item.textColor = 0xffffff;
-    item.textSize = 25 * this.danmakuScaleValue();
+    // 与 DanmakuParser 解析规则一致：按解析期基准字号烘焙，
+    // 绘制时随实时候率（当前/解析期）缩放到当前 danmuFontPx，避免双重放大
+    item.textSize = this.danmakuParsedFontPxBase();
     DanmakuUtils.fillText(item, item.text);
     this.mDanmakuModel.addDanmaku(item);
   }
@@ -1826,9 +1878,11 @@ struct PlayerControlView {
   @State mSheetVisible: boolean = false;
   /** 弹层当前页：menu | danmaku | quality | speed */
   @State mSheetMode: string = 'menu';
-  /** 弹幕设置滑条（与设置页共享持久化键，变更经 PlayerView @Watch 即时生效） */
-  @StorageLink('danmuFontSize') mDanmakuScaleStr: string = '1.0X';
+  /** 弹幕设置滑条/选项（与设置页共享持久化键，变更经回调即时生效） */
+  @StorageLink('danmuFontPx') mDanmakuFontPx: string = '25';
   @StorageLink('danmuOpacity') mDanmakuOpacityStr: string = '100%';
+  @StorageLink('danmuRenderStyle') mDanmakuRenderStyle: string = '描边';
+  @StorageLink('danmuDisplayArea') mDanmakuDisplayArea: string = '1/2屏';
   /** 进入/退出全屏请求：全屏时机与窗口旋转由 PlayerView 统一决策（需要视频宽高比） */
   requestEnterFullScreen: () => void = () => {
   };
@@ -2304,9 +2358,11 @@ struct PlayerControlView {
     Column() {
       this.menuRow('弹幕设置', '', () => {
         this.mSheetMode = 'danmaku';
+        this.onCtlInteract();
       })
       this.menuRow('清晰度选择', this.currentQualityDesc(), () => {
         this.mSheetMode = 'quality';
+        this.onCtlInteract();
       })
       this.menuRow('播放速度', this.speedLabel(), () => {
         this.mSheetMode = 'speed';
@@ -2314,6 +2370,7 @@ struct PlayerControlView {
       })
       this.menuRow('解码偏好', this.codecLabel(), () => {
         this.mSheetMode = 'codec';
+        this.onCtlInteract();
       })
       Row() {
         Text('循环播放')
@@ -2361,22 +2418,23 @@ struct PlayerControlView {
   @Builder
   danmakuPane() {
     Column() {
+      // 1. 弹幕字号（绝对字号 vp，15-40）
       Row() {
         Text('弹幕字号')
           .fontSize(15)
           .fontColor('#333333')
         Blank()
-        Text(this.mDanmakuScaleStr)
+        Text(this.mDanmakuFontPx + 'vp')
           .fontSize(13)
           .fontColor('#fb7299')
       }
       .width('100%')
       .height(40)
       Slider({
-        value: this.scaleSliderValue(),
-        min: 0.6,
-        max: 1.6,
-        step: 0.1,
+        value: this.fontPxSliderValue(),
+        min: 15,
+        max: 40,
+        step: 1,
         style: SliderStyle.InSet
       })
         .width('100%')
@@ -2384,9 +2442,10 @@ struct PlayerControlView {
         .trackColor('#f0f0f0')
         .selectedColor('#fb7299')
         .onChange((value: number, mode: SliderChangeMode) => {
-          this.mDanmakuScaleStr = value.toFixed(1) + 'X';
+          this.mDanmakuFontPx = String(Math.round(value));
           this.onDanmakuSettingsChanged();
         })
+      // 2. 弹幕不透明度
       Row() {
         Text('弹幕不透明度')
           .fontSize(15)
@@ -2414,6 +2473,119 @@ struct PlayerControlView {
           this.mDanmakuOpacityStr = Math.round(value * 100) + '%';
           this.onDanmakuSettingsChanged();
         })
+      // 3. 弹幕渲染（描边｜投影，选中胶囊 #fb7299 白字）
+      Row() {
+        Text('弹幕渲染')
+          .fontSize(15)
+          .fontColor('#333333')
+      }
+      .width('100%')
+      .height(40)
+      .margin({ top: 8 })
+      // 胶囊需直接引用 this.mDanmakuRenderStyle 刷新选中态：
+      // @Builder 按值传参不具响应性（V1），状态变化后选中色/守卫会停留在旧值
+      Row({ space: 8 }) {
+        Row() {
+          Text('描边')
+            .fontSize(13)
+            .fontColor(this.mDanmakuRenderStyle === '描边' ? Color.White : '#333333')
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+        }
+        .height(32)
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(16)
+        .backgroundColor(this.mDanmakuRenderStyle === '描边' ? '#fb7299' : '#f5f5f5')
+        .onClick(() => {
+          if (this.mDanmakuRenderStyle !== '描边') {
+            this.mDanmakuRenderStyle = '描边';
+            this.onDanmakuSettingsChanged();
+          }
+        })
+        Row() {
+          Text('投影')
+            .fontSize(13)
+            .fontColor(this.mDanmakuRenderStyle === '投影' ? Color.White : '#333333')
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+        }
+        .height(32)
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(16)
+        .backgroundColor(this.mDanmakuRenderStyle === '投影' ? '#fb7299' : '#f5f5f5')
+        .onClick(() => {
+          if (this.mDanmakuRenderStyle !== '投影') {
+            this.mDanmakuRenderStyle = '投影';
+            this.onDanmakuSettingsChanged();
+          }
+        })
+      }
+      .width('100%')
+      // 4. 弹幕显示区域（1/4屏｜1/2屏｜3/4屏）
+      Row() {
+        Text('弹幕显示区域')
+          .fontSize(15)
+          .fontColor('#333333')
+      }
+      .width('100%')
+      .height(40)
+      .margin({ top: 8 })
+      Row({ space: 8 }) {
+        Row() {
+          Text('1/4屏')
+            .fontSize(13)
+            .fontColor(this.mDanmakuDisplayArea === '1/4屏' ? Color.White : '#333333')
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+        }
+        .height(32)
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(16)
+        .backgroundColor(this.mDanmakuDisplayArea === '1/4屏' ? '#fb7299' : '#f5f5f5')
+        .onClick(() => {
+          if (this.mDanmakuDisplayArea !== '1/4屏') {
+            this.mDanmakuDisplayArea = '1/4屏';
+          }
+        })
+        Row() {
+          Text('1/2屏')
+            .fontSize(13)
+            .fontColor(this.mDanmakuDisplayArea === '1/2屏' ? Color.White : '#333333')
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+        }
+        .height(32)
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(16)
+        .backgroundColor(this.mDanmakuDisplayArea === '1/2屏' ? '#fb7299' : '#f5f5f5')
+        .onClick(() => {
+          if (this.mDanmakuDisplayArea !== '1/2屏') {
+            this.mDanmakuDisplayArea = '1/2屏';
+          }
+        })
+        Row() {
+          Text('3/4屏')
+            .fontSize(13)
+            .fontColor(this.mDanmakuDisplayArea === '3/4屏' ? Color.White : '#333333')
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+        }
+        .height(32)
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(16)
+        .backgroundColor(this.mDanmakuDisplayArea === '3/4屏' ? '#fb7299' : '#f5f5f5')
+        .onClick(() => {
+          if (this.mDanmakuDisplayArea !== '3/4屏') {
+            this.mDanmakuDisplayArea = '3/4屏';
+          }
+        })
+      }
+      .width('100%')
     }
     .width('100%')
   }
@@ -2529,13 +2701,13 @@ struct PlayerControlView {
     .width('100%')
   }
 
-  /** 弹幕字号滑条当前值（'1.2X' → 1.2） */
-  private scaleSliderValue(): number {
-    let v: number = parseFloat(this.mDanmakuScaleStr);
-    if (isNaN(v) || v < 0.6) {
-      return 1.0;
+  /** 弹幕字号滑条当前值（'25' → 25，异常兜底 25，越界钳制 15-40） */
+  private fontPxSliderValue(): number {
+    let v: number = parseFloat(this.mDanmakuFontPx);
+    if (isNaN(v) || v <= 0) {
+      return 25;
     }
-    return Math.min(v, 1.6);
+    return Math.min(Math.max(v, 15), 40);
   }
 
   /** 弹幕不透明度滑条当前值（'100%' → 1.0） */
