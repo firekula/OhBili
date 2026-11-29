@@ -20,6 +20,8 @@ import { StringUtil } from '@ohos/common';
 import { ReplyCursor, ReplyItem } from '@ohos/common';
 import { ReplyDetailView } from '@ohos/common';
 import { DataSourceManager } from '@ohos/common';
+import { HistoryLocalStore, LocalHistoryEntry } from '@ohos/common';
+import { PlayerV2Info } from '@ohos/common';
 import { ApiManager } from '@ohos/common';
 import { BLog } from '@ohos/common';
 import { ArchiveStatResponse } from '@ohos/common';
@@ -42,6 +44,8 @@ struct VideoPlayer {
   @StorageLink('playerFullScreen') playerFullScreen: boolean = false;
   @StorageLink('playerLocked') playerLocked: boolean = false;
   @State pageState: string = "";
+  /** 续播检查完成（或无需检查）后才创建 PlayerView：其 startAt 为构造时拷贝，异步合成的续播进度需延后创建传入 */
+  @State resumeChecked: boolean = false;
   @State fansCount: number = 0;
   @State archiveCount: number = 0;
   @State isFollowing: Boolean = false;
@@ -67,6 +71,8 @@ struct VideoPlayer {
     // 叠栈计数：仅最后一个视频页销毁时才退出沉浸式，避免上层视频页返回时破坏下层沉浸状态
     let cnt: number = AppStorage.get<number>('videoPageCount') ?? 0;
     AppStorage.setOrCreate('videoPageCount', cnt + 1);
+    // 任意入口续播：异步合成 startAt（云端/本地），完成前置位 resumeChecked 再创建 PlayerView
+    this.composeResumeStart();
     this.replyItem = null;
     if (this.vInfo.stat.reply != undefined) {
       this.replyCount = this.vInfo.stat.reply;
@@ -158,6 +164,66 @@ struct VideoPlayer {
       return aid;
     }
     return 0;
+  }
+
+  /**
+   * 任意入口续播合成：历史页/离线跳入已带 startAt/localPath、cid 无效入口保守跳过，
+   * 以上情形直接放行创建播放器（行为与既往一致）；其余入口登录态查云端 last_play
+   * （x/player/wbi/v2），未登录或接口失败回落本地历史（HistoryLocalStore），
+   * 命中阈值时合成 startAt 并 toast「已从上次位置继续播放」。
+   * PlayerView 的 startAt 为构造时拷贝（异步更新不传播），故检查完成后置位
+   * resumeChecked 再创建 PlayerView，而非先创建再改属性。
+   */
+  private async composeResumeStart(): Promise<void> {
+    if (this.startAt > 0 || this.localPath !== '' || this.vInfo.cid <= 0) {
+      this.resumeChecked = true;
+      return;
+    }
+    let bvid: string = this.vInfo.bvid ?? '';
+    let cid: number = this.vInfo.cid;
+    try {
+      let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+      if (loggedIn) {
+        let info: PlayerV2Info | null = await ApiManager.getInstance().requestLastPlay(bvid, cid);
+        if (info != null) {
+          // 云端成功：仅按云端阈值判定，不回落本地（登录态下云端 last_play 为权威进度）
+          if (info.lastPlayTime > 5 && (info.lastPlayCid == cid || info.lastPlayCid == 0)) {
+            this.applyResume(info.lastPlayTime);
+          }
+        } else {
+          // 接口失败：本地历史兜底
+          await this.composeFromLocalHistory(bvid, cid);
+        }
+      } else {
+        // 未登录：本地历史兜底
+        await this.composeFromLocalHistory(bvid, cid);
+      }
+    } catch (err) {
+      BLog.w("composeResumeStart err=" + err);
+    }
+    this.resumeChecked = true;
+  }
+
+  /**
+   * 本地历史续播兜底：未登录或云端接口失败时以本机观看记录合成续播进度
+   */
+  private async composeFromLocalHistory(bvid: string, cid: number): Promise<void> {
+    let entry: LocalHistoryEntry | null = await HistoryLocalStore.get(bvid);
+    if (entry != null && entry.progress > 5 && entry.cid == cid) {
+      this.applyResume(entry.progress);
+    }
+  }
+
+  /**
+   * 应用续播进度（合成 startAt 供 PlayerView prepared 后 seek）并提示
+   */
+  private applyResume(startAt: number): void {
+    this.startAt = startAt;
+    this.showToast('已从上次位置继续播放');
+  }
+
+  private showToast(message: string): void {
+    this.getUIContext().getPromptAction().showToast({ message: message });
   }
 
   /**
@@ -265,9 +331,18 @@ struct VideoPlayer {
 
   build() {
     Column() {
-      PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
-        startAt: this.startAt, localPath: this.localPath, videoTitle: this.vInfo.title ?? '',
-        aid: this.vInfo.aid ?? 0 })
+      if (this.resumeChecked) {
+        PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
+          startAt: this.startAt, localPath: this.localPath, videoTitle: this.vInfo.title ?? '',
+          aid: this.vInfo.aid ?? 0 })
+      } else {
+        // 续播检查期间占位：尺寸/底色与 PlayerView 根节点一致，避免检查完成后布局跳动
+        Column() {
+        }
+        .width('100%')
+        .aspectRatio(16 / 9)
+        .backgroundColor(Color.Black)
+      }
       if (this.isPortrait && !this.playerFullScreen) {
         if (this.replyItem != null) {
           Column() {

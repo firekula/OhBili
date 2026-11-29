@@ -54,6 +54,7 @@ import { SpaceAccInfoResponse } from '../model/response/SpaceAccInfoResponse';
 import { SpaceArcSearchResponse } from '../model/response/SpaceArcSearchResponse';
 import { SeriesArchivesResponse } from '../model/response/SeriesArchivesResponse';
 import { HistoryResponse } from '../model/response/HistoryResponse';
+import { PlayerV2Response } from '../model/response/PlayerV2Response';
 import { RelationStatResponse } from '../model/response/RelationStatResponse';
 import { FavFolderResponse } from '../model/response/FavFolderResponse';
 import { FavResourceResponse } from '../model/response/FavResourceResponse';
@@ -818,6 +819,24 @@ export class DataService extends BaseService {
                          @Query('wts') wts: string):
     Promise<Response<PlayUrlResponse>> {
     return <Response<PlayUrlResponse>>{};
+  }
+
+  /**
+   * WBI 签名的播放器信息端点（任意入口续播用）
+   * x/player/wbi/v2 登录态返回 last_play_time/last_play_cid（上次播放进度/分 P），
+   * 响应其余字段（弹幕开关/字幕/互动等）由模型忽略
+   * @param wRid WBI 签名
+   * @param wts WBI 时间戳
+   */
+  @GET("x/player/wbi/v2")
+  @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': ApiConstants.biliBase })
+  async getPlayerV2(@Header('Cookie') cookie: string,
+                    @Query('bvid') bvid: string,
+                    @Query('cid') cid: number,
+                    @Query('w_rid') wRid: string,
+                    @Query('wts') wts: string):
+    Promise<Response<PlayerV2Response>> {
+    return <Response<PlayerV2Response>>{};
   }
 
   /**

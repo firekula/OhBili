@@ -41,6 +41,7 @@ import { SpaceUserProfile } from '../model/response/SpaceAccInfoResponse';
 import { SpaceArcItem, SpaceArcResult } from '../model/response/SpaceArcSearchResponse';
 import { SeriesArchiveItem } from '../model/response/SeriesArchivesResponse';
 import { HistoryItem, HistoryResult } from '../model/response/HistoryResponse';
+import { PlayerV2Data, PlayerV2Info, PlayerV2Response } from '../model/response/PlayerV2Response';
 import { FavFolderData } from '../model/response/FavFolderResponse';
 import { FavMedia, FavResourceResult } from '../model/response/FavResourceResponse';
 import { WatchLaterResult } from '../model/response/WatchLaterResponse';
@@ -250,6 +251,59 @@ export class ApiManager {
       return resp.result;
     } catch (err) {
       BLog.w("requestPlayUrlWbiMp4 err=" + err);
+      return null;
+    }
+  }
+
+  /**
+   * 任意入口续播：WBI 签名的 x/player/wbi/v2 播放器信息（登录态）。
+   * 仅取 last_play_time/last_play_cid；未登录或失败（网络/业务码/超时）返回 null，
+   * 调用方应回落本地历史（HistoryLocalStore）。
+   */
+  async requestLastPlay(bvid: string, cid: number): Promise<PlayerV2Info | null> {
+    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+    if (!loggedIn) {
+      return null;
+    }
+    try {
+      let cookie: string = LoginHelper.buildCookieHeader();
+      let signed: Record<string, string> = await WbiSigner.signParams({
+        'bvid': bvid,
+        'cid': cid.toString()
+      });
+      let wRid: string = signed['w_rid'] ?? '';
+      if (wRid === '') {
+        BLog.w("requestLastPlay: no wbi signature, skip");
+        return null;
+      }
+      // taskPool 底层 Promise 可能永不 settle（网络层挂起）：5s 超时竞速，超时按失败走本地兜底
+      let playPromise: Promise<ApiResponse<PlayerV2Response>> = TaskManager.getInstance()
+        .requestPlayerV2(cookie, bvid, cid, wRid, signed['wts'] ?? '');
+      let timeoutPromise: Promise<never> = new Promise<never>((resolve, reject) => {
+        setTimeout(() => {
+          reject(new Error('requestLastPlay timeout 5s'));
+        }, 5000);
+      });
+      let response: ApiResponse<PlayerV2Response> = await Promise.race([playPromise, timeoutPromise]);
+      if (response.code == -1) {
+        BLog.e("requestLastPlay err=" + response.message);
+        return null;
+      }
+      if (response.result == null || response.result.data == null) {
+        return null;
+      }
+      // retrofit 的 code() 为 HTTP 状态码；B 站业务码在响应体（result.code），非 0 视为失败
+      if (response.result.code != 0) {
+        BLog.e("requestLastPlay biz err, code=" + response.result.code
+          + ", msg=" + response.result.message);
+        return null;
+      }
+      let data: PlayerV2Data = response.result.data;
+      // last_play_time 原始单位为毫秒（B 站 x/player/wbi/v2 语义），此处归一化为秒，
+      // 与 last_play_cid（分 P cid）一并供续播阈值判定/合成 startAt
+      return new PlayerV2Info(Math.floor((data.last_play_time ?? 0) / 1000), data.last_play_cid ?? 0);
+    } catch (err) {
+      BLog.w("requestLastPlay err=" + err);
       return null;
     }
   }

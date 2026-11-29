@@ -43,6 +43,7 @@ import { SpaceAccInfoResponse } from '../model/response/SpaceAccInfoResponse';
 import { SpaceArcSearchResponse } from '../model/response/SpaceArcSearchResponse';
 import { SeriesArchivesResponse } from '../model/response/SeriesArchivesResponse';
 import { HistoryResponse } from '../model/response/HistoryResponse';
+import { PlayerV2Response } from '../model/response/PlayerV2Response';
 import { FavFolderResponse } from '../model/response/FavFolderResponse';
 import { FavResourceResponse } from '../model/response/FavResourceResponse';
 import { WatchLaterResponse } from '../model/response/WatchLaterResponse';
@@ -387,6 +388,13 @@ export class TaskManager {
                               wts: string): Promise<ApiResponse<PlayUrlResponse>> {
     var task = new taskPool.Task(requestPlayUrlWbiDashTask, cookie, bvid, cid, qn, wRid, wts);
     var response = await taskPool.execute(task) as ApiResponse<PlayUrlResponse>;
+    return response;
+  }
+
+  async requestPlayerV2(cookie: string, bvid: string, cid: number,
+                        wRid: string, wts: string): Promise<ApiResponse<PlayerV2Response>> {
+    var task = new taskPool.Task(requestPlayerV2Task, cookie, bvid, cid, wRid, wts);
+    var response = await taskPool.execute(task) as ApiResponse<PlayerV2Response>;
     return response;
   }
 
@@ -1559,6 +1567,28 @@ async function requestPlayUrlWbiDashTask(cookie: string, bvid: string, cid: numb
     // x/player/wbi/playurl + fnval=4048&fourk=1：DASH 音视频分离流（video/audio 分离 + SegmentBase）
     let resp: Response<PlayUrlResponse> = await dataService.getPlayUrlWbiMp4(cookie, bvid, cid,
       qn, 4048, 1, wRid, wts);
+    code = resp.code();
+    message = resp.message();
+    result = resp.result;
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+async function requestPlayerV2Task(cookie: string, bvid: string, cid: number,
+                                   wRid: string, wts: string): Promise<ApiResponse<PlayerV2Response>> {
+  "use concurrent"
+  let code: number = 0;
+  let result: PlayerV2Response;
+  let message: string = "";
+  try {
+    let dataService = new ServiceBuilder()
+      .setEndpoint(ApiConstants.apiBase)
+      .build(DataService);
+    // x/player/wbi/v2：WBI 签名播放器信息（任意入口续播，仅取 last_play_* 字段）
+    let resp: Response<PlayerV2Response> = await dataService.getPlayerV2(cookie, bvid, cid, wRid, wts);
     code = resp.code();
     message = resp.message();
     result = resp.result;
