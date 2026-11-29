@@ -56,6 +56,7 @@ import { SeriesArchivesResponse } from '../model/response/SeriesArchivesResponse
 import { HistoryResponse } from '../model/response/HistoryResponse';
 import { PlayerV2Response } from '../model/response/PlayerV2Response';
 import { RelationStatResponse } from '../model/response/RelationStatResponse';
+import { RelationListResponse } from '../model/response/RelationListResponse';
 import { FavFolderResponse } from '../model/response/FavFolderResponse';
 import { FavResourceResponse } from '../model/response/FavResourceResponse';
 import { WatchLaterResponse } from '../model/response/WatchLaterResponse';
@@ -531,6 +532,38 @@ export class DataService extends BaseService {
     Promise<Response<RelationStatResponse>> {
     return <Response<RelationStatResponse>>{};
   }
+
+  /**
+   * 查询用户粉丝列表（x/relation/followers，需登录 Cookie，无需 WBI）
+   * @param vmid 用户 mid
+   * @param pn 页码
+   * @param ps 每页项数
+   */
+  @GET("x/relation/followers")
+  @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': 'https://space.bilibili.com' })
+  async getRelationFollowers(@Header('Cookie') cookie: string,
+                             @Query('vmid') vmid: number,
+                             @Query('pn') pn: number,
+                             @Query('ps') ps: number):
+    Promise<Response<RelationListResponse>> {
+    return <Response<RelationListResponse>>{};
+  };
+
+  /**
+   * 查询用户关注列表（x/relation/followings，携带登录 Cookie 以查看需登录的关注列表）
+   * @param vmid 用户 mid
+   * @param pn 页码
+   * @param ps 每页项数
+   */
+  @GET("x/relation/followings")
+  @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': 'https://space.bilibili.com' })
+  async getRelationFollowings(@Header('Cookie') cookie: string,
+                              @Query('vmid') vmid: number,
+                              @Query('pn') pn: number,
+                              @Query('ps') ps: number):
+    Promise<Response<RelationListResponse>> {
+    return <Response<RelationListResponse>>{};
+  };
 
   /**
    * 获取用户投稿视频列表（降级接口，无需 WBI 签名）

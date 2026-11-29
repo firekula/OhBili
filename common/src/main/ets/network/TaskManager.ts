@@ -48,6 +48,7 @@ import { FavFolderResponse } from '../model/response/FavFolderResponse';
 import { FavResourceResponse } from '../model/response/FavResourceResponse';
 import { WatchLaterResponse } from '../model/response/WatchLaterResponse';
 import { RelationStatResponse } from '../model/response/RelationStatResponse';
+import { RelationListResponse } from '../model/response/RelationListResponse';
 import { HasLikeResponse } from '../model/response/HasLikeResponse';
 import { CoinCountResponse } from '../model/response/CoinCountResponse';
 import { BangumiTimelineResponse } from '../model/response/BangumiTimelineResponse';
@@ -270,6 +271,20 @@ export class TaskManager {
   async requestRelationStat(vmid: number): Promise<ApiResponse<RelationStatResponse>> {
     var task = new taskPool.Task(requestRelationStatTask, vmid);
     var response = await taskPool.execute(task) as ApiResponse<RelationStatResponse>;
+    return response;
+  }
+
+  async requestRelationFollowers(cookie: string, vmid: number, pn: number,
+                                 ps: number): Promise<ApiResponse<RelationListResponse>> {
+    var task = new taskPool.Task(requestRelationFollowersTask, cookie, vmid, pn, ps);
+    var response = await taskPool.execute(task) as ApiResponse<RelationListResponse>;
+    return response;
+  }
+
+  async requestRelationFollowings(cookie: string, vmid: number, pn: number,
+                                  ps: number): Promise<ApiResponse<RelationListResponse>> {
+    var task = new taskPool.Task(requestRelationFollowingsTask, cookie, vmid, pn, ps);
+    var response = await taskPool.execute(task) as ApiResponse<RelationListResponse>;
     return response;
   }
 
@@ -1206,6 +1221,52 @@ async function requestRelationStatTask(vmid: number):
       .setEndpoint(ApiConstants.apiBase)
       .build(DataService);
     let resp: Response<RelationStatResponse> = await dataService.getRelationStat(vmid);
+    code = resp.code();
+    message = resp.message();
+    result = resp.result;
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+async function requestRelationFollowersTask(cookie: string, vmid: number, pn: number,
+                                            ps: number):
+  Promise<ApiResponse<RelationListResponse>> {
+  "use concurrent"
+  let code: number = 0;
+  let result: RelationListResponse;
+  let message: string = "";
+  try {
+    let dataService = new ServiceBuilder()
+      .setEndpoint(ApiConstants.apiBase)
+      .build(DataService);
+    let resp: Response<RelationListResponse> = await dataService.getRelationFollowers(cookie,
+      vmid, pn, ps);
+    code = resp.code();
+    message = resp.message();
+    result = resp.result;
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+async function requestRelationFollowingsTask(cookie: string, vmid: number, pn: number,
+                                             ps: number):
+  Promise<ApiResponse<RelationListResponse>> {
+  "use concurrent"
+  let code: number = 0;
+  let result: RelationListResponse;
+  let message: string = "";
+  try {
+    let dataService = new ServiceBuilder()
+      .setEndpoint(ApiConstants.apiBase)
+      .build(DataService);
+    let resp: Response<RelationListResponse> = await dataService.getRelationFollowings(cookie,
+      vmid, pn, ps);
     code = resp.code();
     message = resp.message();
     result = resp.result;

@@ -11,7 +11,7 @@
  */
 
 import { ApiManager, BaseVideo, DataSourceManager, EmptyBaseVideo,
-  EmptyStat, OhNavBar, Owner, parseDurationTextToSeconds,
+  NavHelper, EmptyStat, OhNavBar, Owner, parseDurationTextToSeconds,
   RecommendItemView, SpaceArcDataSource, SpaceArcItem, SpaceArcResult,
   SpaceUserProfile, Stat, StringUtil } from '@ohos/common'
 import router from '@ohos.router';
@@ -219,6 +219,9 @@ struct UserSpace {
             .fontColor($r('app.color.text_tertiary'))
             .margin({ top: 2 })
         }.layoutWeight(1)
+        .onClick(() => {
+          NavHelper.goFollowList(this.mid, 'follows');
+        })
 
         Column() {
           Text(StringUtil.generateCN(this.profileFollower()))
@@ -230,6 +233,9 @@ struct UserSpace {
             .fontColor($r('app.color.text_tertiary'))
             .margin({ top: 2 })
         }.layoutWeight(1)
+        .onClick(() => {
+          NavHelper.goFollowList(this.mid, 'fans');
+        })
 
         Column() {
           Text(StringUtil.generateCN(this.profileLikeNum()))

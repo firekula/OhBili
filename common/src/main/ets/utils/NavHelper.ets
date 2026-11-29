@@ -146,4 +146,20 @@ export class NavHelper {
       BLog.e("NavHelper goMessage err=" + error.code + ", msg=" + error.message);
     });
   }
+
+  /**
+   * 进入粉丝/关注列表页（仅 phone 生效）
+   * @param mid 用户 mid
+   * @param type 'fans'=粉丝列表 | 'follows'=关注列表
+   */
+  static goFollowList(mid: number, type: string): void {
+    if (deviceInfo.deviceType !== 'phone') {
+      BLog.i("NavHelper goFollowList skip, deviceType=" + deviceInfo.deviceType);
+      return;
+    }
+    router.pushUrl({ url: 'pages/FollowList', params: { mid: mid, type: type } })
+      .catch((error: BusinessError) => {
+        BLog.e("NavHelper goFollowList err=" + error.code + ", msg=" + error.message);
+      });
+  }
 }

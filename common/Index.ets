@@ -43,6 +43,7 @@ export { DynamicFeedResponse, DynamicFeedData, DynamicItem, DynamicModules, Modu
   MajorDraw, MajorDrawItem, MajorOpus, OpusTitle, MajorArticle, MajorPgc, MajorUgcSeason,
   MajorLive, ModuleStat, ModuleStatCount, ModuleTag, DynamicFeedResult,
   parseDurationTextToSeconds } from './src/main/ets/model/response/DynamicFeedResponse'
+export { RelationListResponse, RelationListData, RelationUser } from './src/main/ets/model/response/RelationListResponse'
 export { SpaceAccInfoResponse, SpaceAccInfo, SpaceOfficial, SpaceUserProfile } from './src/main/ets/model/response/SpaceAccInfoResponse'
 export { SpaceArcSearchResponse, SpaceArcData, SpaceArcList, SpaceArcPage, SpaceArcItem,
   SpaceArcResult } from './src/main/ets/model/response/SpaceArcSearchResponse'

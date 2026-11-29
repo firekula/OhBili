@@ -12,6 +12,7 @@
     "pages/LogDetail",
     "pages/Login",
     "pages/UserSpace",
+    "pages/FollowList",
     "pages/Gallery",
     "pages/History",
     "pages/Favorite",

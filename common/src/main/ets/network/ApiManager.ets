@@ -46,6 +46,7 @@ import { FavFolderData } from '../model/response/FavFolderResponse';
 import { FavMedia, FavResourceResult } from '../model/response/FavResourceResponse';
 import { WatchLaterResult } from '../model/response/WatchLaterResponse';
 import { RelationStatData } from '../model/response/RelationStatResponse';
+import { RelationListResponse } from '../model/response/RelationListResponse';
 import { CoinCount } from '../model/response/CoinCountResponse';
 import { BangumiTimelineDay, BangumiTimelineResponse } from '../model/response/BangumiTimelineResponse';
 import { BangumiSeason, BangumiSeasonResponse } from '../model/response/BangumiSeasonResponse';
@@ -1643,5 +1644,21 @@ export class ApiManager {
     BLog.d("requestSysNotices cursor=" + cursor);
     let cookie: string = LoginHelper.buildCookieHeader();
     return await TaskManager.getInstance().requestSysNotices(cookie, 20, cursor);
+  }
+
+  /**
+   * 粉丝/关注列表（pn/ps 分页，无需 WBI；粉丝列表需登录 Cookie）
+   * @param mid 用户 mid
+   * @param type 'fans'=粉丝列表（x/relation/followers）| 'follows'=关注列表（x/relation/followings）
+   * @param pn 页码
+   */
+  async requestFollowList(mid: number, type: string, pn: number):
+    Promise<ApiResponse<RelationListResponse>> {
+    BLog.d("requestFollowList mid=" + mid + ", type=" + type + ", pn=" + pn);
+    let cookie: string = LoginHelper.buildCookieHeader();
+    if (type === 'fans') {
+      return await TaskManager.getInstance().requestRelationFollowers(cookie, mid, pn, 30);
+    }
+    return await TaskManager.getInstance().requestRelationFollowings(cookie, mid, pn, 30);
   }
 }
