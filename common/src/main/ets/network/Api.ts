@@ -37,7 +37,7 @@ import { RegionResponse } from '../model/response/RegionResponse';
 import { RelatedResponse } from '../model/response/RelatedResponse';
 import { ReplyDetailResponse } from '../model/response/ReplyDetailResponse';
 import { ReplyResponse } from '../model/response/ReplyResponse';
-import { EmptyResponse, StringResponse } from '../model/response/Response';
+import { BaseResponse, EmptyResponse, StringResponse } from '../model/response/Response';
 import { ApiConstants } from './ApiConstants';
 import { NavResponse } from '../model/response/NavResponse';
 import { QrCodeGenerateResponse } from '../model/response/QrCodeGenerateResponse';
@@ -73,6 +73,17 @@ import { SysNoticeResponse } from '../model/response/SysNoticeResponse';
 import { TagArchiveResponse } from '../model/response/TagArchiveResponse';
 import { ChatMessagesResponse } from '../model/response/ChatMessagesResponse';
 import { SessionListResponse } from '../model/response/SessionListResponse';
+
+/**
+ * x/relation 关系状态响应（当前用户对目标用户的关注/拉黑关系，需登录 Cookie）
+ */
+export interface RelationResponse extends BaseResponse<RelationData> {};
+
+export interface RelationData {
+  mid: number;
+  /** 关系属性：2=已关注 6=已拉黑 */
+  attribute: number;
+}
 
 @BasePath("/")
 export class DataService extends BaseService {
@@ -533,6 +544,18 @@ export class DataService extends BaseService {
   async getRelationStat(@Query('vmid') vmid: number):
     Promise<Response<RelationStatResponse>> {
     return <Response<RelationStatResponse>>{};
+  }
+
+  /**
+   * 查询当前用户与目标用户的关系（x/relation，需登录 Cookie）
+   * @param fid 目标用户 mid
+   */
+  @GET("x/relation")
+  @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': 'https://space.bilibili.com' })
+  async getRelation(@Header('Cookie') cookie: string,
+                    @Query('fid') fid: number):
+    Promise<Response<RelationResponse>> {
+    return <Response<RelationResponse>>{};
   }
 
   /**

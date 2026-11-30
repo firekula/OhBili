@@ -23,6 +23,9 @@ enum LoadState {
   Content
 }
 
+/** 已拉黑用户 mid 集合的 AppStorage 键（会话级记录，见 isBlockedStored 注释） */
+const KEY_BLOCKED_MIDS: string = 'ohBiliBlockedMids';
+
 /**
  * 通用用户空间页：资料头（头像/昵称/LV/签名 + 关注/粉丝/获赞）+ 投稿两列网格（分页）。
  * 路由参数 { mid: number }；用户不存在/请求失败展示错误态可重试。
@@ -36,22 +39,36 @@ struct UserSpace {
   @State profile: SpaceUserProfile | null = null;
   /** 投稿首屏是否加载失败（资料头仍可展示） */
   @State arcFailed: boolean = false;
+  /** 投稿自动重试进行中（首屏/刷新失败后的退避重试窗口） */
+  @State arcRetrying: boolean = false;
+  /** 当前用户与空间主的关系属性（2=已关注 6=互相关注；-1 未知/未登录） */
+  @State relationAttr: number = -1;
+  /** 是否已拉黑空间主（镜像模块级 blockedMids，@State 驱动按钮文案更新） */
+  @State isBlocked: boolean = false;
   /** 投稿是否还有更多 */
   @State hasMore: boolean = true;
   /** 下拉刷新进行中（Refresh 组件状态） */
   @State isRefreshing: boolean = false;
   /** 上拉加载更多锁（防止滚动抖动重复请求） */
   private loadingMoreLock: boolean = false;
+  /** 页面已销毁标记：阻止重试定时器回调在出栈后继续拉取 */
+  private disposed: boolean = false;
 
   aboutToAppear() {
     if (this.mid == null || this.mid <= 0) {
       this.state = LoadState.Error;
       return;
     }
+    this.isBlocked = this.isBlockedStored();
+    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+    if (loggedIn && !this.isSelfSpace()) {
+      this.refreshRelationAttr();
+    }
     this.loadData();
   }
 
   aboutToDisappear() {
+    this.disposed = true;
     DataSourceManager.deleteSpaceArcSource(this.mid.toString());
   }
 
@@ -86,29 +103,42 @@ struct UserSpace {
         .justifyContent(FlexAlign.Center)
       } else {
         this.ProfileHeader()
-        if (this.arcFailed && this.arcSource().totalCount() == 0) {
-          // 投稿首屏失败：资料头下展示可重试错误区
-          Column() {
-            Text("投稿加载失败").fontSize(14).fontColor($r('app.color.text_secondary'))
-            Button("重试").width(160).margin({ top: 8 }).onClick(() => {
-              this.retryArchives();
-            })
-          }
-          .width('100%')
-          .layoutWeight(1)
-          .justifyContent(FlexAlign.Center)
-        } else if (this.arcSource().totalCount() == 0) {
-          // 无投稿空态
-          Column() {
-            Text("暂无投稿").fontSize(14).fontColor($r('app.color.text_secondary'))
-          }
-          .width('100%')
-          .layoutWeight(1)
-          .justifyContent(FlexAlign.Center)
-        } else {
-          // Refresh + List + LazyForEach 内联于 build()：this 绑定正确
-          // （@Builder 经 @BuilderParam 链传递后 this 指向宿主子组件，不可在此引用实例方法）
-          Refresh({ refreshing: $$this.isRefreshing }) {
+        // 投稿区：Refresh + List + LazyForEach 内联于 build()：this 绑定正确
+        // （@Builder 经 @BuilderParam 链传递后 this 指向宿主子组件，不可在此引用实例方法）
+        // Refresh 统一包裹空态/重试态/失败态与列表：失败空态文案「下拉刷新重试」同样可达
+        Refresh({ refreshing: $$this.isRefreshing }) {
+          if (this.arcSource().totalCount() == 0) {
+            // 无内容：重试中 LoadingProgress / 失败文案 / 暂无投稿
+            // （Scroll 包裹以使 Refresh 下拉刷新手势在空态下同样生效）
+            Scroll() {
+              Column() {
+                if (this.arcRetrying) {
+                  LoadingProgress()
+                    .width(36)
+                    .height(36)
+                  Text("加载中...")
+                    .fontSize(14)
+                    .fontColor($r('app.color.text_secondary'))
+                    .margin({ top: 12 })
+                } else if (this.arcFailed) {
+                  // 投稿首屏失败（自动重试已耗尽）：资料头下展示失败提示，下拉刷新重试
+                  Text("投稿加载失败").fontSize(14).fontColor($r('app.color.text_secondary'))
+                  Text("加载失败，下拉刷新重试")
+                    .fontSize(14)
+                    .fontColor($r('app.color.text_secondary'))
+                    .margin({ top: 8 })
+                } else {
+                  Text("暂无投稿").fontSize(14).fontColor($r('app.color.text_secondary'))
+                }
+              }
+              .width('100%')
+              .constraintSize({ minHeight: '100%' })
+              .justifyContent(FlexAlign.Center)
+            }
+            .width('100%')
+            .height('100%')
+            .scrollBar(BarState.Off)
+          } else {
             List({ scroller: this.scroller }) {
               LazyForEach(this.arcSource(), (item: SpaceArcItem, index: number) => {
                 if (index % 2 == 0) {
@@ -148,12 +178,12 @@ struct UserSpace {
               this.loadMoreArchives();
             })
           }
-          .onRefreshing(() => {
-            this.refreshArchives();
-          })
-          .width('100%')
-          .layoutWeight(1)
         }
+        .onRefreshing(() => {
+          this.refreshArchives();
+        })
+        .width('100%')
+        .layoutWeight(1)
       }
     }.width('100%').height('100%').backgroundColor($r('app.color.page_bg'))
   }
@@ -250,6 +280,41 @@ struct UserSpace {
       }
       .width('100%')
       .margin({ top: 12 })
+
+      if (!this.isSelfSpace()) {
+        // 操作行：关注 / 私信 / 拉黑（自己的空间不展示）
+        Row({ space: 8 }) {
+          Button(this.isFollowed() ? '已关注' : '+关注')
+            .fontSize(14)
+            .fontColor(Color.White)
+            .height(32)
+            .layoutWeight(1)
+            .backgroundColor(this.isFollowed() ? Color.Gray : $r('app.color.brand_pink'))
+            .onClick(() => {
+              this.onFollowClick();
+            })
+          Button('私信')
+            .fontSize(14)
+            .fontColor($r('app.color.text_mid'))
+            .height(32)
+            .layoutWeight(1)
+            .backgroundColor($r('app.color.surface_soft'))
+            .onClick(() => {
+              NavHelper.goChat(this.mid, this.profileName());
+            })
+          Button(this.isBlocked ? '取消拉黑' : '拉黑')
+            .fontSize(14)
+            .fontColor($r('app.color.text_mid'))
+            .height(32)
+            .layoutWeight(1)
+            .backgroundColor($r('app.color.surface_soft'))
+            .onClick(() => {
+              this.onBlockClick();
+            })
+        }
+        .width('100%')
+        .margin({ top: 12 })
+      }
     }
     .width('100%')
     .padding(16)
@@ -278,7 +343,6 @@ struct UserSpace {
       arcResult = new SpaceArcResult(false, false);
     }
     this.profile = profile;
-    this.arcFailed = !arcResult.success;
     this.hasMore = arcResult.hasMore;
     if (profile == null && !arcResult.success) {
       // 用户不存在/请求失败：错误态
@@ -286,30 +350,74 @@ struct UserSpace {
       return;
     }
     this.state = LoadState.Content;
+    if (!arcResult.success) {
+      // 投稿首屏失败：不直接置失败态，走自动退避重试链
+      this.startArchiveRetry();
+    }
   }
 
   /**
-   * 仅重试投稿首屏（资料头已展示时）
+   * 启动投稿自动重试链（已有重试链进行中则不重复启动）
    */
-  private retryArchives(): void {
-    ApiManager.getInstance().requestSpaceArchives(this.mid, true).then((result: SpaceArcResult) => {
-      this.arcFailed = !result.success;
-      this.hasMore = result.hasMore;
-    }).catch(() => {
-      this.arcFailed = true;
-    });
+  private startArchiveRetry(): void {
+    if (this.arcRetrying || this.disposed) {
+      return;
+    }
+    this.retryArchivesWithBackoff(1);
   }
 
   /**
-   * 下拉刷新：重新加载第一页投稿；完成后复位刷新状态
+   * 投稿失败自动重试：递增退避（500/1000/2000ms），超过 3 次置失败态；
+   * 重试期间 arcRetrying 稳定展示 LoadingProgress，不与失败态来回闪烁
+   */
+  private retryArchivesWithBackoff(attempt: number): void {
+    if (attempt > 3) {
+      this.arcRetrying = false;
+      this.arcFailed = true;
+      return;
+    }
+    this.arcRetrying = true;
+    setTimeout(() => {
+      if (this.disposed) {
+        return;
+      }
+      ApiManager.getInstance().requestSpaceArchives(this.mid, true)
+        .then((result: SpaceArcResult) => {
+          if (this.disposed) {
+            return;
+          }
+          if (result.success) {
+            this.arcRetrying = false;
+            this.arcFailed = false;
+            this.hasMore = result.hasMore;
+            return;
+          }
+          this.retryArchivesWithBackoff(attempt + 1);
+        }).catch(() => {
+          if (this.disposed) {
+            return;
+          }
+          this.retryArchivesWithBackoff(attempt + 1);
+        });
+    }, 500 << (attempt - 1));
+  }
+
+  /**
+   * 下拉刷新：重新加载第一页投稿；失败走自动重试链，isRefreshing 正常复位
    */
   private refreshArchives(): void {
     ApiManager.getInstance().requestSpaceArchives(this.mid, true).then((result: SpaceArcResult) => {
-      this.arcFailed = !result.success;
-      this.hasMore = result.hasMore;
       this.isRefreshing = false;
+      if (result.success) {
+        this.arcFailed = false;
+        this.arcRetrying = false;
+        this.hasMore = result.hasMore;
+        return;
+      }
+      this.startArchiveRetry();
     }).catch(() => {
       this.isRefreshing = false;
+      this.startArchiveRetry();
     });
   }
 
@@ -330,6 +438,150 @@ struct UserSpace {
     } finally {
       this.loadingMoreLock = false;
     }
+  }
+
+  /**
+   * 关注/取关（仿 VideoRelated onFollowClick：
+   * 未登录引导登录、22002 容错、-101 重新登录；成功后刷新 relationAttr）
+   */
+  private onFollowClick(): void {
+    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+    if (!loggedIn) {
+      NavHelper.goLogin();
+      return;
+    }
+    let act: number = this.isFollowed() ? 2 : 1;
+    ApiManager.getInstance().modifyUserRelation(this.mid, act).then((code: number) => {
+      if (code == 0) {
+        this.showToast(act == 1 ? '关注成功' : '已取消关注');
+        this.refreshRelationAttr();
+        return;
+      }
+      if ((code == 22002 || code == 22014) && act == 1) {
+        // 22002/22014：已关注该用户（重复关注），视为成功
+        this.refreshRelationAttr();
+        return;
+      }
+      if (code == -101) {
+        this.showToast('登录已失效，请重新登录');
+        NavHelper.goLogin();
+        return;
+      }
+      this.showToast('操作失败，请重试');
+    }).catch(() => {
+      this.showToast('操作失败，请重试');
+    });
+  }
+
+  /**
+   * 拉黑/取消拉黑：AlertDialog 二次确认后调 modifyUserRelation（act 6=拉黑 7=取消）
+   */
+  private onBlockClick(): void {
+    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+    if (!loggedIn) {
+      NavHelper.goLogin();
+      return;
+    }
+    let blocking: boolean = !this.isBlocked;
+    AlertDialog.show({
+      title: blocking ? '拉黑用户' : '取消拉黑',
+      message: blocking ? '确定拉黑该用户吗？拉黑后将无法互相关注和私信。'
+        : '确定取消拉黑该用户吗？',
+      primaryButton: {
+        value: '取消',
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: blocking ? '拉黑' : '取消拉黑',
+        fontColor: '#fb7299',
+        action: () => {
+          this.confirmBlock(blocking ? 6 : 7);
+        }
+      }
+    });
+  }
+
+  /**
+   * 确认后执行拉黑/取消拉黑，成功 toast 并本地记录拉黑态（服务端 x/relation 不回显黑名单）
+   */
+  private confirmBlock(act: number): void {
+    ApiManager.getInstance().modifyUserRelation(this.mid, act).then((code: number) => {
+      if (code == 0) {
+        this.setBlockedStored(act == 6);
+        this.isBlocked = act == 6;
+        this.showToast(act == 6 ? '已拉黑' : '已取消拉黑');
+        this.refreshRelationAttr();
+        return;
+      }
+      if (code == -101) {
+        this.showToast('登录已失效，请重新登录');
+        NavHelper.goLogin();
+        return;
+      }
+      this.showToast('操作失败，请重试');
+    }).catch(() => {
+      this.showToast('操作失败，请重试');
+    });
+  }
+
+  /**
+   * 重新查询当前用户与空间主的关系属性（进页/操作成功后刷新按钮态）
+   */
+  private refreshRelationAttr(): void {
+    ApiManager.getInstance().requestRelationAttribute(this.mid).then((attr: number) => {
+      this.relationAttr = attr;
+    }).catch(() => {
+      // 查询失败保持现状
+    });
+  }
+
+  /**
+   * 是否为自己的空间（自己的空间不展示关注/私信/拉黑操作行）
+   */
+  private isSelfSpace(): boolean {
+    let selfMid: string = AppStorage.get<string>('ohBiliDedeUserId') ?? '';
+    return selfMid !== '' && this.mid.toString() === selfMid;
+  }
+
+  /**
+   * 是否已关注空间主（attribute 2=已关注 6=互相关注，均为已关注态）
+   */
+  private isFollowed(): boolean {
+    return this.relationAttr == 2 || this.relationAttr == 6;
+  }
+
+  /**
+   * 是否已拉黑空间主：B站 x/relation 不暴露黑名单状态（attribute 仅反映关注关系），
+   * 拉黑态以 AppStorage 会话级记录弥补；应用重启后服务端无从查询，按钮回退展示「拉黑」。
+   * 注：@Entry 页模块级变量随页面销毁重建而重置，须用 AppStorage 跨页面实例保存。
+   */
+  private isBlockedStored(): boolean {
+    let raw: string = AppStorage.get<string>(KEY_BLOCKED_MIDS) ?? '';
+    if (raw === '') {
+      return false;
+    }
+    return raw.split(',').indexOf(this.mid.toString()) >= 0;
+  }
+
+  /**
+   * 记录/清除拉黑态（AppStorage 逗号分隔 mid 串）
+   */
+  private setBlockedStored(blocked: boolean): void {
+    let raw: string = AppStorage.get<string>(KEY_BLOCKED_MIDS) ?? '';
+    let parts: string[] = raw === '' ? [] : raw.split(',');
+    let midStr: string = this.mid.toString();
+    let idx: number = parts.indexOf(midStr);
+    if (blocked && idx < 0) {
+      parts.push(midStr);
+    } else if (!blocked && idx >= 0) {
+      parts.splice(idx, 1);
+    }
+    AppStorage.setOrCreate(KEY_BLOCKED_MIDS, parts.join(','));
+  }
+
+  private showToast(message: string): void {
+    this.getUIContext().getPromptAction().showToast({ message: message });
   }
 
   private arcSource(): SpaceArcDataSource {

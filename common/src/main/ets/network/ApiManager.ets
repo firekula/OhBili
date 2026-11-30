@@ -18,6 +18,7 @@ import { RankingResponse } from '../model/response/RankingResponse';
 import { VideoPartsResponse } from '../model/response/VideoPartsResponse';
 import { DataSourceManager } from '../model/DataSourceManager';
 import { TaskManager } from './TaskManager';
+import { RelationResponse } from './Api';
 import { CrossDomainResult, parseCrossDomainResultCookies } from '../model/response/CrossDomainResult';
 import { BLog } from '../utils/BLog';
 import { ReplyCursor } from '../model/response/ReplyResponse';
@@ -1543,6 +1544,31 @@ export class ApiManager {
     BLog.e("modifyUserRelation biz err, code=" + response.result.code
       + ", msg=" + response.result.message);
     return response.result.code;
+  }
+
+  /**
+   * 查询当前用户与目标用户的关系（x/relation，需登录）
+   * @param fid 目标用户 mid
+   * @return 关系属性（2=已关注 6=已拉黑）；未登录/失败返回 -1
+   */
+  async requestRelationAttribute(fid: number): Promise<number> {
+    BLog.d("requestRelationAttribute fid=" + fid);
+    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+    if (!loggedIn) {
+      return -1;
+    }
+    let cookie: string = LoginHelper.buildCookieHeader();
+    let response: ApiResponse<RelationResponse> =
+      await TaskManager.getInstance().requestRelation(cookie, fid);
+    if (response.code == -1 || response.result == null) {
+      BLog.e("requestRelationAttribute err=" + response.message);
+      return -1;
+    }
+    if (response.result.code != 0 || response.result.data == null) {
+      BLog.e("requestRelationAttribute biz err, code=" + response.result.code);
+      return -1;
+    }
+    return response.result.data.attribute ?? -1;
   }
 
   /**

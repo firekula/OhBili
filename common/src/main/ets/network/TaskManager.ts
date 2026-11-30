@@ -14,7 +14,7 @@ import axios from '@ohos/retrofit';
 import taskPool from '@ohos.taskpool';
 import http from '@ohos.net.http';
 import { Response, ServiceBuilder } from '@ohos/retrofit';
-import { DataService } from './Api';
+import { DataService, RelationResponse } from './Api';
 import { RelatedResponse } from '../model/response/RelatedResponse';
 import { RecommendResponse } from '../model/response/RecommendResponse';
 import { PopularResponse } from '../model/response/PopularResponse';
@@ -273,6 +273,12 @@ export class TaskManager {
   async requestRelationStat(vmid: number): Promise<ApiResponse<RelationStatResponse>> {
     var task = new taskPool.Task(requestRelationStatTask, vmid);
     var response = await taskPool.execute(task) as ApiResponse<RelationStatResponse>;
+    return response;
+  }
+
+  async requestRelation(cookie: string, fid: number): Promise<ApiResponse<RelationResponse>> {
+    var task = new taskPool.Task(requestRelationTask, cookie, fid);
+    var response = await taskPool.execute(task) as ApiResponse<RelationResponse>;
     return response;
   }
 
@@ -1249,6 +1255,27 @@ async function requestRelationStatTask(vmid: number):
       .setEndpoint(ApiConstants.apiBase)
       .build(DataService);
     let resp: Response<RelationStatResponse> = await dataService.getRelationStat(vmid);
+    code = resp.code();
+    message = resp.message();
+    result = resp.result;
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+async function requestRelationTask(cookie: string, fid: number):
+  Promise<ApiResponse<RelationResponse>> {
+  "use concurrent"
+  let code: number = 0;
+  let result: RelationResponse;
+  let message: string = "";
+  try {
+    let dataService = new ServiceBuilder()
+      .setEndpoint(ApiConstants.apiBase)
+      .build(DataService);
+    let resp: Response<RelationResponse> = await dataService.getRelation(cookie, fid);
     code = resp.code();
     message = resp.message();
     result = resp.result;
