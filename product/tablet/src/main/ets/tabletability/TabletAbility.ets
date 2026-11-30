@@ -4,6 +4,7 @@ import window from '@ohos.window';
 import { Configuration } from '@kit.AbilityKit';
 import { WindowManager } from '@ohos/common';
 import { ThemeUtil } from '@ohos/common';
+import { ThemeManager } from '@ohos/common';
 import { ImageKnife, ImageKnifeDrawFactory } from '@ohos/imageknife'
 import { CustomEngineKeyImpl } from './CustomEngineKeyImpl';
 import { BLog } from '@ohos/common';
@@ -37,14 +38,16 @@ export default class TabletAbility extends UIAbility {
     this.netConnRegister();
     this.getAppBundleInfo();
 
-    ThemeUtil.applyThemeBars();
+    ThemeManager.load().then(() => {
+      ThemeUtil.applyThemeBars();
 
-    windowStage.loadContent('pages/Splash', (err, data) => {
-      if (err.code) {
-        hilog.error(0x0000, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err) ?? '');
-        return;
-      }
-      hilog.info(0x0000, 'testTag', 'Succeeded in loading the content. Data: %{public}s', JSON.stringify(data) ?? '');
+      windowStage.loadContent('pages/Splash', (err, data) => {
+        if (err.code) {
+          hilog.error(0x0000, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err) ?? '');
+          return;
+        }
+        hilog.info(0x0000, 'testTag', 'Succeeded in loading the content. Data: %{public}s', JSON.stringify(data) ?? '');
+      });
     });
   }
 
@@ -54,7 +57,8 @@ export default class TabletAbility extends UIAbility {
   }
 
   onConfigurationUpdate(newConfig: Configuration): void {
-    // 跟随系统时，系统深浅色切换后刷新状态栏配色（页面颜色资源随配置自动切换）
+    // 跟随系统时，系统深浅色切换后重解析色板并刷新状态栏配色（页面颜色资源随配置自动切换）
+    ThemeManager.reResolve();
     ThemeUtil.applyThemeBars();
   }
 

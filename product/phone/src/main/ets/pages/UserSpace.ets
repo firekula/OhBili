@@ -14,7 +14,7 @@ import { ApiManager, BaseVideo, DataSourceManager, DynamicFeedResult, DynamicIte
   DynamicItemView, EmptyBaseVideo, NavHelper, EmptyStat, OhNavBar, Owner,
   parseDurationTextToSeconds, RecommendItemView, SlideTabBar, SpaceArcDataSource,
   SpaceArcItem, SpaceArcResult, SpaceDynamicDataSource, SpaceUserProfile, Stat,
-  StringUtil } from '@ohos/common'
+  StringUtil, theme } from '@ohos/common'
 import router from '@ohos.router';
 
 /** 页面加载状态 */
@@ -411,7 +411,7 @@ struct UserSpace {
             .fontColor(Color.White)
             .height(32)
             .layoutWeight(1)
-            .backgroundColor(this.isFollowed() ? Color.Gray : $r('app.color.brand_pink'))
+            .backgroundColor(this.isFollowed() ? Color.Gray : theme.brandPrimary)
             .onClick(() => {
               this.onFollowClick();
             })

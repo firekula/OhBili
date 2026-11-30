@@ -53,6 +53,7 @@ import { ApiConstants } from '../../network/ApiConstants';
 import { StringUtil } from '../../utils/StringUtil';
 import { NavHelper } from '../../utils/NavHelper';
 import { HistoryProgressService } from '../../utils/HistoryProgressService';
+import { theme } from '../../theme/ThemeManager';
 
 let PROGRESS_MAX_VALUE: number = 100;
 let DANMAKU_TIME: number = 360000;
@@ -710,7 +711,7 @@ export struct PlayerView {
           Blank()
           Progress({ value: this.progressValue, total: PROGRESS_MAX_VALUE,
             type: ProgressType.Linear })
-            .color($r('app.color.brand_pink'))
+            .color(theme.brandPrimary)
             .backgroundColor(Color.Transparent)
             .width('100%')
             .height(1)
@@ -2136,7 +2137,7 @@ struct PlayerControlView {
               .blockColor(Color.White)
               .trackColor('#66FFFFFF')
               .trackThickness(2)
-              .selectedColor($r('app.color.brand_pink'))
+              .selectedColor(theme.brandPrimary)
               .showSteps(true)
               .showTips(true)
               .enabled(this.slideEnable)
