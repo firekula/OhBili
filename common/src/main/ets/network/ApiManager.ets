@@ -1677,13 +1677,15 @@ export class ApiManager {
 
   /**
    * 私信会话消息（svr_sync/fetch_session_msgs，需登录，仅拉取不置已读）：
-   * messages 按时间逆序返回，调用方渲染前需反转
+   * messages 按时间逆序返回，调用方渲染前需反转；
+   * endSeqno=0 拉最新一页，>0（上一页响应 min_seqno）拉更早历史
    */
-  async requestChatMessages(talkerId: number, size: number = 20):
+  async requestChatMessages(talkerId: number, size: number = 20, endSeqno: number = 0):
     Promise<ApiResponse<ChatMessagesResponse>> {
-    BLog.d("requestChatMessages talkerId=" + talkerId + ", size=" + size);
+    BLog.d("requestChatMessages talkerId=" + talkerId + ", size=" + size
+      + ", endSeqno=" + endSeqno);
     let cookie: string = LoginHelper.buildCookieHeader();
-    return await TaskManager.getInstance().requestChatMessages(cookie, talkerId, size);
+    return await TaskManager.getInstance().requestChatMessages(cookie, talkerId, size, endSeqno);
   }
 
   /**

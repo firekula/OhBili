@@ -55,20 +55,30 @@ struct ChatPage {
   private selfMid: string = AppStorage.get<string>('ohBiliDedeUserId') ?? '';
   private scroller: Scroller = new Scroller();
   private pollTimer: number = -1;
+  /** 向上翻页游标（最新一页响应的 min_seqno；>0 且 hasMore 时可拉更早历史） */
+  private historyCursor: number = 0;
+  /** 服务端更早方向是否还有历史（翻尽置 false 停翻） */
+  private historyHasMore: boolean = false;
+  /** 触顶加载历史防重入锁（含前插后视口校正窗口，校正完成后才释放） */
+  private loadingOlder: boolean = false;
+  /** 首次滚底完成后才允许触顶翻页（避免初始布局在顶部时误触发） */
+  private historyArmed: boolean = false;
   @State state: LoadState = LoadState.Loading;
   @State msgs: ChatMessage[] = [];
   @State inputText: string = '';
   @State isRefreshing: boolean = false;
   @State sending: boolean = false;
+  /** 用户视口是否位于消息列表底部（轮询滚底判定，onScrollIndex 维护） */
+  @State isNearBottom: boolean = true;
 
   aboutToAppear() {
     if (this.talkerId == null || this.talkerId <= 0) {
       this.state = LoadState.Error;
       return;
     }
-    this.loadMessages(true);
+    this.loadMessages(true, true);
     this.pollTimer = setInterval(() => {
-      this.loadMessages(false);
+      this.loadMessages(false, false);
     }, CHAT_POLL_INTERVAL);
   }
 
@@ -80,10 +90,12 @@ struct ChatPage {
   }
 
   /**
-   * 拉取会话消息：接口按时间逆序返回，反转为正序渲染；
-   * first（首屏/下拉刷新）失败置错误态，轮询失败静默保留现有消息。
+   * 拉取最新一页：接口按时间逆序返回，反转为正序渲染。
+   * first（首屏/重试）整页替换并滚底；非首次按 msg_seqno 合并新增消息
+   * （保留已加载的历史，不破坏阅读位置），仅当 forceBottom（发送后）
+   * 或用户本就在底部（新消息到达）时滚底，阅读历史时静默更新。
    */
-  private loadMessages(first: boolean): void {
+  private loadMessages(first: boolean, forceBottom: boolean): void {
     ApiManager.getInstance().requestChatMessages(this.talkerId, CHAT_PAGE_SIZE)
       .then((resp: ApiResponse<ChatMessagesResponse>) => {
         this.isRefreshing = false;
@@ -102,8 +114,20 @@ struct ChatPage {
         for (let i: number = messages.length - 1; i >= 0; i--) {
           ordered.push(messages[i]);
         }
-        this.msgs = ordered;
-        this.scrollToBottom();
+        if (first || this.msgs.length == 0) {
+          this.msgs = ordered;
+          this.historyCursor = resp.result.data.min_seqno ?? 0;
+          this.historyHasMore = (resp.result.data.has_more ?? 0) == 1 && this.historyCursor > 0;
+          this.scrollToBottom(true);
+          return;
+        }
+        let appended: ChatMessage[] = this.mergeNewMessages(ordered);
+        if (appended.length > 0) {
+          this.msgs = this.msgs.concat(appended);
+        }
+        if (forceBottom || this.isNearBottom) {
+          this.scrollToBottom(false);
+        }
       }).catch(() => {
         this.isRefreshing = false;
         if (first) {
@@ -112,10 +136,84 @@ struct ChatPage {
       });
   }
 
-  /** 等列表布局完成后滚到底部（最新消息） */
-  private scrollToBottom(): void {
+  /**
+   * 触顶加载更早历史：end_seqno=当前游标（最新一页响应的 min_seqno），
+   * 返回更早一页；按 msg_seqno 去重后前插，scrollToIndex 对齐原首条
+   * 保留阅读位置；空页/翻尽置 historyHasMore=false 停翻。
+   */
+  private loadOlderMessages(): void {
+    if (this.state != LoadState.Content || this.loadingOlder || !this.historyArmed
+      || !this.historyHasMore || this.historyCursor <= 0) {
+      return;
+    }
+    this.loadingOlder = true;
+    let cursor: number = this.historyCursor;
+    ApiManager.getInstance().requestChatMessages(this.talkerId, CHAT_PAGE_SIZE, cursor)
+      .then((resp: ApiResponse<ChatMessagesResponse>) => {
+        if (resp.code == -1 || resp.result == null || resp.result.code != 0
+          || resp.result.data == null) {
+          BLog.e("loadOlder failed, code=" + resp.code
+            + ", bizCode=" + (resp.result == null ? -1 : resp.result.code));
+          this.loadingOlder = false;
+          return;
+        }
+        let messages: ChatMessage[] = resp.result.data.messages ?? [];
+        let older: ChatMessage[] = [];
+        for (let i: number = messages.length - 1; i >= 0; i--) {
+          older.push(messages[i]);
+        }
+        let fresh: ChatMessage[] = this.mergeNewMessages(older);
+        let newCursor: number = resp.result.data.min_seqno ?? 0;
+        if (fresh.length == 0) {
+          // 服务端返回空页/全部重复：翻尽停翻
+          this.historyHasMore = false;
+          this.loadingOlder = false;
+          return;
+        }
+        this.msgs = fresh.concat(this.msgs);
+        this.historyCursor = newCursor;
+        this.historyHasMore = (resp.result.data.has_more ?? 0) == 1
+          && newCursor > 0 && newCursor < cursor;
+        // 等前插布局完成后把原首条对齐回视口顶部，再释放防重入锁
+        setTimeout(() => {
+          this.scroller.scrollToIndex(fresh.length, false, ScrollAlign.START);
+          this.loadingOlder = false;
+        }, 50);
+      }).catch(() => {
+        this.loadingOlder = false;
+      });
+  }
+
+  /**
+   * 按 msg_seqno 过滤掉已在列表中的消息，返回新增部分
+   * @param candidates 候选消息（正序）
+   */
+  private mergeNewMessages(candidates: ChatMessage[]): ChatMessage[] {
+    let existing: Set<number> = new Set<number>();
+    for (let i: number = 0; i < this.msgs.length; i++) {
+      existing.add(this.msgs[i].msg_seqno ?? 0);
+    }
+    let fresh: ChatMessage[] = [];
+    for (let i: number = 0; i < candidates.length; i++) {
+      let seqno: number = candidates[i].msg_seqno ?? 0;
+      if (!existing.has(seqno)) {
+        fresh.push(candidates[i]);
+        existing.add(seqno);
+      }
+    }
+    return fresh;
+  }
+
+  /**
+   * 等列表布局完成后滚到底部（最新消息）；
+   * armHistory 为 true 时（首屏）滚底完成后才开启触顶翻页。
+   */
+  private scrollToBottom(armHistory: boolean): void {
     setTimeout(() => {
       this.scroller.scrollEdge(Edge.Bottom);
+      if (armHistory) {
+        this.historyArmed = true;
+      }
     }, 100);
   }
 
@@ -131,7 +229,8 @@ struct ChatPage {
         this.sending = false;
         if (ok) {
           this.inputText = '';
-          this.loadMessages(false);
+          // 发送后主动刷新并滚底（展示自己刚发出的消息）
+          this.loadMessages(false, true);
         } else {
           this.showToastMsg('发送失败');
         }
@@ -151,7 +250,7 @@ struct ChatPage {
 
   private retryLoad(): void {
     this.state = LoadState.Loading;
-    this.loadMessages(true);
+    this.loadMessages(true, true);
   }
 
   private showToastMsg(message: string): void {
@@ -222,9 +321,16 @@ struct ChatPage {
           .height('100%')
           .padding({ top: 8, bottom: 8 })
           .edgeEffect(EdgeEffect.None)
+          .onScrollIndex((first: number, last: number) => {
+            this.isNearBottom = last >= this.msgs.length - 2;
+          })
+          .onReachStart(() => {
+            this.loadOlderMessages();
+          })
         }
         .onRefreshing(() => {
-          this.loadMessages(true);
+          // 下拉刷新按合并语义重拉最新（保留已加载历史，滚底遵循底部判定）
+          this.loadMessages(false, false);
         })
         .width('100%')
         .layoutWeight(1)

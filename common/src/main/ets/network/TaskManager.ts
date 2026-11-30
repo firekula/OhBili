@@ -549,9 +549,9 @@ export class TaskManager {
     return response;
   }
 
-  async requestChatMessages(cookie: string, talkerId: number,
-                            size: number): Promise<ApiResponse<ChatMessagesResponse>> {
-    var task = new taskPool.Task(requestChatMessagesTask, cookie, talkerId, size);
+  async requestChatMessages(cookie: string, talkerId: number, size: number,
+                            endSeqno: number): Promise<ApiResponse<ChatMessagesResponse>> {
+    var task = new taskPool.Task(requestChatMessagesTask, cookie, talkerId, size, endSeqno);
     var response = await taskPool.execute(task) as ApiResponse<ChatMessagesResponse>;
     return response;
   }
@@ -2109,19 +2109,20 @@ async function requestSessionListTask(cookie: string, size: number):
   return new ApiResponse(result, code, message);
 }
 
-async function requestChatMessagesTask(cookie: string, talkerId: number,
-                                       size: number): Promise<ApiResponse<ChatMessagesResponse>> {
+async function requestChatMessagesTask(cookie: string, talkerId: number, size: number,
+                                       endSeqno: number): Promise<ApiResponse<ChatMessagesResponse>> {
   "use concurrent"
   let code: number = 0;
   let result: ChatMessagesResponse;
   let message: string = "";
   try {
-    // 私信分域：api.vc.bilibili.com；仅拉取不置已读
+    // 私信分域：api.vc.bilibili.com；仅拉取不置已读；
+    // endSeqno=0 拉最新一页，>0（上一页响应 min_seqno）拉更早历史
     let dataService = new ServiceBuilder()
       .setEndpoint(ApiConstants.vcBase)
       .build(DataService);
     let resp: Response<ChatMessagesResponse> = await dataService.fetchSessionMsgs(cookie,
-      talkerId, 1, size, 1, 0, 'web');
+      talkerId, 1, size, 1, 0, 'web', endSeqno);
     code = resp.code();
     message = resp.message();
     result = resp.result;

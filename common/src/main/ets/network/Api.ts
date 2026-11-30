@@ -1206,6 +1206,7 @@ export class DataService extends BaseService {
    * @param senderDeviceId 发送设备标识（默认 1）
    * @param build 0
    * @param mobiApp web（返回新版表情）
+   * @param endSeqno 翻页游标（0=拉最新一页；传上一页响应的 min_seqno 拉更早历史）
    */
   @GET("svr_sync/v1/svr_sync/fetch_session_msgs")
   @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': 'https://message.bilibili.com' })
@@ -1215,7 +1216,8 @@ export class DataService extends BaseService {
                          @Query('size') size: number,
                          @Query('sender_device_id') senderDeviceId: number,
                          @Query('build') build: number,
-                         @Query('mobi_app') mobiApp: string):
+                         @Query('mobi_app') mobiApp: string,
+                         @Query('end_seqno') endSeqno: number):
     Promise<Response<ChatMessagesResponse>> {
     return <Response<ChatMessagesResponse>>{};
   };

@@ -23,7 +23,8 @@ export interface ChatMessagesResponse {
 
 export interface ChatMessagesData {
     messages?: ChatMessage[]
-    has_more?: boolean
+    /** 0/1 整型（实测与 BiliPai 模型一致），1 表示 seqno 更小方向还有历史 */
+    has_more?: number
     min_seqno?: number
     max_seqno?: number
 }
@@ -58,7 +59,9 @@ export interface ChatTipItem {
 /**
  * 提取私信消息可展示文本：
  * msg_status==1 → '[消息已撤回]'；msg_type==2 → '[图片]'；
- * content 按对象解析取 .content；系统提示的 .content 值本身是 JSON 数组
+ * content 按对象解析取 .content（typeof 守卫：content 字段可能为数字/对象等
+ * 非 string 值，直接赋给 text 会让后续 startsWith 抛 TypeError）；
+ * 系统提示的 .content 值本身是 JSON 数组
  * （形如 [{"text":"对方主动回复或关注你前，最多发送1条消息"}]），拼接 text 字段；
  * 解析失败或为空时回退原文 content。
  */
@@ -72,12 +75,12 @@ export function extractChatText(msg: ChatMessage): string {
     if (msg.msg_type != null && msg.msg_type == 2) {
         return '[图片]';
     }
-    let raw: string = msg.content ?? '';
+    let raw: string = typeof msg.content === 'string' ? msg.content : '';
     let text: string = raw;
     try {
         let parsed: ChatMsgContent = JSON.parse(raw) as ChatMsgContent;
-        if (parsed != null && parsed.content != null && parsed.content !== '') {
-            text = parsed.content ?? '';
+        if (parsed != null && typeof parsed.content === 'string' && parsed.content !== '') {
+            text = parsed.content;
         }
     } catch (err) {
         // 非 JSON 内容（表情/富媒体卡片等）原样展示
@@ -90,8 +93,8 @@ export function extractChatText(msg: ChatMessage): string {
                 let texts: string[] = [];
                 for (let i: number = 0; i < tips.length; i++) {
                     let tip: ChatTipItem = tips[i];
-                    if (tip != null && (tip.text ?? '') !== '') {
-                        texts.push(tip.text ?? '');
+                    if (tip != null && typeof tip.text === 'string' && tip.text !== '') {
+                        texts.push(tip.text);
                     }
                 }
                 if (texts.length > 0) {
