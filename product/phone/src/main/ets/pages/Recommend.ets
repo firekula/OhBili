@@ -143,7 +143,17 @@ export struct RecommendView {
             Flex().width('100%').height(8)
           }
         }
-      }, item => item.bvid)
+      }, (item: RecommendItem, index: number) => {
+        // 配对布局键值：偶数位 ListItem 的内容 = 本卡 + 同行伙伴（getData(index+1)）。
+        // 仅以 bvid 作键时，移除卡片后 LazyForEach 按原键复用旧节点
+        // （原奇数位卡复用成 8px 占位条 → 伙伴卡消失；原偶数位行保留已移除的伙伴），
+        // 键中并入伙伴 bvid 后，配对关系一变键即变，强制该行重建，剩余卡正确重新配对
+        if (index % 2 != 0) {
+          return (item.bvid ?? '') + '|s';
+        }
+        let partner: BaseVideo = DataSourceManager.getRecommendSource().getData(index + 1);
+        return (item.bvid ?? '') + '|' + (partner == null ? 'end' : (partner.bvid ?? ''));
+      })
     }
     .width('100%')
     .padding({ top: 8, left: 16, right: 16 })

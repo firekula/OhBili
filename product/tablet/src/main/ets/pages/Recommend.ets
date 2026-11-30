@@ -173,7 +173,26 @@ export struct RecommendView {
             Flex().width('100%').height(6)
           }
         }
-      }, item => item.bvid)
+      }, (item: RecommendItem, index: number) => {
+        // 配对布局键值（同 phone Recommend，4 列变体）：行首 ListItem 内容 =
+        // 本卡 + 同行 3 个伙伴（getData(index+1..+3)）。仅以 bvid 作键时移除卡片后
+        // LazyForEach 按原键复用旧节点导致配对错位/伙伴卡渲染成占位条，
+        // 键中并入同行伙伴 bvid 后，配对关系一变键即变，强制该行重建
+        if (index % 4 != 0) {
+          return (item.bvid ?? '') + '|s';
+        }
+        let key: string = item.bvid ?? '';
+        let source = DataSourceManager.getRecommendSource();
+        for (let i: number = 1; i <= 3; i++) {
+          if (index + i < source.totalCount()) {
+            let partner: BaseVideo = source.getData(index + i);
+            key += '|' + (partner == null ? 'end' : (partner.bvid ?? ''));
+          } else {
+            key += '|end';
+          }
+        }
+        return key;
+      })
     }
     .width('100%')
     .padding({ top: 18, left: 18, right: 18 })
