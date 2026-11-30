@@ -60,6 +60,8 @@ import { MsgFeedLikeResponse } from '../model/response/MsgFeedLikeResponse';
 import { MsgFeedUnreadResponse } from '../model/response/MsgFeedUnreadResponse';
 import { SysNoticeResponse } from '../model/response/SysNoticeResponse';
 import { TagArchiveResponse } from '../model/response/TagArchiveResponse';
+import { ChatMessagesResponse } from '../model/response/ChatMessagesResponse';
+import { SessionListResponse } from '../model/response/SessionListResponse';
 
 export class TaskManager {
   public static getInstance(): TaskManager {
@@ -537,6 +539,32 @@ export class TaskManager {
                           cursor: string): Promise<ApiResponse<SysNoticeResponse>> {
     var task = new taskPool.Task(requestSysNoticesTask, cookie, pageSize, cursor);
     var response = await taskPool.execute(task) as ApiResponse<SysNoticeResponse>;
+    return response;
+  }
+
+  async requestSessionList(cookie: string, size: number):
+    Promise<ApiResponse<SessionListResponse>> {
+    var task = new taskPool.Task(requestSessionListTask, cookie, size);
+    var response = await taskPool.execute(task) as ApiResponse<SessionListResponse>;
+    return response;
+  }
+
+  async requestChatMessages(cookie: string, talkerId: number,
+                            size: number): Promise<ApiResponse<ChatMessagesResponse>> {
+    var task = new taskPool.Task(requestChatMessagesTask, cookie, talkerId, size);
+    var response = await taskPool.execute(task) as ApiResponse<ChatMessagesResponse>;
+    return response;
+  }
+
+  /**
+   * 发送私信（api.vc.bilibili.com/web_im/v1/web_im/send_msg，POST form）
+   * URL 与正文由主线程组装（含 WBI 签名 query 与 msg[...] 括号字段名 form 正文，
+   * @ohos/retrofit 的 URLSearchParams 序列化会转义括号，故走原生 http）
+   */
+  async sendChatMsg(url: string, body: string, cookie: string):
+    Promise<ApiResponse<EmptyResponse>> {
+    var task = new taskPool.Task(sendChatMsgTask, url, body, cookie);
+    var response = await taskPool.execute(task) as ApiResponse<EmptyResponse>;
     return response;
   }
 }
@@ -2054,6 +2082,94 @@ async function requestSysNoticesTask(cookie: string, pageSize: number,
   } catch (err) {
     code = -1;
     message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+async function requestSessionListTask(cookie: string, size: number):
+  Promise<ApiResponse<SessionListResponse>> {
+  "use concurrent"
+  let code: number = 0;
+  let result: SessionListResponse;
+  let message: string = "";
+  try {
+    // 私信分域：api.vc.bilibili.com（旧版 session_svr 端点族）
+    let dataService = new ServiceBuilder()
+      .setEndpoint(ApiConstants.vcBase)
+      .build(DataService);
+    let resp: Response<SessionListResponse> = await dataService.getSessions(cookie,
+      1, 1, 0, 2, 0, 'web', size);
+    code = resp.code();
+    message = resp.message();
+    result = resp.result;
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+async function requestChatMessagesTask(cookie: string, talkerId: number,
+                                       size: number): Promise<ApiResponse<ChatMessagesResponse>> {
+  "use concurrent"
+  let code: number = 0;
+  let result: ChatMessagesResponse;
+  let message: string = "";
+  try {
+    // 私信分域：api.vc.bilibili.com；仅拉取不置已读
+    let dataService = new ServiceBuilder()
+      .setEndpoint(ApiConstants.vcBase)
+      .build(DataService);
+    let resp: Response<ChatMessagesResponse> = await dataService.fetchSessionMsgs(cookie,
+      talkerId, 1, size, 1, 0, 'web');
+    code = resp.code();
+    message = resp.message();
+    result = resp.result;
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+/**
+ * 发送私信（原生 http POST form）：正文含 msg[...] 括号字段名，
+ * URL 与 form 正文均由主线程组装（WBI 签名 query + csrf），
+ * 响应体为 {code, message, data:{msg_key,...}}。
+ */
+async function sendChatMsgTask(url: string, body: string, cookie: string):
+  Promise<ApiResponse<EmptyResponse>> {
+  "use concurrent"
+  let code: number = 0;
+  let result: EmptyResponse;
+  let message: string = "";
+  let httpRequest = http.createHttp();
+  try {
+    let options: http.HttpRequestOptions = {
+      method: http.RequestMethod.POST,
+      header: {
+        'User-Agent': ApiConstants.userAgent,
+        'Referer': 'https://message.bilibili.com',
+        'Cookie': cookie,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      extraData: body,
+      connectTimeout: 10000,
+      readTimeout: 10000
+    };
+    let response = await httpRequest.request(url, options);
+    if (typeof response.result === 'string') {
+      result = JSON.parse(response.result as string) as EmptyResponse;
+      code = response.responseCode;
+    } else {
+      code = -1;
+      message = 'unexpected non-string response';
+    }
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  } finally {
+    httpRequest.destroy();
   }
   return new ApiResponse(result, code, message);
 }

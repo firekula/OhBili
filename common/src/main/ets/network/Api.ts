@@ -71,6 +71,8 @@ import { MsgFeedLikeResponse } from '../model/response/MsgFeedLikeResponse';
 import { MsgFeedUnreadResponse } from '../model/response/MsgFeedUnreadResponse';
 import { SysNoticeResponse } from '../model/response/SysNoticeResponse';
 import { TagArchiveResponse } from '../model/response/TagArchiveResponse';
+import { ChatMessagesResponse } from '../model/response/ChatMessagesResponse';
+import { SessionListResponse } from '../model/response/SessionListResponse';
 
 @BasePath("/")
 export class DataService extends BaseService {
@@ -1167,5 +1169,54 @@ export class DataService extends BaseService {
                          @Query('cursor') cursor: string):
     Promise<Response<SysNoticeResponse>> {
     return <Response<SysNoticeResponse>>{};
+  };
+
+  /**
+   * 私信会话列表（api.vc.bilibili.com 分域，需登录 Cookie）
+   * 端点勘误：简报 x/web-im/v1/wbi/v2/session_lists 实测 404 不存在，
+   * 改用现行存活的旧版 session_svr 端点族（2026-11 无 Cookie 探测实证）
+   * @param sessionType 1=用户与系统会话
+   * @param groupFold 会话折叠（1=折叠）
+   * @param unfollowFold 未关注折叠（0=不折叠）
+   * @param sortRule 排序（2=按时间逆序）
+   * @param build 0（携带后返回 account_info 昵称/头像）
+   * @param mobiApp web
+   * @param size 每页项数（默认 20，最大 100）
+   */
+  @GET("session_svr/v1/session_svr/get_sessions")
+  @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': 'https://message.bilibili.com' })
+  async getSessions(@Header('Cookie') cookie: string,
+                    @Query('session_type') sessionType: number,
+                    @Query('group_fold') groupFold: number,
+                    @Query('unfollow_fold') unfollowFold: number,
+                    @Query('sort_rule') sortRule: number,
+                    @Query('build') build: number,
+                    @Query('mobi_app') mobiApp: string,
+                    @Query('size') size: number):
+    Promise<Response<SessionListResponse>> {
+    return <Response<SessionListResponse>>{};
+  };
+
+  /**
+   * 私信会话消息（api.vc.bilibili.com 分域，需登录 Cookie；仅拉取不置已读）
+   * messages 按时间逆序返回（渲染前需反转为正序）
+   * @param talkerId 会话对方 mid
+   * @param sessionType 1=单聊
+   * @param size 拉取条数（0/缺省只返回系统提示）
+   * @param senderDeviceId 发送设备标识（默认 1）
+   * @param build 0
+   * @param mobiApp web（返回新版表情）
+   */
+  @GET("svr_sync/v1/svr_sync/fetch_session_msgs")
+  @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': 'https://message.bilibili.com' })
+  async fetchSessionMsgs(@Header('Cookie') cookie: string,
+                         @Query('talker_id') talkerId: number,
+                         @Query('session_type') sessionType: number,
+                         @Query('size') size: number,
+                         @Query('sender_device_id') senderDeviceId: number,
+                         @Query('build') build: number,
+                         @Query('mobi_app') mobiApp: string):
+    Promise<Response<ChatMessagesResponse>> {
+    return <Response<ChatMessagesResponse>>{};
   };
 }

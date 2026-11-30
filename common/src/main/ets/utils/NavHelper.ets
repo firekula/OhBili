@@ -162,4 +162,24 @@ export class NavHelper {
         BLog.e("NavHelper goFollowList err=" + error.code + ", msg=" + error.message);
       });
   }
+
+  /**
+   * 进入私信会话页（仅 phone 生效）
+   * @param mid 对方用户 mid
+   * @param name 对方昵称（导航栏标题）
+   */
+  static goChat(mid: number, name: string): void {
+    if (deviceInfo.deviceType !== 'phone') {
+      BLog.i("NavHelper goChat skip, deviceType=" + deviceInfo.deviceType);
+      return;
+    }
+    if (mid == null || mid <= 0) {
+      BLog.i("NavHelper goChat skip, invalid mid");
+      return;
+    }
+    router.pushUrl({ url: 'pages/Chat', params: { mid: mid, name: name } })
+      .catch((error: BusinessError) => {
+        BLog.e("NavHelper goChat err=" + error.code + ", msg=" + error.message);
+      });
+  }
 }

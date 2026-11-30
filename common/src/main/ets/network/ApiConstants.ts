@@ -27,6 +27,9 @@ export class ApiConstants {
     /** 系统通知分域（x/sys-msg/query_notify_list） */
     static messageBase: string = "https://message.bilibili.com";
 
+    /** 私信分域（session_svr/svr_sync/web_im，旧版端点族） */
+    static vcBase: string = "https://api.vc.bilibili.com";
+
     static itemNum: number = 24;
 
     /** 热门列表分页大小（对齐 B 站网页版热门页） */

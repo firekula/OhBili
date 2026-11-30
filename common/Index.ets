@@ -74,6 +74,10 @@ export { MsgFeedLikeResponse, MsgFeedLikeData, MsgFeedLikeItem,
   MsgFeedLikeItemDetail } from './src/main/ets/model/response/MsgFeedLikeResponse'
 export { MsgFeedUnreadResponse, MsgFeedUnreadData } from './src/main/ets/model/response/MsgFeedUnreadResponse'
 export { SysNoticeResponse, SysNoticeData, SysNoticeItem } from './src/main/ets/model/response/SysNoticeResponse'
+export { ChatMessagesResponse, ChatMessagesData, ChatMessage, ChatMsgContent,
+  extractChatText } from './src/main/ets/model/response/ChatMessagesResponse'
+export { SessionListResponse, SessionListData, SessionInfo,
+  SessionAccountInfo } from './src/main/ets/model/response/SessionListResponse'
 
 export { DataService } from './src/main/ets/network/Api'
 export { ApiConstants } from './src/main/ets/network/ApiConstants'

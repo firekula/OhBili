@@ -16,12 +16,15 @@ import {
   ApiResponse,
   BaseVideo,
   EmptyBaseVideo,
+  extractChatText,
   MessageEntry,
   MessageFeedDataSource,
   MsgFeedAtResponse,
   MsgFeedLikeResponse,
   MsgFeedReplyResponse,
   NavHelper,
+  SessionInfo,
+  SessionListResponse,
   StringUtil,
   SysNoticeResponse
 } from '@ohos/common';
@@ -31,6 +34,7 @@ let TAB_REPLY: number = 0;
 let TAB_AT: number = 1;
 let TAB_LIKE: number = 2;
 let TAB_SYS: number = 3;
+let TAB_DM: number = 4;
 
 /**
  * 消息中心页：回复/@我/收到的赞/系统通知 四类消息流（游标分页）；
@@ -46,11 +50,15 @@ struct MessagePage {
   @State mAtLoaded: boolean = false;
   @State mLikeLoaded: boolean = false;
   @State mSysLoaded: boolean = false;
+  @State mDmLoaded: boolean = false;
   // 各 Tab 首屏错误态文案（空串表示无错误）
   @State mReplyError: string = '';
   @State mAtError: string = '';
   @State mLikeError: string = '';
   @State mSysError: string = '';
+  @State mDmError: string = '';
+  // 私信会话列表（TAB_DM，单页拉取）
+  @State mDmSessions: SessionInfo[] = [];
   private mReplySource: MessageFeedDataSource = new MessageFeedDataSource();
   private mAtSource: MessageFeedDataSource = new MessageFeedDataSource();
   private mLikeSource: MessageFeedDataSource = new MessageFeedDataSource();
@@ -110,6 +118,8 @@ struct MessagePage {
       this.loadLike(true);
     } else if (index == TAB_SYS && !this.mSysLoaded) {
       this.loadSys(true);
+    } else if (index == TAB_DM && !this.mDmLoaded) {
+      this.loadDm();
     }
   }
 
@@ -336,6 +346,65 @@ struct MessagePage {
     return '';
   }
 
+  /**
+   * 私信会话列表（session_svr/get_sessions，需登录；单页 20 条不分页）
+   */
+  private loadDm(): void {
+    ApiManager.getInstance().requestSessionList()
+      .then((resp: ApiResponse<SessionListResponse>) => {
+        this.mDmLoaded = true;
+        if (resp.code == -1 || resp.result == null) {
+          this.mDmError = '网络异常，请检查网络后重试';
+          return;
+        }
+        if (resp.result.code != 0) {
+          this.mDmError = '加载失败（' + resp.result.code + ' ' + (resp.result.message ?? '') + '）';
+          return;
+        }
+        if (resp.result.data == null) {
+          return;
+        }
+        this.mDmError = '';
+        this.mDmSessions = resp.result.data.session_list ?? [];
+      }).catch(() => {
+        this.mDmLoaded = true;
+      });
+  }
+
+  /** 私信会话展示名：account_info.name → group_name → '用户 '+talker_id */
+  private dmDisplayName(session: SessionInfo): string {
+    if (session.account_info != null && (session.account_info.name ?? '') !== '') {
+      return session.account_info.name ?? '';
+    }
+    if ((session.group_name ?? '') !== '') {
+      return session.group_name ?? '';
+    }
+    return '用户 ' + (session.talker_id ?? 0);
+  }
+
+  /** 私信会话头像：account_info.pic_url → group_cover */
+  private dmDisplayAvatar(session: SessionInfo): string {
+    if (session.account_info != null && (session.account_info.pic_url ?? '') !== '') {
+      return session.account_info.pic_url ?? '';
+    }
+    return session.group_cover ?? '';
+  }
+
+  /**
+   * 私信会话时间：get_sessions 返回的 session_ts 时间单位为微秒级
+   * （参考实现 BiliPai 同样按 >1e10 即 /1e6 归一到秒），timeStampToAgoDate
+   * 入参为秒，这里对秒/毫秒/微秒三档做防御性归一化（秒级值原样保留）
+   */
+  private dmSessionTime(session: SessionInfo): string {
+    let ts: number = session.session_ts ?? 0;
+    if (ts > 100000000000000) {
+      ts = ts / 1000000;
+    } else if (ts > 100000000000) {
+      ts = ts / 1000;
+    }
+    return StringUtil.timeStampToAgoDate(ts);
+  }
+
   private loadMoreCurrent(): void {
     if (this.mCurrentTab == TAB_REPLY && !this.mReplyEnd) {
       this.loadReply(false);
@@ -471,6 +540,117 @@ struct MessagePage {
     }
   }
 
+  /**
+   * 私信会话列表（TAB_DM）：三态 Loading/Error/Content，点击进 Chat 会话页
+   */
+  @Builder
+  dmList() {
+    if (this.mDmSessions.length == 0) {
+      Column() {
+        if (this.mDmLoaded) {
+          if (this.mDmError.length > 0) {
+            Text(this.mDmError)
+              .fontSize(14)
+              .fontColor($r('app.color.text_secondary'))
+              .textAlign(TextAlign.Center)
+              .padding({ left: 32, right: 32 })
+            Button('重试')
+              .margin({ top: 16 })
+              .fontSize(14)
+              .height(36)
+              .padding({ left: 24, right: 24 })
+              .onClick(() => {
+                this.retryCurrent();
+              })
+          } else {
+            Text('暂无私信')
+              .fontSize(14)
+              .fontColor($r('app.color.text_secondary'))
+          }
+        } else {
+          LoadingProgress().width(36).height(36)
+        }
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .justifyContent(FlexAlign.Center)
+    } else {
+      List() {
+        ForEach(this.mDmSessions, (session: SessionInfo) => {
+          ListItem() {
+            this.dmRow(session)
+          }
+        }, (session: SessionInfo) => (session.talker_id ?? 0).toString() + '_'
+          + (session.session_ts ?? 0).toString())
+      }
+      .width('100%')
+      .height('100%')
+      .divider({ strokeWidth: 0.5, color: $r('app.color.divider'), startMargin: 66, endMargin: 16 })
+      .edgeEffect(EdgeEffect.Spring)
+    }
+  }
+
+  /**
+   * 私信会话行：头像 + 名称/最后一条消息摘要 + 未读红点；点击进会话页
+   */
+  @Builder
+  private dmRow(session: SessionInfo) {
+    Row() {
+      Image(this.dmDisplayAvatar(session).length > 0 ? this.dmDisplayAvatar(session)
+        : $r('app.media.ic_comment_avatar_default'))
+        .width(40)
+        .height(40)
+        .borderRadius(20)
+        .objectFit(ImageFit.Cover)
+      Column() {
+        Row() {
+          Text(this.dmDisplayName(session))
+            .fontSize(14)
+            .fontColor($r('app.color.text_primary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+          if ((session.session_ts ?? 0) > 0) {
+            Text(this.dmSessionTime(session))
+              .fontSize(11)
+              .fontColor($r('app.color.text_faint'))
+              .margin({ left: 8 })
+          }
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+
+        if (session.last_msg != null) {
+          Text(extractChatText(session.last_msg))
+            .fontSize(13)
+            .fontColor($r('app.color.text_secondary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .margin({ top: 3 })
+        }
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      .margin({ left: 10 })
+
+      if ((session.unread_count ?? 0) > 0) {
+        Text((session.unread_count ?? 0).toString())
+          .fontSize(10)
+          .fontColor(Color.White)
+          .backgroundColor('#fb7299')
+          .borderRadius(9)
+          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+          .margin({ left: 8 })
+      }
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+    .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+    .onClick(() => {
+      NavHelper.goChat(session.talker_id ?? 0, this.dmDisplayName(session));
+    })
+  }
+
   private isCurrentLoaded(): boolean {
     if (this.mCurrentTab == TAB_REPLY) {
       return this.mReplyLoaded;
@@ -480,6 +660,9 @@ struct MessagePage {
     }
     if (this.mCurrentTab == TAB_LIKE) {
       return this.mLikeLoaded;
+    }
+    if (this.mCurrentTab == TAB_DM) {
+      return this.mDmLoaded;
     }
     return this.mSysLoaded;
   }
@@ -497,6 +680,9 @@ struct MessagePage {
     if (this.mCurrentTab == TAB_LIKE) {
       return this.mLikeError;
     }
+    if (this.mCurrentTab == TAB_DM) {
+      return this.mDmError;
+    }
     return this.mSysError;
   }
 
@@ -513,6 +699,9 @@ struct MessagePage {
     } else if (this.mCurrentTab == TAB_LIKE) {
       this.mLikeError = '';
       this.loadLike(true);
+    } else if (this.mCurrentTab == TAB_DM) {
+      this.mDmError = '';
+      this.loadDm();
     } else {
       this.mSysError = '';
       this.loadSys(true);
@@ -546,6 +735,7 @@ struct MessagePage {
           this.tabBarText('@我', TAB_AT)
           this.tabBarText('收到的赞', TAB_LIKE)
           this.tabBarText('系统通知', TAB_SYS)
+          this.tabBarText('私信', TAB_DM)
         }
         .width('100%')
         .padding({ left: 8 })
@@ -557,6 +747,8 @@ struct MessagePage {
           this.messageList(this.mAtSource)
         } else if (this.mCurrentTab == TAB_LIKE) {
           this.messageList(this.mLikeSource)
+        } else if (this.mCurrentTab == TAB_DM) {
+          this.dmList()
         } else {
           this.messageList(this.mSysSource)
         }

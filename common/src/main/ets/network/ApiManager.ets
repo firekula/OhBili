@@ -11,6 +11,7 @@
  */
 
 import protobuf from '@ohos/protobufjs'
+import util from '@ohos.util';
 import { PlayUrlResponse } from '../model/response/PlayUrlResponse';
 import { ProtoSource } from '../model/proto/ProtoSource'
 import { RankingResponse } from '../model/response/RankingResponse';
@@ -57,6 +58,8 @@ import { MsgFeedLikeResponse } from '../model/response/MsgFeedLikeResponse';
 import { MsgFeedUnreadData, MsgFeedUnreadResponse } from '../model/response/MsgFeedUnreadResponse';
 import { SysNoticeResponse } from '../model/response/SysNoticeResponse';
 import { TagArchiveTag } from '../model/response/TagArchiveResponse';
+import { ChatMessagesResponse } from '../model/response/ChatMessagesResponse';
+import { SessionListResponse } from '../model/response/SessionListResponse';
 import { HistoryLocalStore, LocalHistoryEntry } from '../utils/HistoryLocalStore';
 
 export class ApiManager {
@@ -1660,5 +1663,82 @@ export class ApiManager {
       return await TaskManager.getInstance().requestRelationFollowers(cookie, mid, pn, 30);
     }
     return await TaskManager.getInstance().requestRelationFollowings(cookie, mid, pn, 30);
+  }
+
+  /**
+   * 私信会话列表（session_svr/get_sessions，需登录）：
+   * session_type=1 用户与系统会话，携带 build=0 返回 account_info（昵称/头像）
+   */
+  async requestSessionList(size: number = 20): Promise<ApiResponse<SessionListResponse>> {
+    BLog.d("requestSessionList size=" + size);
+    let cookie: string = LoginHelper.buildCookieHeader();
+    return await TaskManager.getInstance().requestSessionList(cookie, size);
+  }
+
+  /**
+   * 私信会话消息（svr_sync/fetch_session_msgs，需登录，仅拉取不置已读）：
+   * messages 按时间逆序返回，调用方渲染前需反转
+   */
+  async requestChatMessages(talkerId: number, size: number = 20):
+    Promise<ApiResponse<ChatMessagesResponse>> {
+    BLog.d("requestChatMessages talkerId=" + talkerId + ", size=" + size);
+    let cookie: string = LoginHelper.buildCookieHeader();
+    return await TaskManager.getInstance().requestChatMessages(cookie, talkerId, size);
+  }
+
+  /**
+   * 发送私信文本（web_im/v1/web_im/send_msg，WBI 签名 query + csrf form）。
+   * 端点勘误：简报 x/web-im/v1/wbi/v2/msg/send 实测 404 不存在，改用旧版端点；
+   * 正文 msg[...] 括号字段名走原生 http（retrofit 序列化会转义括号）。
+   * 未登录（缺 mid/csrf）、网络异常或业务码非 0 返回 false。
+   */
+  async sendChatMsg(receiverId: number, text: string): Promise<boolean> {
+    let selfMid: string = AppStorage.get<string>('ohBiliDedeUserId') ?? '';
+    let csrf: string = AppStorage.get<string>('ohBiliBiliJct') ?? '';
+    if (selfMid === '' || csrf === '') {
+      BLog.w("sendChatMsg skip: not logged in");
+      return false;
+    }
+    BLog.d("sendChatMsg receiverId=" + receiverId + ", textLen=" + text.length);
+    let cookie: string = LoginHelper.buildCookieHeader();
+    let devId: string = util.generateRandomUUID();
+    let contentRecord: Record<string, string> = { 'content': text };
+    let contentJson: string = JSON.stringify(contentRecord);
+    // URL query：WBI 签名（w_sender_uid/w_receiver_id/w_dev_id，降级时无 w_rid）
+    let signed: Record<string, string> = await WbiSigner.signParams({
+      'w_sender_uid': selfMid,
+      'w_receiver_id': receiverId.toString(),
+      'w_dev_id': devId
+    });
+    let sortedKeys: string[] = Object.keys(signed).sort();
+    let queryParts: string[] = [];
+    for (let i = 0; i < sortedKeys.length; i++) {
+      let key: string = sortedKeys[i];
+      queryParts.push(key + '=' + encodeURIComponent(signed[key]));
+    }
+    let url: string = ApiConstants.vcBase + '/web_im/v1/web_im/send_msg?'
+      + queryParts.join('&');
+    // form 正文：msg[...] 括号字段名（对齐 BiliPai/网页版原样字节）
+    let bodyParts: string[] = [
+      'msg[sender_uid]=' + selfMid,
+      'msg[receiver_id]=' + receiverId.toString(),
+      'msg[receiver_type]=1',
+      'msg[msg_type]=1',
+      'msg[dev_id]=' + devId,
+      'msg[timestamp]=' + Math.floor(Date.now() / 1000).toString(),
+      'msg[new_face_version]=1',
+      'msg[content]=' + encodeURIComponent(contentJson),
+      'csrf_token=' + csrf,
+      'csrf=' + csrf
+    ];
+    let response = await TaskManager.getInstance().sendChatMsg(url, bodyParts.join('&'),
+      cookie);
+    if (response.code == -1 || response.result == null || response.result.code != 0) {
+      BLog.e("sendChatMsg failed, code=" + response.code
+        + ", bizCode=" + (response.result == null ? -1 : response.result.code)
+        + ", msg=" + response.message);
+      return false;
+    }
+    return true;
   }
 }
