@@ -14,6 +14,7 @@ import router from '@ohos.router';
 import { SearchBar } from '@ohos/common';
 import { RankingItem } from '@ohos/common';
 import { ApiManager } from '@ohos/common';
+import { theme } from '@ohos/common';
 
 @Entry
 @Component
@@ -36,7 +37,7 @@ struct SearchPage {
           .fontSize(14)
           .fontWeight(FontWeight.Bold)
         Blank()
-        Text("完整榜单").fontSize(14).fontColor($r('app.color.text_secondary')).onClick(() => {
+        Text("完整榜单").fontSize(14).fontColor(theme.textSecondary).onClick(() => {
           router.pushUrl({ url: 'pages/TopSearch', params: { rankings: this.rankings } });
         })
       }.width('100%')

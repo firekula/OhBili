@@ -65,14 +65,14 @@ struct Setting {
       .width('100%')
       .layoutWeight(1)
     }.width('100%').height('100%')
-    .backgroundColor($r('app.color.page_bg'))
+    .backgroundColor(theme.pageBg)
   }
 
   @Builder BaseSettingComponent() {
     Column() {
       Text("基本设置")
         .fontSize(18)
-        .fontColor($r('app.color.text_primary'))
+        .fontColor(theme.textPrimary)
         .fontWeight(FontWeight.Medium)
         .alignSelf(ItemAlign.Start)
         .margin({ top: 24, bottom: 8 })
@@ -87,11 +87,11 @@ struct Setting {
       Row() {
         Text("皮肤")
           .fontSize(14)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
         Blank()
         Text(this.currentSkinName)
           .fontSize(14)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor(theme.textSecondary)
       }
       .width('100%')
       .height(50)
@@ -99,14 +99,14 @@ struct Setting {
     }.borderRadius(18)
     .padding({ left: 16, right: 16 })
     .margin({ top: 24 })
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surface)
   }
 
   @Builder DanmuSettingComponent() {
     Column() {
       Text("弹幕设置")
         .fontSize(18)
-        .fontColor($r('app.color.text_primary'))
+        .fontColor(theme.textPrimary)
         .fontWeight(FontWeight.Medium)
         .alignSelf(ItemAlign.Start)
         .margin({ top: 24, bottom: 8 })
@@ -116,11 +116,11 @@ struct Setting {
       Row() {
         Text("弹幕字体大小")
           .fontSize(15)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
         Blank()
         Text(this.danmuFontPx + 'vp')
           .fontSize(13)
-          .fontColor('#fb7299')
+          .fontColor(theme.brandPrimary)
       }
       .width('100%')
       .height(40)
@@ -132,9 +132,9 @@ struct Setting {
         style: SliderStyle.InSet
       })
         .width('100%')
-        .blockColor('#fb7299')
-        .trackColor('#f0f0f0')
-        .selectedColor('#fb7299')
+        .blockColor(theme.brandPrimary)
+        .trackColor(theme.surfaceSoft)
+        .selectedColor(theme.brandPrimary)
         .onChange((value: number, mode: SliderChangeMode) => {
           this.danmuFontPx = String(Math.round(value));
         })
@@ -147,7 +147,7 @@ struct Setting {
     }.borderRadius(18)
     .padding({ left: 16, right: 16 })
     .margin({ top: 24 })
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surface)
   }
 
   /** 弹幕字号滑条当前值（'25' → 25，异常兜底 25，越界钳制 15-40） */
@@ -164,7 +164,7 @@ struct Setting {
     Column() {
       Text("视频设置")
         .fontSize(18)
-        .fontColor($r('app.color.text_primary'))
+        .fontColor(theme.textPrimary)
         .fontWeight(FontWeight.Medium)
         .alignSelf(ItemAlign.Start)
         .margin({ top: 24, bottom: 8 })
@@ -176,7 +176,7 @@ struct Setting {
     }.borderRadius(18)
     .padding({ left: 16, right: 16 })
     .margin({ top: 24 })
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surface)
   }
 
   /** 皮肤选择菜单：每项 三色预览条（该皮肤在当前深浅模式下的 brandPrimary/brandSecondary/pageBg）+ 皮肤名 + 当前项 ✓ */
@@ -245,6 +245,6 @@ struct Setting {
 
   @Builder
   ItemDivider() {
-    Flex().width('100%').height(0.5).backgroundColor($r('app.color.border'))
+    Flex().width('100%').height(0.5).backgroundColor(theme.border)
   }
 }

@@ -14,6 +14,7 @@ import { HomeView } from './Home';
 import { MineView } from './Mine';
 import { WindowManager } from '@ohos/common';
 import { ThemeUtil } from '@ohos/common';
+import { theme } from '@ohos/common';
 import { MomentsView } from './Moments';
 
 @Entry
@@ -26,18 +27,18 @@ struct Index {
   @Builder TabBuilder(title: string | Resource, targetIndex: number, imgPath: Resource) {
     Column() {
       Image(imgPath)
-        .fillColor(this.currentIndex === targetIndex ? '#1698CE' : $r('app.color.tab_inactive'))
+        .fillColor(this.currentIndex === targetIndex ? theme.brandSecondary : theme.tabInactive)
         .size({ width: this.currentIndex === targetIndex ? 22 : 20,
           height: this.currentIndex === targetIndex ? 22 : 20 })
       Text(title)
         .margin({ top: 6 })
         .fontSize(this.currentIndex === targetIndex ? 14 : 12)
-        .fontColor(this.currentIndex === targetIndex ? '#1698CE' : $r('app.color.tab_inactive'))
+        .fontColor(this.currentIndex === targetIndex ? theme.brandSecondary : theme.tabInactive)
     }
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
-    .border({width: {top: 0.5}, color: $r('app.color.border')})
+    .border({width: {top: 0.5}, color: theme.border})
   }
 
   onPageShow() {

@@ -10,6 +10,8 @@
  * See the Mulan PSL v2 for more details.
  */
 
+import { theme } from '../../theme/ThemeManager';
+
 @Component
 export struct SettingSwitchItem {
   private title: string;
@@ -20,7 +22,7 @@ export struct SettingSwitchItem {
 
   build() {
     Row() {
-      Text(this.title).fontSize(14).fontColor($r('app.color.text_primary'))
+      Text(this.title).fontSize(14).fontColor(theme.textPrimary)
       Blank()
       Toggle({ type: ToggleType.Switch, isOn: this.value == '1' }).onChange(this.callback)
     }.width('100%').height(50)

@@ -15,6 +15,7 @@ import { ImageKnifeComponent, ImageKnifeOption, ScaleType,
   ImageKnifeDrawFactory } from '@ohos/imageknife'
 import { RichString, RichStringType, StringUtil } from './../../utils/StringUtil'
 import { BaseVideo } from './../../model/response/Response'
+import { theme } from '../../theme/ThemeManager'
 
 @Component
 export struct PopularItemView {
@@ -34,9 +35,9 @@ export struct PopularItemView {
           .borderRadius(4)
           .zIndex(1)
         Text(typeof(this.item.duration) == "number" ? StringUtil.parseSecondToVideoDuration(this.item.duration) : this.item.duration)
-          .fontColor(Color.White)
+          .fontColor('#FFFFFF')
           .fontSize(12)
-          .backgroundColor("#c4434343")
+          .backgroundColor(theme.playerControlBg)
           .borderRadius(2).zIndex(2).margin(6).padding(2)
       }.width('50%').padding({ right: 12 })
 
@@ -46,11 +47,11 @@ export struct PopularItemView {
             (item: RichString) => {
               if (item.type == RichStringType.EM) {
                 Span(item.text).fontSize(16)
-                  .fontColor(Color.Blue)
+                  .fontColor(theme.brandSecondary)
                   .fontWeight(FontWeight.Regular)
               } else {
                 Span(item.text).fontSize(16)
-                  .fontColor($r('app.color.text_primary'))
+                  .fontColor(theme.textPrimary)
                   .fontWeight(FontWeight.Regular)
               }
             },
@@ -70,7 +71,7 @@ export struct PopularItemView {
           Text(this.item.owner.name)
             .maxLines(1)
             .fontSize(12)
-            .fontColor($r('app.color.text_faint'))
+            .fontColor(theme.textFaint)
             .height(20)
             .width('100%')
         }.width('100%')
@@ -82,17 +83,17 @@ export struct PopularItemView {
             .margin({ right: 4 })
           Text($r('app.string.view_num', StringUtil.generateCN(this.item.stat.view)))
             .fontSize(12)
-            .fontColor($r('app.color.text_faint'))
+            .fontColor(theme.textFaint)
             .height(20)
             .maxLines(1)
           Text("·")
             .fontSize(12)
-            .fontColor($r('app.color.text_faint'))
+            .fontColor(theme.textFaint)
             .height(20)
             .margin({ left: 4, right: 4 })
           Text(StringUtil.timeStampToAgoDate(this.item.pubdate))
             .fontSize(12)
-            .fontColor($r('app.color.text_faint'))
+            .fontColor(theme.textFaint)
             .height(20)
             .width('100%')
             .maxLines(1)
@@ -116,7 +117,7 @@ export struct PopularItemView {
         placeholderScaleType: ScaleType.CENTER_CROP,
         errorholderSrc: $r('app.media.img_load_fail_place_holder'),
         errorholderSrcScaleType: ScaleType.CENTER_CROP,
-        drawLifeCycle:ImageKnifeDrawFactory.createRoundLifeCycle(0, "#ffffff", 4)
+        drawLifeCycle:ImageKnifeDrawFactory.createRoundLifeCycle(0, theme.surface, 4)
       };
     return imageKnifeOption;
   }

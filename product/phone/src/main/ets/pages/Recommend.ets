@@ -16,6 +16,7 @@ import { DataSourceManager } from '@ohos/common';
 import { RecommendItemView } from '@ohos/common';
 import { HomePullToRefresh } from '@ohos/common';
 import { StringUtil } from '@ohos/common';
+import { theme } from '@ohos/common';
 import promptAction from '@ohos.promptAction';
 
 /**
@@ -98,7 +99,7 @@ export struct RecommendView {
         customLoad: null,
         customRefresh: null,
       })
-    }.backgroundColor($r('app.color.page_bg'))
+    }.backgroundColor(theme.pageBg)
   }
 
   @Builder

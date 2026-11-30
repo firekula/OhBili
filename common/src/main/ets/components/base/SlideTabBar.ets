@@ -15,14 +15,16 @@
  * 下划线由 @Watch 监听 currentIndex 变化，经 animateTo({duration: 250, curve: Curve.Friction})
  * 平滑滑动到选中分栏下方；标题行宽度经 onAreaChange 缓存为 barWidth。
  */
+import { theme } from '../../theme/ThemeManager';
+
 @Component
 export struct SlideTabBar {
   /** 标题（@Prop 以便父组件更新标题内容（如评论数）时同步刷新） */
   @Prop tabTitles: (string | Resource)[] = [];
   /** 选中下标，与父组件双向同步 */
   @Link @Watch('onIndexChanged') currentIndex: number;
-  /** 选中色（含下划线） */
-  activeColor: string = '#1698CE';
+  /** 选中色（含下划线），未传时用主题 brandSecondary（渲染期取值，切皮肤即时变色） */
+  activeColor?: string;
   /** 行高（vp） */
   barHeightVp: number = 40;
   /** 标题字号 */
@@ -39,6 +41,11 @@ export struct SlideTabBar {
       return 0;
     }
     return this.currentIndex * (this.barWidth / this.tabTitles.length);
+  }
+
+  /** 选中色：调用方显式传入时用传入值，否则取主题 brandSecondary */
+  private resolvedActiveColor(): string {
+    return this.activeColor ?? theme.brandSecondary;
   }
 
   onIndexChanged(propName: string): void {
@@ -58,7 +65,7 @@ export struct SlideTabBar {
             Column() {
               Text(title)
                 .fontSize(this.titleFontSize)
-                .fontColor(this.currentIndex === index ? this.activeColor : $r('app.color.tab_inactive'))
+                .fontColor(this.currentIndex === index ? this.resolvedActiveColor() : theme.tabInactive)
                 .maxLines(1)
             }
             .layoutWeight(1)
@@ -78,7 +85,7 @@ export struct SlideTabBar {
           Row()
             .height(2)
             .width((100 / this.tabTitles.length) + '%')
-            .backgroundColor(this.activeColor)
+            .backgroundColor(this.resolvedActiveColor())
             .translate({ x: this.indicatorX })
         }
       }
@@ -94,6 +101,6 @@ export struct SlideTabBar {
       })
     }
     .width(this.barWidthPercent)
-    .border({ width: { bottom: 0.5 }, color: $r('app.color.border') })
+    .border({ width: { bottom: 0.5 }, color: theme.border })
   }
 }

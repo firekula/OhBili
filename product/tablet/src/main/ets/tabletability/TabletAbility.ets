@@ -58,8 +58,13 @@ export default class TabletAbility extends UIAbility {
 
   onConfigurationUpdate(newConfig: Configuration): void {
     // 跟随系统时，系统深浅色切换后重解析色板并刷新状态栏配色（页面颜色资源随配置自动切换）；
-    // 回调时 context.config 可能尚未更新，深浅取值以回调参数为准
-    ThemeManager.reResolve(newConfig.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+    // 回调时 context.config 可能尚未更新，深浅取值以回调参数为准；
+    // colorMode 为 undefined 时（极端时序）不透传，避免被当作浅色
+    if (newConfig.colorMode !== undefined) {
+      ThemeManager.reResolve(newConfig.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+    } else {
+      ThemeManager.reResolve();
+    }
     ThemeUtil.applyThemeBars();
   }
 

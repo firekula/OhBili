@@ -13,6 +13,7 @@
 import router from '@ohos.router';
 import promptAction from '@ohos.promptAction'
 import { BLog } from '../../utils/BLog';
+import { theme } from '../../theme/ThemeManager';
 
 @Component
 export struct HomeSearchBar {
@@ -63,7 +64,7 @@ export struct HomeSearchBar {
     .height(this.barHeight)
     .borderRadius(25)
     .padding({ left: 20, right: 20 })
-    .backgroundColor($r('app.color.surface_soft'))
+    .backgroundColor(theme.surfaceSoft)
   }
 }
 
@@ -87,10 +88,10 @@ export struct SearchBar {
           this.keyword = value;
         }).border({
           width: 1,
-          color: Color.Gray
+          color: theme.border
         })
         .height(40)
-        .backgroundColor($r('app.color.surface'))
+        .backgroundColor(theme.surface)
         .onSubmit((enterKey: EnterKeyType, event: SubmitEvent) => {
           // 提交事件文本为输入法上屏的权威值（API 12+ SubmitEvent.text），
           // 组合输入场景下与 onChange 同步值可能存在时序差异，事件文本优先、this.keyword 兜底

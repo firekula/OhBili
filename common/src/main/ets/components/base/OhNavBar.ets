@@ -10,13 +10,15 @@
  * See the Mulan PSL v2 for more details.
  */
 import router from '@ohos.router';
+import { theme } from '../../theme/ThemeManager';
 
 @Component
 export struct OhNavBar {
   private isTitleCenter = false;
   private isBack = true;
   private title: string;
-  private bgColor: ResourceColor = $r('app.color.surface');
+  /** 背景色，未传时用主题 surface（渲染期取值，切皮肤即时变色） */
+  private bgColor?: ResourceColor;
   private shadowRadius: number = 0;
   build() {
     Stack() {
@@ -33,7 +35,7 @@ export struct OhNavBar {
         if (!this.isTitleCenter) {
           Text(this.title)
             .fontSize(16)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(theme.textPrimary)
             .fontWeight(FontWeight.Medium)
             .padding({ left: 12, right: 12 })
         }
@@ -44,14 +46,14 @@ export struct OhNavBar {
           Text(this.title)
             .width('100%')
             .fontSize(20)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(theme.textPrimary)
             .fontWeight(FontWeight.Medium)
             .textAlign(TextAlign.Center)
         }.width('100%').height('100%')
       }
     }.width('100%').height(48)
-    .border({width: {bottom: 0.5}, color: $r('app.color.border')})
-    .backgroundColor(this.bgColor)
-    .shadow({radius: this.shadowRadius, color: Color.Gray})
+    .border({width: {bottom: 0.5}, color: theme.border})
+    .backgroundColor(this.bgColor ?? theme.surface)
+    .shadow({radius: this.shadowRadius, color: theme.mask})
   }
 }

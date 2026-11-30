@@ -13,6 +13,7 @@
 import router from '@ohos.router';
 import { ApiManager, BaseVideo, CacheTask, CacheTaskStatus, DownloadManager,
   EmptyBaseVideo, EmptyStat, OhNavBar, Owner, PlayUrlResponse, Stat } from '@ohos/common';
+import { theme } from '@ohos/common';
 
 /**
  * 离线缓存管理页：
@@ -60,11 +61,11 @@ struct OfflineCache {
       Row() {
         Text("已缓存 " + this.tasks.length + " 个视频")
           .fontSize(13)
-          .fontColor($r('app.color.text_mid'))
+          .fontColor(theme.textMid)
         Blank()
         Text("占用 " + this.formatBytes(this.totalSize))
           .fontSize(13)
-          .fontColor($r('app.color.text_mid'))
+          .fontColor(theme.textMid)
       }
       .width('100%')
       .padding({ left: 16, right: 16, top: 10, bottom: 10 })
@@ -72,8 +73,8 @@ struct OfflineCache {
       if (this.tasks.length == 0) {
         // 空态
         Column() {
-          Text("还没有缓存内容").fontSize(16).fontColor($r('app.color.text_primary')).fontWeight(FontWeight.Medium).margin({ top: 48 })
-          Text("在视频页点\"缓存\"，离线也能看").fontSize(14).fontColor($r('app.color.text_secondary')).margin({ top: 12 })
+          Text("还没有缓存内容").fontSize(16).fontColor(theme.textPrimary).fontWeight(FontWeight.Medium).margin({ top: 48 })
+          Text("在视频页点\"缓存\"，离线也能看").fontSize(14).fontColor(theme.textSecondary).margin({ top: 12 })
         }
         .width('100%')
         .layoutWeight(1)
@@ -103,7 +104,7 @@ struct OfflineCache {
         .padding({ left: 12, right: 12, bottom: 8 })
         .edgeEffect(EdgeEffect.None)
       }
-    }.width('100%').height('100%').backgroundColor($r('app.color.page_bg'))
+    }.width('100%').height('100%').backgroundColor(theme.pageBg)
   }
 
   /**
@@ -166,7 +167,7 @@ struct OfflineCache {
       },
       secondaryButton: {
         value: '删除',
-        fontColor: '#fb7299',
+        fontColor: theme.brandPrimary,
         action: () => {
           DownloadManager.getInstance().remove(task.id);
         }
@@ -227,24 +228,24 @@ struct CacheTaskRow {
         .height(74)
         .borderRadius(6)
         .objectFit(ImageFit.Cover)
-        .backgroundColor($r('app.color.border'))
+        .backgroundColor(theme.border)
 
       Column() {
         Text(this.task.title)
           .fontSize(14)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .textAlign(TextAlign.Start)
         Text(this.task.upName)
           .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor(theme.textSecondary)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .margin({ top: 3 })
         Text(this.task.qualityDesc)
           .fontSize(11)
-          .fontColor($r('app.color.text_tertiary'))
+          .fontColor(theme.textTertiary)
           .margin({ top: 2 })
 
         if (this.task.status == CacheTaskStatus.WAITING || this.task.status == CacheTaskStatus.DOWNLOADING) {
@@ -252,20 +253,20 @@ struct CacheTaskRow {
             .width('100%')
             .height(4)
             .margin({ top: 6 })
-            .color('#fb7299')
+            .color(theme.brandPrimary)
           Text(this.statusText())
             .fontSize(10)
-            .fontColor($r('app.color.text_tertiary'))
+            .fontColor(theme.textTertiary)
             .margin({ top: 3 })
         } else if (this.task.status == CacheTaskStatus.FAILED) {
           Text(this.retryingId == this.task.id ? '重试中...' : '下载失败')
             .fontSize(10)
-            .fontColor('#e25d5d')
+            .fontColor(theme.danger)
             .margin({ top: 6 })
         } else {
           Text('已缓存 ' + formatBytesText(this.task.totalBytes))
             .fontSize(10)
-            .fontColor($r('app.color.text_tertiary'))
+            .fontColor(theme.textTertiary)
             .margin({ top: 6 })
         }
       }
@@ -277,7 +278,7 @@ struct CacheTaskRow {
       if (this.task.status == CacheTaskStatus.FAILED) {
         Text("重试")
           .fontSize(12)
-          .fontColor('#fb7299')
+          .fontColor(theme.brandPrimary)
           .padding({ left: 8, right: 4, top: 8, bottom: 8 })
           .enabled(this.retryingId == '')
           .onClick(() => {
@@ -286,7 +287,7 @@ struct CacheTaskRow {
       }
       Text("删除")
         .fontSize(12)
-        .fontColor($r('app.color.text_tertiary'))
+        .fontColor(theme.textTertiary)
         .padding({ left: 4, right: 4, top: 8, bottom: 8 })
         .onClick(() => {
           this.onRemove(this.task);
@@ -295,7 +296,7 @@ struct CacheTaskRow {
     .width('100%')
     .padding(10)
     .borderRadius(8)
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surface)
     .alignItems(VerticalAlign.Center)
     .onClick(() => {
       this.onItemClicked(this.task);

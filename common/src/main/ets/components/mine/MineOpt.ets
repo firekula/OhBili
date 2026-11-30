@@ -11,6 +11,7 @@
  */
 
 import { NavHelper } from '../../utils/NavHelper';
+import { theme } from '../../theme/ThemeManager';
 
 /**
  * 我的页四宫格：离线缓存/历史记录/我的收藏/稍后再看，
@@ -26,7 +27,7 @@ export struct MineOptView {
           .height(24)
         Text($r('app.string.offline_cache'))
           .fontSize(12)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .margin({ top: 8 })
       }.layoutWeight(1)
       .onClick(() => {
@@ -39,7 +40,7 @@ export struct MineOptView {
           .height(24)
         Text($r('app.string.history_record'))
           .fontSize(12)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .margin({ top: 8 })
       }.layoutWeight(1)
       .onClick(() => {
@@ -52,7 +53,7 @@ export struct MineOptView {
           .height(24)
         Text($r('app.string.my_favorite'))
           .fontSize(12)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .margin({ top: 8 })
       }.layoutWeight(1)
       .onClick(() => {
@@ -65,7 +66,7 @@ export struct MineOptView {
           .height(24)
         Text($r('app.string.watch_later'))
           .fontSize(12)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .margin({ top: 8 })
       }.layoutWeight(1)
       .onClick(() => {
