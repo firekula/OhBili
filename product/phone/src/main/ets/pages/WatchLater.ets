@@ -240,6 +240,7 @@ struct WatchLater {
     video.aid = item.aid ?? 0;
     video.cid = item.cid ?? 0;
     video.desc = item.desc ?? '';
+    video.pubdate = item.pubdate ?? 0;
     video.duration = StringUtil.parseSecondToVideoDuration(item.duration ?? 0);
     let owner: Owner = {
       mid: item.owner == null ? 0 : (item.owner.mid ?? 0),

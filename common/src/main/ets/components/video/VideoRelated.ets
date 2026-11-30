@@ -133,9 +133,13 @@ export struct VideoInfoView {
           .fontSize(11)
           .fontColor($r('app.color.text_secondary'))
           .margin({ left: 4, right: 8 })
-        Text(StringUtil.dateFormat(new Date(this.vInfo.pubdate * 1000), "yyyy年MM月dd日 HH:mm"))
-          .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
+        // 部分入口（历史/稍后再看/收藏等 EmptyBaseVideo 构造）不透传 pubdate（默认 0），
+        // 无发布时间时隐藏该行，避免显示 1970-01-01
+        if (this.vInfo.pubdate > 0) {
+          Text(StringUtil.dateFormat(new Date(this.vInfo.pubdate * 1000), "yyyy年MM月dd日 HH:mm"))
+            .fontSize(11)
+            .fontColor($r('app.color.text_secondary'))
+        }
       }.width('100%').justifyContent(FlexAlign.Start)
 
       if (this.isShowMore) {
