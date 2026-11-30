@@ -11,6 +11,7 @@
  */
 
 import { ConfigurationConstant, common } from '@kit.AbilityKit';
+import { window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { BLog } from '../utils/BLog';
 import { WindowManager } from '../utils/WindowManager';
@@ -61,14 +62,18 @@ export class ThemeManager {
   /**
    * 当前是否深色模式：
    * 用户选了 浅色/深色 时以选择为准；跟随系统时读取当前生效配置。
+   * darkFromConfig：配置回调场景传入回调参数的深浅值（回调时 context.config 可能尚未更新）。
    */
-  static isDarkMode(): boolean {
+  static isDarkMode(darkFromConfig?: boolean): boolean {
     let mode: string = AppStorage.get<string>('ohBiliColorMode') ?? '跟随系统';
     if (mode === '深色') {
       return true;
     }
     if (mode === '浅色') {
       return false;
+    }
+    if (darkFromConfig !== undefined) {
+      return darkFromConfig;
     }
     try {
       let ctx: common.UIAbilityContext = globalThis.appContext;
@@ -96,10 +101,16 @@ export class ThemeManager {
       BLog.e('ThemeManager load failed, code=' + err.code + ', msg=' + err.message);
       ThemeManager.skinId = DEFAULT_SKIN_ID;
     }
+    // 持久化皮肤 id 合法性校验：未知 id 回落默认皮肤并写回持久化（保证设置页选中态一致）
+    if (ThemeManager.findSkinDef(ThemeManager.skinId) == null) {
+      BLog.w('ThemeManager load unknown skin id: ' + ThemeManager.skinId + ', fallback to default');
+      ThemeManager.skinId = DEFAULT_SKIN_ID;
+      await SkinStore.putSkinId(DEFAULT_SKIN_ID);
+    }
     ThemeManager.reResolve();
   }
 
-  /** 切换皮肤（未知 id 忽略）：赋值 → 重解析 → 持久化 */
+  /** 切换皮肤（未知 id 忽略）：赋值 → 重解析 → 刷新状态栏/窗口底色 → 持久化 */
   static async setSkin(id: string): Promise<void> {
     let known: boolean = false;
     for (let i = 0; i < SKINS.length; i++) {
@@ -114,11 +125,12 @@ export class ThemeManager {
     }
     ThemeManager.skinId = id;
     ThemeManager.reResolve();
+    ThemeManager.applyBars();
     await SkinStore.putSkinId(id);
   }
 
-  /** 重解析：当前皮肤 × 深浅 → 就地重写 theme 全部 25 字段 */
-  static reResolve(): void {
+  /** 重解析：当前皮肤 × 深浅 → 就地重写 theme 全部 25 字段（darkFromConfig 透传给 isDarkMode，见其说明） */
+  static reResolve(darkFromConfig?: boolean): void {
     let def: SkinDef | null = ThemeManager.findSkinDef(ThemeManager.skinId);
     if (def == null) {
       def = ThemeManager.findSkinDef(DEFAULT_SKIN_ID);
@@ -126,7 +138,7 @@ export class ThemeManager {
     if (def == null) {
       return;
     }
-    const v: SkinValues = ThemeManager.isDarkMode() ? def.dark : def.light;
+    const v: SkinValues = ThemeManager.isDarkMode(darkFromConfig) ? def.dark : def.light;
     theme.pageBg = v.pageBg;
     theme.surface = v.surface;
     theme.surfaceSoft = v.surfaceSoft;
@@ -161,7 +173,7 @@ export class ThemeManager {
   static applyBars(): void {
     WindowManager.setLayoutFullScreen(false, theme.surface, theme.textPrimary,
       theme.surface, theme.textPrimary);
-    let win = WindowManager.getMainWindow();
+    let win: window.Window | null = WindowManager.getMainWindow();
     if (win != null) {
       try {
         win.setWindowBackgroundColor(theme.pageBg);

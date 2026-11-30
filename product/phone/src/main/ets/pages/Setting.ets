@@ -14,6 +14,8 @@ import { SettingSwitchItem } from '@ohos/common';
 import { SettingTextItem } from '@ohos/common';
 import { OhNavBar } from '@ohos/common'
 import { ThemeUtil } from '@ohos/common'
+import { theme, ThemeManager } from '@ohos/common'
+import { SKINS, SkinDef, SkinValues } from '@ohos/common'
 
 @Entry
 @Component
@@ -30,6 +32,7 @@ struct Setting {
   @StorageLink('videoQuality') videoQuality: string = '1080P';
   @StorageLink('playSpeed') playSpeed: string = '1.0X';
   @StorageLink('ohBiliColorMode') @Watch('onColorModeChange') colorMode: string = '跟随系统';
+  @State currentSkinName: string = this.skinNameOf(ThemeManager.currentSkinId());
 
   private danmuOpacityArr: string[] = ['50%', '60%', '70%', '80%', '90%', '100%']
   private danmuRenderStyleArr: string[] = ['描边', '投影']
@@ -42,6 +45,8 @@ struct Setting {
   onColorModeChange() {
     // 立即应用深浅色（颜色资源由系统切换；状态栏等窗口属性手动刷新）
     ThemeUtil.applyColorMode(this.colorMode);
+    // 深浅切换后重解析皮肤色板（皮肤取值随深浅变化），再刷新状态栏等窗口配色
+    ThemeManager.reResolve();
     ThemeUtil.applyThemeBars();
   }
 
@@ -78,6 +83,19 @@ struct Setting {
       SettingSwitchItem({ title: "显示热搜", value: $showTopSearch })
       this.ItemDivider()
       SettingTextItem({ title: "深色模式", value: $colorMode, arr: this.colorModeArr })
+      this.ItemDivider()
+      Row() {
+        Text("皮肤")
+          .fontSize(14)
+          .fontColor($r('app.color.text_primary'))
+        Blank()
+        Text(this.currentSkinName)
+          .fontSize(14)
+          .fontColor($r('app.color.text_secondary'))
+      }
+      .width('100%')
+      .height(50)
+      .bindMenu(this.SkinMenuBuilder)
     }.borderRadius(18)
     .padding({ left: 16, right: 16 })
     .margin({ top: 24 })
@@ -159,6 +177,70 @@ struct Setting {
     .padding({ left: 16, right: 16 })
     .margin({ top: 24 })
     .backgroundColor($r('app.color.surface'))
+  }
+
+  /** 皮肤选择菜单：每项 三色预览条（该皮肤在当前深浅模式下的 brandPrimary/brandSecondary/pageBg）+ 皮肤名 + 当前项 ✓ */
+  @Builder
+  SkinMenuBuilder() {
+    Column() {
+      ForEach(SKINS, (skinDef: SkinDef) => {
+        Row() {
+          Row({ space: 2 }) {
+            Row().width(14).height(14).borderRadius(3)
+              .backgroundColor(this.skinPreviewValues(skinDef).brandPrimary)
+            Row().width(14).height(14).borderRadius(3)
+              .backgroundColor(this.skinPreviewValues(skinDef).brandSecondary)
+            Row().width(14).height(14).borderRadius(3)
+              .backgroundColor(this.skinPreviewValues(skinDef).pageBg)
+          }
+          .padding(2)
+          .borderRadius(7)
+          .border({ width: 0.5, color: theme.border })
+
+          Text(skinDef.name)
+            .fontSize(14)
+            .fontColor(theme.textPrimary)
+            .maxLines(1)
+            .margin({ left: 10 })
+
+          Blank()
+
+          if (skinDef.id === ThemeManager.currentSkinId()) {
+            Text('✓')
+              .fontSize(14)
+              .fontColor(theme.brandPrimary)
+          }
+        }
+        .width('100%')
+        .height(44)
+        .padding({ left: 12, right: 12 })
+        .onClick(() => {
+          this.onSelectSkin(skinDef.id)
+        })
+      }, (skinDef: SkinDef) => skinDef.id)
+    }
+    .width(190)
+  }
+
+  /** 该皮肤在当前深浅模式下的取值（AMOLED 浅色已由 SkinDefs 回落 B站粉浅色） */
+  private skinPreviewValues(skinDef: SkinDef): SkinValues {
+    return ThemeManager.isDarkMode() ? skinDef.dark : skinDef.light;
+  }
+
+  /** 皮肤 id → 皮肤名（未知 id 返回空串） */
+  private skinNameOf(skinId: string): string {
+    for (let i = 0; i < SKINS.length; i++) {
+      if (SKINS[i].id === skinId) {
+        return SKINS[i].name;
+      }
+    }
+    return '';
+  }
+
+  /** 点选皮肤：切换（重解析+持久化）后刷新行显示 */
+  private async onSelectSkin(skinId: string): Promise<void> {
+    await ThemeManager.setSkin(skinId);
+    this.currentSkinName = this.skinNameOf(ThemeManager.currentSkinId());
   }
 
   @Builder
