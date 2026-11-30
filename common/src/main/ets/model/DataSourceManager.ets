@@ -57,6 +57,13 @@ export class DynamicDataSource extends BasicDataSource {
 }
 
 /**
+ * 用户空间动态数据源（按 mid 实例隔离，LazyForEach 消费）；
+ * 条目模型与 DynamicDataSource 相同（DynamicItem）
+ */
+export class SpaceDynamicDataSource extends DynamicDataSource {
+}
+
+/**
  * 用户空间投稿列表数据源（按 mid 实例隔离）
  */
 export class SpaceArcDataSource extends BasicDataSource {
@@ -344,6 +351,32 @@ export class DataSourceManager {
   public static deleteSpaceArcSource(mid: string): void {
     if (globalThis.spaceArcMapSource != undefined) {
       globalThis.spaceArcMapSource.delete(mid);
+    }
+  }
+
+  /**
+   * 获取指定用户的动态数据源：不存在时自动创建并缓存（按 mid 实例隔离）
+   */
+  public static getSpaceDynamicSource(mid: string): SpaceDynamicDataSource {
+    if (globalThis.spaceDynamicMapSource == undefined) {
+      globalThis.spaceDynamicMapSource = new Map<string, SpaceDynamicDataSource>();
+    }
+    let mapSource: Map<string, SpaceDynamicDataSource> = globalThis.spaceDynamicMapSource;
+    let cached: SpaceDynamicDataSource | undefined = mapSource.get(mid);
+    if (cached != undefined) {
+      return cached;
+    }
+    let source: SpaceDynamicDataSource = new SpaceDynamicDataSource();
+    mapSource.set(mid, source);
+    return source;
+  }
+
+  /**
+   * 清理指定用户的动态数据源（空间页退出时调用）
+   */
+  public static deleteSpaceDynamicSource(mid: string): void {
+    if (globalThis.spaceDynamicMapSource != undefined) {
+      globalThis.spaceDynamicMapSource.delete(mid);
     }
   }
 

@@ -10,10 +10,11 @@
  * See the Mulan PSL v2 for more details.
  */
 
-import { ApiManager, BaseVideo, DataSourceManager, EmptyBaseVideo,
-  NavHelper, EmptyStat, OhNavBar, Owner, parseDurationTextToSeconds,
-  RecommendItemView, SpaceArcDataSource, SpaceArcItem, SpaceArcResult,
-  SpaceUserProfile, Stat, StringUtil } from '@ohos/common'
+import { ApiManager, BaseVideo, DataSourceManager, DynamicFeedResult, DynamicItem,
+  DynamicItemView, EmptyBaseVideo, NavHelper, EmptyStat, OhNavBar, Owner,
+  parseDurationTextToSeconds, RecommendItemView, SlideTabBar, SpaceArcDataSource,
+  SpaceArcItem, SpaceArcResult, SpaceDynamicDataSource, SpaceUserProfile, Stat,
+  StringUtil } from '@ohos/common'
 import router from '@ohos.router';
 
 /** 页面加载状态 */
@@ -53,6 +54,24 @@ struct UserSpace {
   private loadingMoreLock: boolean = false;
   /** 页面已销毁标记：阻止重试定时器回调在出栈后继续拉取 */
   private disposed: boolean = false;
+  /** 当前分栏：0=投稿 1=动态（动态首屏随页面预载，切换即达） */
+  @State spaceTab: number = 0;
+  /** 动态分栏首屏加载中（含自动重试窗口） */
+  @State dynLoading: boolean = true;
+  /** 动态分栏首屏失败（自动重试已耗尽） */
+  @State dynFailed: boolean = false;
+  /** 动态是否还有更多 */
+  @State dynHasMore: boolean = true;
+  /** 动态下拉刷新进行中（Refresh 组件状态） */
+  @State isDynRefreshing: boolean = false;
+  /** 动态分栏是否已发起过首屏加载（切回已加载分栏不重拉首屏） */
+  private dynLoadedOnce: boolean = false;
+  /** 动态分页游标（首页空串） */
+  private dynOffset: string = '';
+  /** 动态上拉加载更多锁（防止滚动抖动重复请求） */
+  private dynLoadingMoreLock: boolean = false;
+  /** 动态分栏滚动器 */
+  private dynScroller: Scroller = new Scroller();
 
   aboutToAppear() {
     if (this.mid == null || this.mid <= 0) {
@@ -65,11 +84,14 @@ struct UserSpace {
       this.refreshRelationAttr();
     }
     this.loadData();
+    // 动态分栏首屏随页面预载（仿 Moments 预取两标签），切入即达
+    this.loadFirstDynamics();
   }
 
   aboutToDisappear() {
     this.disposed = true;
     DataSourceManager.deleteSpaceArcSource(this.mid.toString());
+    DataSourceManager.deleteSpaceDynamicSource(this.mid.toString());
   }
 
   build() {
@@ -103,87 +125,165 @@ struct UserSpace {
         .justifyContent(FlexAlign.Center)
       } else {
         this.ProfileHeader()
-        // 投稿区：Refresh + List + LazyForEach 内联于 build()：this 绑定正确
-        // （@Builder 经 @BuilderParam 链传递后 this 指向宿主子组件，不可在此引用实例方法）
-        // Refresh 统一包裹空态/重试态/失败态与列表：失败空态文案「下拉刷新重试」同样可达
-        Refresh({ refreshing: $$this.isRefreshing }) {
-          if (this.arcSource().totalCount() == 0) {
-            // 无内容：重试中 LoadingProgress / 失败文案 / 暂无投稿
-            // （Scroll 包裹以使 Refresh 下拉刷新手势在空态下同样生效）
-            Scroll() {
-              Column() {
-                if (this.arcRetrying) {
-                  LoadingProgress()
-                    .width(36)
-                    .height(36)
-                  Text("加载中...")
-                    .fontSize(14)
-                    .fontColor($r('app.color.text_secondary'))
-                    .margin({ top: 12 })
-                } else if (this.arcFailed) {
-                  // 投稿首屏失败（自动重试已耗尽）：资料头下展示失败提示，下拉刷新重试
-                  Text("投稿加载失败").fontSize(14).fontColor($r('app.color.text_secondary'))
-                  Text("加载失败，下拉刷新重试")
-                    .fontSize(14)
-                    .fontColor($r('app.color.text_secondary'))
-                    .margin({ top: 8 })
-                } else {
-                  Text("暂无投稿").fontSize(14).fontColor($r('app.color.text_secondary'))
-                }
-              }
-              .width('100%')
-              .constraintSize({ minHeight: '100%' })
-              .justifyContent(FlexAlign.Center)
-            }
-            .width('100%')
-            .height('100%')
-            .scrollBar(BarState.Off)
-          } else {
-            List({ scroller: this.scroller }) {
-              LazyForEach(this.arcSource(), (item: SpaceArcItem, index: number) => {
-                if (index % 2 == 0) {
-                  ListItem() {
-                    Row() {
-                      Column() {
-                        RecommendItemView({ item: this.arcToBaseVideo(item) })
-                      }.layoutWeight(1)
-                      Column().width(8)
-                      Column() {
-                        if (index + 1 < this.arcSource().totalCount()) {
-                          RecommendItemView({ item: this.arcToBaseVideo(this.arcSource().getData(index + 1)) })
-                        }
-                      }.layoutWeight(1)
+        // 「投稿｜动态」分栏：SlideTabBar 蓝线滑动动画 + Tabs 内容联动（TabContent 常驻，切栏不销毁数据）
+        SlideTabBar({ tabTitles: ['投稿', '动态'], currentIndex: $spaceTab, titleFontSize: 14 })
+        Tabs({ index: this.spaceTab }) {
+          TabContent() {
+            // 投稿区：Refresh + List + LazyForEach 内联于 build()：this 绑定正确
+            // （@Builder 经 @BuilderParam 链传递后 this 指向宿主子组件，不可在此引用实例方法）
+            // Refresh 统一包裹空态/重试态/失败态与列表：失败空态文案「下拉刷新重试」同样可达
+            Refresh({ refreshing: $$this.isRefreshing }) {
+              if (this.arcSource().totalCount() == 0) {
+                // 无内容：重试中 LoadingProgress / 失败文案 / 暂无投稿
+                // （Scroll 包裹以使 Refresh 下拉刷新手势在空态下同样生效）
+                Scroll() {
+                  Column() {
+                    if (this.arcRetrying) {
+                      LoadingProgress()
+                        .width(36)
+                        .height(36)
+                      Text("加载中...")
+                        .fontSize(14)
+                        .fontColor($r('app.color.text_secondary'))
+                        .margin({ top: 12 })
+                    } else if (this.arcFailed) {
+                      // 投稿首屏失败（自动重试已耗尽）：资料头下展示失败提示，下拉刷新重试
+                      Text("投稿加载失败").fontSize(14).fontColor($r('app.color.text_secondary'))
+                      Text("加载失败，下拉刷新重试")
+                        .fontSize(14)
+                        .fontColor($r('app.color.text_secondary'))
+                        .margin({ top: 8 })
+                    } else {
+                      Text("暂无投稿").fontSize(14).fontColor($r('app.color.text_secondary'))
                     }
                   }
-                } else {
-                  ListItem() {
-                    Column().width('100%').height(8)
+                  .width('100%')
+                  .constraintSize({ minHeight: '100%' })
+                  .justifyContent(FlexAlign.Center)
+                }
+                .width('100%')
+                .height('100%')
+                .scrollBar(BarState.Off)
+              } else {
+                List({ scroller: this.scroller }) {
+                  LazyForEach(this.arcSource(), (item: SpaceArcItem, index: number) => {
+                    if (index % 2 == 0) {
+                      ListItem() {
+                        Row() {
+                          Column() {
+                            RecommendItemView({ item: this.arcToBaseVideo(item) })
+                          }.layoutWeight(1)
+                          Column().width(8)
+                          Column() {
+                            if (index + 1 < this.arcSource().totalCount()) {
+                              RecommendItemView({ item: this.arcToBaseVideo(this.arcSource().getData(index + 1)) })
+                            }
+                          }.layoutWeight(1)
+                        }
+                      }
+                    } else {
+                      ListItem() {
+                        Column().width('100%').height(8)
+                      }
+                    }
+                  }, item => item.bvid)
+                  if (!this.hasMore) {
+                    ListItem() {
+                      Text("没有更多了")
+                        .fontSize(12)
+                        .fontColor($r('app.color.text_tertiary'))
+                        .margin({ top: 4, bottom: 4 })
+                    }
                   }
                 }
-              }, item => item.bvid)
-              if (!this.hasMore) {
-                ListItem() {
-                  Text("没有更多了")
-                    .fontSize(12)
-                    .fontColor($r('app.color.text_tertiary'))
-                    .margin({ top: 4, bottom: 4 })
-                }
+                .width('100%')
+                .height('100%')
+                .padding({ top: 8, bottom: 8, left: 16, right: 16 })
+                .edgeEffect(EdgeEffect.None)
+                .onReachEnd(() => {
+                  this.loadMoreArchives();
+                })
               }
             }
+            .onRefreshing(() => {
+              this.refreshArchives();
+            })
             .width('100%')
             .height('100%')
-            .padding({ top: 8, bottom: 8, left: 16, right: 16 })
-            .edgeEffect(EdgeEffect.None)
-            .onReachEnd(() => {
-              this.loadMoreArchives();
+          }
+          TabContent() {
+            // 动态区：结构与投稿区同构（Refresh 包裹空态/加载态/失败态与列表）
+            Refresh({ refreshing: $$this.isDynRefreshing }) {
+              if (this.dynSource().totalCount() == 0) {
+                // 无内容：加载中 LoadingProgress / 失败文案 / 暂无动态
+                // （Scroll 包裹以使 Refresh 下拉刷新手势在空态下同样生效）
+                Scroll() {
+                  Column() {
+                    if (this.dynLoading) {
+                      LoadingProgress()
+                        .width(36)
+                        .height(36)
+                      Text("加载中...")
+                        .fontSize(14)
+                        .fontColor($r('app.color.text_secondary'))
+                        .margin({ top: 12 })
+                    } else if (this.dynFailed) {
+                      // 动态首屏失败（自动重试已耗尽）：展示失败提示，下拉刷新重试
+                      Text("动态加载失败").fontSize(14).fontColor($r('app.color.text_secondary'))
+                      Text("加载失败，下拉刷新重试")
+                        .fontSize(14)
+                        .fontColor($r('app.color.text_secondary'))
+                        .margin({ top: 8 })
+                    } else {
+                      Text("暂无动态").fontSize(14).fontColor($r('app.color.text_secondary'))
+                    }
+                  }
+                  .width('100%')
+                  .constraintSize({ minHeight: '100%' })
+                  .justifyContent(FlexAlign.Center)
+                }
+                .width('100%')
+                .height('100%')
+                .scrollBar(BarState.Off)
+              } else {
+                List({ space: 8, scroller: this.dynScroller }) {
+                  LazyForEach(this.dynSource(), (item: DynamicItem) => {
+                    ListItem() {
+                      DynamicItemView({ item: item })
+                    }
+                  }, (item: DynamicItem) => item.id_str)
+                  if (!this.dynHasMore) {
+                    ListItem() {
+                      Text("没有更多了")
+                        .fontSize(12)
+                        .fontColor($r('app.color.text_tertiary'))
+                        .margin({ top: 4, bottom: 4 })
+                    }
+                  }
+                }
+                .width('100%')
+                .height('100%')
+                .padding({ top: 8, bottom: 8, left: 12, right: 12 })
+                .edgeEffect(EdgeEffect.None)
+                .onReachEnd(() => {
+                  this.loadMoreDynamics();
+                })
+              }
+            }
+            .onRefreshing(() => {
+              this.refreshDynamics();
             })
+            .width('100%')
+            .height('100%')
           }
         }
-        .onRefreshing(() => {
-          this.refreshArchives();
-        })
+        .barHeight(0)
         .width('100%')
         .layoutWeight(1)
+        .onChange((index: number) => {
+          // 左右滑动内容区同步分栏下标（SlideTabBar 经 spaceTab 联动动画）
+          this.spaceTab = index;
+        })
       }
     }.width('100%').height('100%').backgroundColor($r('app.color.page_bg'))
   }
@@ -437,6 +537,132 @@ struct UserSpace {
       // 网络异常时静默，下次触底重试
     } finally {
       this.loadingMoreLock = false;
+    }
+  }
+
+  /** 动态分栏数据源（按 mid 隔离） */
+  private dynSource(): SpaceDynamicDataSource {
+    return DataSourceManager.getSpaceDynamicSource(this.mid.toString());
+  }
+
+  /**
+   * 动态首屏加载：首页 offset 空串，刷新清空重填
+   */
+  private loadFirstDynamics(): void {
+    this.dynLoadedOnce = true;
+    this.dynLoading = true;
+    this.dynFailed = false;
+    this.fetchFirstDynamics();
+  }
+
+  private async fetchFirstDynamics(): Promise<void> {
+    let result: DynamicFeedResult;
+    try {
+      result = await ApiManager.getInstance().requestSpaceDynamics(this.mid, '', true);
+    } catch (err) {
+      this.startDynamicRetry();
+      return;
+    }
+    if (this.disposed) {
+      return;
+    }
+    if (result.success) {
+      this.dynLoading = false;
+      this.dynFailed = false;
+      this.dynHasMore = result.hasMore;
+      this.dynOffset = result.nextOffset;
+      return;
+    }
+    // 失败走自动退避重试链（与投稿一致）
+    this.startDynamicRetry();
+  }
+
+  /**
+   * 启动动态自动重试链
+   */
+  private startDynamicRetry(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.retryDynamicsWithBackoff(1);
+  }
+
+  /**
+   * 动态失败自动重试：递增退避（500/1000/2000ms），超过 3 次置失败态；
+   * 重试期间 dynLoading 稳定展示 LoadingProgress，不与失败态来回闪烁（与投稿一致）
+   */
+  private retryDynamicsWithBackoff(attempt: number): void {
+    if (attempt > 3) {
+      this.dynLoading = false;
+      this.dynFailed = true;
+      return;
+    }
+    this.dynLoading = true;
+    setTimeout(() => {
+      if (this.disposed) {
+        return;
+      }
+      ApiManager.getInstance().requestSpaceDynamics(this.mid, '', true)
+        .then((result: DynamicFeedResult) => {
+          if (this.disposed) {
+            return;
+          }
+          if (result.success) {
+            this.dynLoading = false;
+            this.dynFailed = false;
+            this.dynHasMore = result.hasMore;
+            this.dynOffset = result.nextOffset;
+            return;
+          }
+          this.retryDynamicsWithBackoff(attempt + 1);
+        }).catch(() => {
+          if (this.disposed) {
+            return;
+          }
+          this.retryDynamicsWithBackoff(attempt + 1);
+        });
+    }, 500 << (attempt - 1));
+  }
+
+  /**
+   * 下拉刷新动态：重新加载第一页；失败走自动重试链，isDynRefreshing 正常复位
+   */
+  private refreshDynamics(): void {
+    ApiManager.getInstance().requestSpaceDynamics(this.mid, '', true).then((result: DynamicFeedResult) => {
+      this.isDynRefreshing = false;
+      if (result.success) {
+        this.dynLoading = false;
+        this.dynFailed = false;
+        this.dynHasMore = result.hasMore;
+        this.dynOffset = result.nextOffset;
+        return;
+      }
+      this.startDynamicRetry();
+    }).catch(() => {
+      this.isDynRefreshing = false;
+      this.startDynamicRetry();
+    });
+  }
+
+  /**
+   * 上拉加载更多动态：offset 游标续拉；翻尽后展示"没有更多了"且不再请求
+   */
+  private async loadMoreDynamics(): Promise<void> {
+    if (this.dynLoadingMoreLock || !this.dynHasMore) {
+      return;
+    }
+    this.dynLoadingMoreLock = true;
+    try {
+      let result: DynamicFeedResult =
+        await ApiManager.getInstance().requestSpaceDynamics(this.mid, this.dynOffset, false);
+      if (result.success) {
+        this.dynHasMore = result.hasMore;
+        this.dynOffset = result.nextOffset;
+      }
+    } catch (err) {
+      // 网络异常时静默，下次触底重试
+    } finally {
+      this.dynLoadingMoreLock = false;
     }
   }
 

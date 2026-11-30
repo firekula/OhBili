@@ -495,6 +495,26 @@ export class DataService extends BaseService {
   }
 
   /**
+   * 获取指定用户的动态流（对齐网页版空间动态页，offset 游标分页，WBI 签名）
+   * 业务码 -101 表示登录失效
+   * @param @Header('Cookie') cookie Cookie 请求头（设备 buvid + 登录 Cookie）
+   * @param host_mid 空间主 mid
+   * @param offset 分页游标（首页空串）
+   * @param w_rid WBI 签名
+   * @param wts 签名时间戳
+   */
+  @GET("x/polymer/web-dynamic/v1/feed/space")
+  @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': 'https://space.bilibili.com' })
+  async getSpaceDynamicFeed(@Header('Cookie') cookie: string,
+                            @Query('host_mid') hostMid: number,
+                            @Query('offset') offset: string,
+                            @Query('w_rid') wRid: string,
+                            @Query('wts') wts: string):
+    Promise<Response<DynamicFeedResponse>> {
+    return <Response<DynamicFeedResponse>>{};
+  }
+
+  /**
    * 获取用户空间资料（WBI 签名，风控敏感，失败时调用方降级）
    * @param @Header('Cookie') cookie Cookie 请求头
    * @param mid 用户 mid

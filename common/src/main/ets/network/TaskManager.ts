@@ -248,6 +248,14 @@ export class TaskManager {
     return response;
   }
 
+  async requestSpaceDynamicFeed(cookie: string, hostMid: number, offset: string,
+                                wRid: string, wts: string):
+    Promise<ApiResponse<DynamicFeedResponse>> {
+    var task = new taskPool.Task(requestSpaceDynamicFeedTask, cookie, hostMid, offset, wRid, wts);
+    var response = await taskPool.execute(task) as ApiResponse<DynamicFeedResponse>;
+    return response;
+  }
+
   async requestSpaceAccInfo(cookie: string, mid: number, wRid: string, wts: string):
     Promise<ApiResponse<SpaceAccInfoResponse>> {
     var task = new taskPool.Task(requestSpaceAccInfoTask, cookie, mid, wRid, wts);
@@ -1169,6 +1177,29 @@ async function requestDynamicFeedTask(cookie: string, offset: string):
       .setEndpoint(ApiConstants.apiBase)
       .build(DataService);
     let resp: Response<DynamicFeedResponse> = await dataService.getDynamicFeed(cookie, -480, offset, 'itemOpusStyle');
+    code = resp.code();
+    message = resp.message();
+    result = resp.result;
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+async function requestSpaceDynamicFeedTask(cookie: string, hostMid: number, offset: string,
+                                           wRid: string, wts: string):
+  Promise<ApiResponse<DynamicFeedResponse>> {
+  "use concurrent"
+  let code: number = 0;
+  let result: DynamicFeedResponse;
+  let message: string = "";
+  try {
+    let dataService = new ServiceBuilder()
+      .setEndpoint(ApiConstants.apiBase)
+      .build(DataService);
+    let resp: Response<DynamicFeedResponse> =
+      await dataService.getSpaceDynamicFeed(cookie, hostMid, offset, wRid, wts);
     code = resp.code();
     message = resp.message();
     result = resp.result;

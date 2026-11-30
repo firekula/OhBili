@@ -14,8 +14,8 @@ export { DanmakuParser } from './src/main/ets/model/proto/DanmakuParser'
 export { ProtoSource } from './src/main/ets/model/proto/ProtoSource'
 
 export { BasicDataSource } from './src/main/ets/model/BasicDataSource'
-export { DataSourceManager, DynamicDataSource, SpaceArcDataSource, HistoryDataSource,
-  FavMediaDataSource, WatchLaterDataSource } from './src/main/ets/model/DataSourceManager'
+export { DataSourceManager, DynamicDataSource, SpaceDynamicDataSource, SpaceArcDataSource,
+  HistoryDataSource, FavMediaDataSource, WatchLaterDataSource } from './src/main/ets/model/DataSourceManager'
 export { ReplyDataSource } from './src/main/ets/model/ReplyDataSource'
 export { SearchDataSource } from './src/main/ets/model/SearchDataSource'
 export { VideoDataSource } from './src/main/ets/model/VideoDataSource'

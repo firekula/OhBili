@@ -811,6 +811,60 @@ export class ApiManager {
   }
 
   /**
+   * 拉取指定用户的动态流（feed/space，WBI 签名，offset 游标分页）并写入
+   * SpaceDynamicDataSource（按 mid 隔离）：刷新清空重填 / 追加按 id_str 去重；
+   * 登录失效（业务码 -101）返回 loginExpired 标志，由页面引导重新登录。
+   */
+  async requestSpaceDynamics(mid: number, offset: string, isRefresh: boolean): Promise<DynamicFeedResult> {
+    BLog.d("requestSpaceDynamics mid=" + mid + ", offset=" + offset + ", isRefresh=" + isRefresh);
+    let cookie: string = LoginHelper.buildCookieHeader();
+    let signed: Record<string, string> = await WbiSigner.signParams({
+      'host_mid': mid.toString(),
+      'offset': offset
+    });
+    let response = await TaskManager.getInstance().requestSpaceDynamicFeed(cookie, mid, offset,
+      signed['w_rid'] ?? '', signed['wts'] ?? '');
+    if (response.code == -1) {
+      BLog.e("requestSpaceDynamics err=" + response.message);
+      return new DynamicFeedResult(false, false, false, '');
+    }
+    if (response.result == null) {
+      return new DynamicFeedResult(false, false, false, '');
+    }
+    let bizCode: number = response.result.code;
+    if (bizCode == -101) {
+      BLog.w("requestSpaceDynamics login expired");
+      return new DynamicFeedResult(false, true, false, '');
+    }
+    if (bizCode != 0 || response.result.data == null) {
+      BLog.e("requestSpaceDynamics biz err, code=" + bizCode);
+      return new DynamicFeedResult(false, false, false, '');
+    }
+    let data = response.result.data;
+    let items: DynamicItem[] = data.items ?? [];
+    BLog.d("requestSpaceDynamics page items=" + items.length
+      + ", has_more=" + (data.has_more ?? false));
+    let source = DataSourceManager.getSpaceDynamicSource(mid.toString());
+    if (isRefresh) {
+      source.setData(items);
+    } else {
+      // 追加时按 id_str 去重，避免游标重叠导致重复条目
+      let existingIds: Set<string> = new Set<string>();
+      source.getAllData().forEach((item: DynamicItem) => {
+        existingIds.add(item.id_str);
+      });
+      let newItems: DynamicItem[] = [];
+      items.forEach((item: DynamicItem) => {
+        if (!existingIds.has(item.id_str)) {
+          newItems.push(item);
+        }
+      });
+      source.addAllData(newItems);
+    }
+    return new DynamicFeedResult(true, false, data.has_more ?? false, data.offset ?? '');
+  }
+
+  /**
    * 拉取用户空间资料并组装 SpaceUserProfile：
    * acc/info（WBI 对 {mid} 签名）提供资料；card 接口提供关注/粉丝/获赞/投稿数；
    * acc/info 失败时以 card 字段兜底（profileLoaded=false，签名/等级占位）；
