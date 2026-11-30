@@ -15,6 +15,7 @@ import { BaseVideo } from './../../model/response/Response';
 import { TagArchiveTag } from './../../model/response/TagArchiveResponse';
 import { RichString, RichStringType, StringUtil } from './../../utils/StringUtil';
 import { NavHelper } from './../../utils/NavHelper';
+import { theme } from '../../theme/ThemeManager';
 import router from '@ohos.router';
 
 /** 简介折叠判定阈值（字符数启发式：不低于该值的长简介显示展开/收起按钮，同 DynamicTextView 先例） */
@@ -49,16 +50,16 @@ export struct VideoInfoView {
         Column() {
           Text(this.vInfo.owner.name).fontSize(14)
           Row() {
-            Text(`${this.fansCount>10000?(this.fansCount/10000).toFixed(1):this.fansCount}`).fontSize(10).fontColor(Color.Gray)
+            Text(`${this.fansCount>10000?(this.fansCount/10000).toFixed(1):this.fansCount}`).fontSize(10).fontColor(theme.textTertiary)
             if(this.fansCount > 10000) {
-              Text($r("app.string.unit_million")).fontSize(10).fontColor(Color.Gray)
+              Text($r("app.string.unit_million")).fontSize(10).fontColor(theme.textTertiary)
             }
-            Text($r("app.string.fans")).fontSize(10).fontColor(Color.Gray)
-            Text(`${this.archiveCount>10000?(this.archiveCount/10000).toFixed(1):this.archiveCount}`).fontSize(10).margin({ left: 8 }).fontColor(Color.Gray)
+            Text($r("app.string.fans")).fontSize(10).fontColor(theme.textTertiary)
+            Text(`${this.archiveCount>10000?(this.archiveCount/10000).toFixed(1):this.archiveCount}`).fontSize(10).margin({ left: 8 }).fontColor(theme.textTertiary)
             if(this.archiveCount > 10000) {
-              Text($r("app.string.unit_million")).fontSize(10).fontColor(Color.Gray)
+              Text($r("app.string.unit_million")).fontSize(10).fontColor(theme.textTertiary)
             }
-            Text($r('app.string.video')).fontSize(10).fontColor(Color.Gray)
+            Text($r('app.string.video')).fontSize(10).fontColor(theme.textTertiary)
           }
         }.margin({ left: 12 }).alignItems(HorizontalAlign.Start)
         .onClick(() => {
@@ -68,7 +69,7 @@ export struct VideoInfoView {
 
         Blank()
         if(this.isFollowing){
-          Button($r('app.string.subscribed')).height(24).fontSize(16).backgroundColor(Color.Gray)
+          Button($r('app.string.subscribed')).height(24).fontSize(16).backgroundColor(theme.tabInactive)
             .onClick(() => {
               this.onFollowClick();
             });
@@ -86,11 +87,11 @@ export struct VideoInfoView {
             (item: RichString) => {
               if (item.type == RichStringType.EM) {
                 Span(item.text).fontSize(16)
-                  .fontColor(Color.Blue)
+                  .fontColor(theme.brandSecondary)
                   .fontWeight(FontWeight.Medium)
               } else {
                 Span(item.text).fontSize(16)
-                  .fontColor($r('app.color.text_primary'))
+                  .fontColor(theme.textPrimary)
                   .fontWeight(FontWeight.Medium)
               }
             },
@@ -124,21 +125,21 @@ export struct VideoInfoView {
           .height(16)
         Text(StringUtil.generateCN(this.vInfo.stat.view))
           .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor(theme.textSecondary)
           .margin({ left: 4, right: 8 })
         Image($r('app.media.ic_danmakus'))
           .width(16)
           .height(16)
         Text(StringUtil.generateCN(this.vInfo.stat.danmaku))
           .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor(theme.textSecondary)
           .margin({ left: 4, right: 8 })
         // 部分入口（历史/稍后再看/收藏等 EmptyBaseVideo 构造）不透传 pubdate（默认 0），
         // 无发布时间时隐藏该行，避免显示 1970-01-01
         if (this.vInfo.pubdate > 0) {
           Text(StringUtil.dateFormat(new Date(this.vInfo.pubdate * 1000), "yyyy年MM月dd日 HH:mm"))
             .fontSize(11)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor(theme.textSecondary)
         }
       }.width('100%').justifyContent(FlexAlign.Start)
 
@@ -147,7 +148,7 @@ export struct VideoInfoView {
           Row() {
             Text(this.vInfo.bvid)
               .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
+              .fontColor(theme.textSecondary)
           }.width('100%').justifyContent(FlexAlign.Start)
           .padding({ top: 8 })
         }
@@ -157,7 +158,7 @@ export struct VideoInfoView {
         Column() {
           Text(this.vInfo.desc ?? '')
             .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor(theme.textSecondary)
             .width('100%')
             .textAlign(TextAlign.Start)
             .maxLines(this.isDescExpanded ? 100 : 4)
@@ -165,7 +166,7 @@ export struct VideoInfoView {
           if (this.isDescTooLong()) {
             Text(this.isDescExpanded ? '收起' : '展开')
               .fontSize(12)
-              .fontColor('#1698CE')
+              .fontColor(theme.brandSecondary)
               .margin({ top: 4 })
               .onClick(() => {
                 this.isDescExpanded = !this.isDescExpanded;
@@ -181,8 +182,8 @@ export struct VideoInfoView {
           ForEach(this.tags, (tag: TagArchiveTag) => {
             Text(tag.tag_name)
               .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
-              .backgroundColor('#f5f5f5')
+              .fontColor(theme.textSecondary)
+              .backgroundColor(theme.surfaceSoft)
               .borderRadius(4)
               .padding({ left: 8, right: 8, top: 4, bottom: 4 })
               .margin({ right: 4, bottom: 4 })

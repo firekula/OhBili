@@ -14,6 +14,7 @@ import { ResUtils } from './../../utils/ResUtils';
 import { StringUtil } from './../../utils/StringUtil';
 import { LoginHelper } from './../../utils/LoginHelper';
 import { NavHelper } from './../../utils/NavHelper';
+import { theme } from '../../theme/ThemeManager';
 import { ReplyTextView } from './ReplyTextView';
 
 @Component
@@ -45,7 +46,7 @@ export struct ReplyItemView {
         Row() {
           Text(this.item.member.uname)
             .fontSize(14)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(theme.textPrimary)
             .fontWeight(FontWeight.Regular)
             .maxLines(1)
             .onClick(() => {
@@ -61,13 +62,13 @@ export struct ReplyItemView {
         Row() {
           Text(StringUtil.timeStampToAgoDate(this.item.ctime))
             .fontSize(11)
-            .fontColor($r('app.color.text_faint'))
+            .fontColor(theme.textFaint)
             .height(20)
           if (this.item.reply_control != null && this.item.reply_control.location != null
             && this.item.reply_control.location.length > 0) {
             Text("IP属地:" + this.item.reply_control.location)
               .fontSize(11)
-              .fontColor($r('app.color.text_faint'))
+              .fontColor(theme.textFaint)
               .height(20)
               .margin({ left: 6 })
           }
@@ -78,7 +79,7 @@ export struct ReplyItemView {
           message: this.item.content.message,
           emote: this.item.content.emote,
           fontSize: 16,
-          fontColor: $r('app.color.text_primary'),
+          fontColor: theme.textPrimary,
           maxLines: this.item.content.max_line
         })
           .margin({ top: 12, bottom: 12 })
@@ -88,10 +89,10 @@ export struct ReplyItemView {
             Image($r('app.media.ic_reply_like'))
               .width(18)
               .height(18)
-              .fillColor(this.item.action === 1 ? '#fb7299' : $r('app.color.text_tertiary'))
+              .fillColor(this.item.action === 1 ? theme.brandPrimary : theme.textTertiary)
             Text(this.item.like + "")
               .fontSize(11)
-              .fontColor(this.item.action === 1 ? '#fb7299' : $r('app.color.text_faint'))
+              .fontColor(this.item.action === 1 ? theme.brandPrimary : theme.textFaint)
               .margin({ left: 4 })
           }.alignItems(VerticalAlign.Center)
           .padding({ top: 4, bottom: 4, right: 8 })
@@ -104,7 +105,7 @@ export struct ReplyItemView {
             Image($r('app.media.ic_reply_dislike'))
               .width(18)
               .height(18)
-              .fillColor(this.item.action === 2 ? '#fb7299' : $r('app.color.text_tertiary'))
+              .fillColor(this.item.action === 2 ? theme.brandPrimary : theme.textTertiary)
           }.alignItems(VerticalAlign.Center)
           .padding({ top: 4, bottom: 4, right: 8, left: 8 })
           .onClick(() => {
@@ -115,7 +116,7 @@ export struct ReplyItemView {
           Row() {
             Text("分享")
               .fontSize(11)
-              .fontColor($r('app.color.text_faint'))
+              .fontColor(theme.textFaint)
           }.alignItems(VerticalAlign.Center)
           .padding({ top: 4, bottom: 4, right: 8, left: 8 })
           .onClick(() => {
@@ -125,7 +126,7 @@ export struct ReplyItemView {
           Row() {
             Text("回复")
               .fontSize(11)
-              .fontColor($r('app.color.text_faint'))
+              .fontColor(theme.textFaint)
           }.alignItems(VerticalAlign.Center)
           .padding({ top: 4, bottom: 4, right: 8, left: 8 })
           .onClick(() => {
@@ -144,10 +145,10 @@ export struct ReplyItemView {
                     message: item.content.message,
                     emote: item.content.emote,
                     fontSize: 14,
-                    fontColor: $r('app.color.text_primary'),
+                    fontColor: theme.textPrimary,
                     maxLines: 2,
                     prefix: item.member.uname + ': ',
-                    prefixColor: '#1698CE'
+                    prefixColor: theme.brandSecondary
                   })
                 }.padding({ top: 12 })
               }, item => item.rpid + '')
@@ -156,7 +157,7 @@ export struct ReplyItemView {
             if (this.item.rcount > 0) {
               Text("共" + this.item.rcount + "条回复 >")
                 .fontSize(14)
-                .fontColor(Color.Blue)
+                .fontColor(theme.brandSecondary)
                 .width('100%')
                 .textAlign(TextAlign.Start)
                 .margin({ top: 12 })
@@ -168,7 +169,7 @@ export struct ReplyItemView {
           .width('100%')
           .padding({ left: 8, right: 8, bottom: 12 })
           .margin({ top: 8 })
-          .backgroundColor($r('app.color.surface_soft'))
+          .backgroundColor(theme.surfaceSoft)
           .borderRadius(4)
         }
 

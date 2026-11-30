@@ -23,6 +23,7 @@ import { CoinDialog } from './CoinDialog';
 import { FavFolderDialog, QualitySelectDialog } from './VideoDialogs';
 import { DataSourceManager } from './../../model/DataSourceManager';
 import { WatchLaterItem, WatchLaterResult } from './../../model/response/WatchLaterResponse';
+import { theme } from '../../theme/ThemeManager';
 
 /**
  * 视频页统一操作行（7 个图标按钮）：
@@ -73,7 +74,7 @@ export struct VideoTopBar {
         Text(StringUtil.generateCN(this.vInfo.stat.like))
           .fontSize(11)
           .maxLines(1)
-          .fontColor(this.isLiked ? '#fb7299' : '#333333')
+          .fontColor(this.isLiked ? theme.brandPrimary : theme.textPrimary)
           .margin({ top: 8 })
       }
       .layoutWeight(1)
@@ -89,7 +90,7 @@ export struct VideoTopBar {
         Text($r('app.string.dislike'))
           .fontSize(11)
           .maxLines(1)
-          .fontColor(this.isDisliked ? '#fb7299' : '#333333')
+          .fontColor(this.isDisliked ? theme.brandPrimary : theme.textPrimary)
           .margin({ top: 8 })
       }
       .layoutWeight(1)
@@ -111,7 +112,7 @@ export struct VideoTopBar {
         Text(StringUtil.generateCN(this.vInfo.stat.coin == undefined ? 0 : this.vInfo.stat.coin))
           .fontSize(11)
           .maxLines(1)
-          .fontColor(this.isCoined ? '#fb7299' : '#333333')
+          .fontColor(this.isCoined ? theme.brandPrimary : theme.textPrimary)
           .margin({ top: 8 })
       }
       .layoutWeight(1)
@@ -127,7 +128,7 @@ export struct VideoTopBar {
         Text(StringUtil.generateCN(this.vInfo.stat.favorite == undefined ? 0 : this.vInfo.stat.favorite))
           .fontSize(11)
           .maxLines(1)
-          .fontColor(this.isFav ? '#fb7299' : '#333333')
+          .fontColor(this.isFav ? theme.brandPrimary : theme.textPrimary)
           .margin({ top: 8 })
       }
       .layoutWeight(1)
@@ -143,7 +144,7 @@ export struct VideoTopBar {
         Text(StringUtil.generateCN(this.vInfo.stat.share == undefined ? 0 : this.vInfo.stat.share))
           .fontSize(11)
           .maxLines(1)
-          .fontColor('#333333')
+          .fontColor(theme.textPrimary)
           .margin({ top: 8 })
       }
       .layoutWeight(1)
@@ -156,11 +157,11 @@ export struct VideoTopBar {
         Image($r('app.media.ic_topbar_watchlater_bold'))
           .width(24)
           .height(24)
-          .fillColor(this.isWatchLater ? '#fb7299' : '#333333')
+          .fillColor(this.isWatchLater ? theme.brandPrimary : theme.textPrimary)
         Text('稍后再看')
           .fontSize(11)
           .maxLines(1)
-          .fontColor(this.isWatchLater ? '#fb7299' : '#333333')
+          .fontColor(this.isWatchLater ? theme.brandPrimary : theme.textPrimary)
           .margin({ top: 8 })
       }
       .layoutWeight(1)
@@ -176,7 +177,7 @@ export struct VideoTopBar {
         Text('缓存')
           .fontSize(11)
           .maxLines(1)
-          .fontColor('#333333')
+          .fontColor(theme.textPrimary)
           .margin({ top: 8 })
       }
       .layoutWeight(1)
@@ -429,7 +430,7 @@ export struct VideoTopBar {
           },
           secondaryButton: {
             value: '开始缓存',
-            fontColor: '#fb7299',
+            fontColor: theme.brandPrimary,
             action: () => {
               this.enqueueCacheTask(cid, qn, qualityDesc, url, size);
             }

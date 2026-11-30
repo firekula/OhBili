@@ -12,6 +12,7 @@
 
 import { ApiManager } from '../../network/ApiManager';
 import { NavHelper } from '../../utils/NavHelper';
+import { theme } from '../../theme/ThemeManager';
 
 /**
  * 投币弹窗：选择 1/2 枚硬币 + 可选"同时点赞"，确认后 coinVideo 提交；
@@ -32,7 +33,7 @@ export struct CoinDialog {
     Column() {
       Text('给这个视频投个币吧')
         .fontSize(16)
-        .fontColor($r('app.color.text_primary'))
+        .fontColor(theme.textPrimary)
         .fontWeight(FontWeight.Medium)
         .margin({ top: 20, bottom: 16 })
 
@@ -45,7 +46,7 @@ export struct CoinDialog {
       Row() {
         Checkbox()
           .select(this.selectLike)
-          .selectedColor('#fb7299')
+          .selectedColor(theme.brandPrimary)
           .width(18)
           .height(18)
           .onChange((value: boolean) => {
@@ -53,7 +54,7 @@ export struct CoinDialog {
           })
         Text('同时点赞视频')
           .fontSize(13)
-          .fontColor($r('app.color.text_mid'))
+          .fontColor(theme.textMid)
           .margin({ left: 8 })
       }
       .alignItems(VerticalAlign.Center)
@@ -62,7 +63,7 @@ export struct CoinDialog {
       Row() {
         Text('取消')
           .fontSize(15)
-          .fontColor($r('app.color.text_mid'))
+          .fontColor(theme.textMid)
           .layoutWeight(1)
           .textAlign(TextAlign.Center)
           .padding({ top: 12, bottom: 12 })
@@ -72,7 +73,7 @@ export struct CoinDialog {
         Divider().vertical(true).height(24)
         Text(this.sending ? '投币中...' : '投币')
           .fontSize(15)
-          .fontColor('#fb7299')
+          .fontColor(theme.brandPrimary)
           .layoutWeight(1)
           .textAlign(TextAlign.Center)
           .padding({ top: 12, bottom: 12 })
@@ -84,7 +85,7 @@ export struct CoinDialog {
     }
     .width('92%')
     .borderRadius(16)
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surfaceElevated)
     .padding({ left: 16, right: 16, bottom: 8 })
   }
 
@@ -96,19 +97,19 @@ export struct CoinDialog {
     Column() {
       Text(count == 1 ? '①' : '②')
         .fontSize(28)
-        .fontColor(this.multiply == count ? '#fb7299' : $r('app.color.text_tertiary'))
+        .fontColor(this.multiply == count ? theme.brandPrimary : theme.textTertiary)
       Text(count == 1 ? '投一枚' : '投两枚')
         .fontSize(12)
-        .fontColor(this.multiply == count ? '#fb7299' : $r('app.color.text_secondary'))
+        .fontColor(this.multiply == count ? theme.brandPrimary : theme.textSecondary)
         .margin({ top: 4 })
     }
     .width(96)
     .padding({ top: 14, bottom: 12 })
     .borderRadius(12)
-    .backgroundColor($r('app.color.surface_soft'))
+    .backgroundColor(theme.surfaceSoft)
     .border({
       width: this.multiply == count ? 1.5 : 0,
-      color: '#fb7299'
+      color: theme.brandPrimary
     })
     .onClick(() => {
       this.multiply = count;

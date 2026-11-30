@@ -16,6 +16,7 @@ import { ImageKnifeComponent, ImageKnifeOption, ScaleType,
 import { BaseVideo } from './../../model/response/Response'
 import { BLog } from './../../utils/BLog'
 import { StringUtil } from './../../utils/StringUtil'
+import { theme } from '../../theme/ThemeManager'
 
 @Component
 export struct RecommendItemView {
@@ -38,8 +39,8 @@ export struct RecommendItemView {
       })
       .bindContextMenu(this.DislikeMenuBuilder(), ResponseType.LongPress)
       .borderRadius(4)
-      .backgroundColor($r('app.color.surface'))
-      .shadow({radius: 3, color: "#ff6d6d6d"})
+      .backgroundColor(theme.surface)
+      .shadow({radius: 3, color: theme.mask})
     } else {
       Column() {
         this.CardContent()
@@ -48,8 +49,8 @@ export struct RecommendItemView {
         this.goVideo()
       })
       .borderRadius(4)
-      .backgroundColor($r('app.color.surface'))
-      .shadow({radius: 3, color: "#ff6d6d6d"})
+      .backgroundColor(theme.surface)
+      .shadow({radius: 3, color: theme.mask})
     }
   }
 
@@ -69,21 +70,21 @@ export struct RecommendItemView {
           .height(16)
         Text(StringUtil.generateCN(this.item.stat.view))
           .fontSize(11)
-          .fontColor(Color.White)
+          .fontColor('#FFFFFF')
           .margin({ left: 4, right: 8 })
         Image($r('app.media.ic_danmakus_white'))
           .width(16)
           .height(16)
         Text(this.item.stat.danmaku + "")
           .fontSize(11)
-          .fontColor(Color.White)
+          .fontColor('#FFFFFF')
           .margin({ left: 4, right: 8 })
         Blank()
         Text(StringUtil.stringForTime(<number>this.item.duration * 1000))
           .fontSize(11)
-          .fontColor(Color.White)
+          .fontColor('#FFFFFF')
       }.width('100%').padding(4).linearGradient({
-        colors: [["#00000000", 0.0], ["#aa000000", 1.0]]
+        colors: [["#00000000", 0.0], [theme.playerControlBg, 1.0]]
       })
       if (this.showDislikeMenu) {
         // 右上角「⋮」不感兴趣按钮：点击弹出与长按同款菜单；
@@ -93,11 +94,11 @@ export struct RecommendItemView {
           Blank()
           Text('⋮')
             .fontSize(18)
-            .fontColor(Color.White)
+            .fontColor('#FFFFFF')
             .width(24)
             .height(24)
             .borderRadius(12)
-            .backgroundColor('#66000000')
+            .backgroundColor(theme.playerControlBg)
             .bindMenu(this.DislikeMenuBuilder())
         }
         .width('100%')
@@ -112,7 +113,7 @@ export struct RecommendItemView {
 
     Text(this.item.title)
       .fontSize(14)
-      .fontColor($r('app.color.text_primary'))
+      .fontColor(theme.textPrimary)
       .fontWeight(FontWeight.Regular)
       .height(48)
       .width('100%')
@@ -128,7 +129,7 @@ export struct RecommendItemView {
       Text(this.item.owner.name)
         .maxLines(1)
         .fontSize(12)
-        .fontColor($r('app.color.text_faint'))
+        .fontColor(theme.textFaint)
         .height(30)
         .width('100%')
     }
@@ -166,7 +167,7 @@ export struct RecommendItemView {
         placeholderScaleType: ScaleType.CENTER_CROP,
         errorholderSrc: $r('app.media.img_load_fail_place_holder'),
         errorholderSrcScaleType: ScaleType.CENTER_CROP,
-        drawLifeCycle:ImageKnifeDrawFactory.createRoundLifeCycle(0, "#ffffff", 8)
+        drawLifeCycle:ImageKnifeDrawFactory.createRoundLifeCycle(0, theme.surface, 8)
       };
     return imageKnifeOption;
   }
