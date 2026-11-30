@@ -60,6 +60,8 @@ struct UserSpace {
   @State dynLoading: boolean = true;
   /** 动态分栏首屏失败（自动重试已耗尽） */
   @State dynFailed: boolean = false;
+  /** 动态分栏登录失效（业务码 -101）：直接置失效态，不进退避重试链 */
+  @State dynLoginExpired: boolean = false;
   /** 动态是否还有更多 */
   @State dynHasMore: boolean = true;
   /** 动态下拉刷新进行中（Refresh 组件状态） */
@@ -84,8 +86,11 @@ struct UserSpace {
       this.refreshRelationAttr();
     }
     this.loadData();
-    // 动态分栏首屏随页面预载（仿 Moments 预取两标签），切入即达
-    this.loadFirstDynamics();
+    // 已登录才预载动态首屏（feed/space 需登录，仿 Moments 预取门槛）：
+    // 未登录不预载，切到动态分栏时按需加载（Tabs.onChange），-101 走登录失效态
+    if (loggedIn) {
+      this.loadFirstDynamics();
+    }
   }
 
   aboutToDisappear() {
@@ -227,6 +232,19 @@ struct UserSpace {
                         .fontSize(14)
                         .fontColor($r('app.color.text_secondary'))
                         .margin({ top: 12 })
+                    } else if (this.dynLoginExpired) {
+                      // 登录失效（-101）：引导重新登录，不进退避重试链（仿 Moments）
+                      Text("登录已失效").fontSize(14).fontColor($r('app.color.text_secondary'))
+                      Text("请重新登录后查看动态")
+                        .fontSize(14)
+                        .fontColor($r('app.color.text_secondary'))
+                        .margin({ top: 8 })
+                      Button("重新登录")
+                        .width(160)
+                        .margin({ top: 12 })
+                        .onClick(() => {
+                          router.pushUrl({ url: "pages/Login" })
+                        })
                     } else if (this.dynFailed) {
                       // 动态首屏失败（自动重试已耗尽）：展示失败提示，下拉刷新重试
                       Text("动态加载失败").fontSize(14).fontColor($r('app.color.text_secondary'))
@@ -283,6 +301,10 @@ struct UserSpace {
         .onChange((index: number) => {
           // 左右滑动内容区同步分栏下标（SlideTabBar 经 spaceTab 联动动画）
           this.spaceTab = index;
+          // 未预载（未登录进页）时切入动态分栏按需加载首屏
+          if (index == 1 && !this.dynLoadedOnce) {
+            this.loadFirstDynamics();
+          }
         })
       }
     }.width('100%').height('100%').backgroundColor($r('app.color.page_bg'))
@@ -569,8 +591,15 @@ struct UserSpace {
     if (result.success) {
       this.dynLoading = false;
       this.dynFailed = false;
+      this.dynLoginExpired = false;
       this.dynHasMore = result.hasMore;
       this.dynOffset = result.nextOffset;
+      return;
+    }
+    if (result.loginExpired) {
+      // 登录失效（-101）：直接置失效态，不进退避重试链（与 Moments 一致）
+      this.dynLoading = false;
+      this.dynLoginExpired = true;
       return;
     }
     // 失败走自动退避重试链（与投稿一致）
@@ -610,8 +639,15 @@ struct UserSpace {
           if (result.success) {
             this.dynLoading = false;
             this.dynFailed = false;
+            this.dynLoginExpired = false;
             this.dynHasMore = result.hasMore;
             this.dynOffset = result.nextOffset;
+            return;
+          }
+          if (result.loginExpired) {
+            // 重试途中登录失效：终止退避链，置失效态
+            this.dynLoading = false;
+            this.dynLoginExpired = true;
             return;
           }
           this.retryDynamicsWithBackoff(attempt + 1);
@@ -633,8 +669,15 @@ struct UserSpace {
       if (result.success) {
         this.dynLoading = false;
         this.dynFailed = false;
+        this.dynLoginExpired = false;
         this.dynHasMore = result.hasMore;
         this.dynOffset = result.nextOffset;
+        return;
+      }
+      if (result.loginExpired) {
+        // 登录失效（-101）：置失效态引导重新登录，不进退避重试链
+        this.dynLoading = false;
+        this.dynLoginExpired = true;
         return;
       }
       this.startDynamicRetry();
