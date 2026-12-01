@@ -11,6 +11,7 @@
  */
 
 import router from '@ohos.router';
+import { theme } from '@ohos/common';
 
 /**
  * 全屏图片预览页：黑底 Swiper（初始下标）+ Image(Contain)，
@@ -45,7 +46,7 @@ struct Gallery {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(Color.Black)
+    .backgroundColor(theme.playerBg)
     .onClick(() => {
       router.back();
     })

@@ -11,6 +11,7 @@
  */
 
 import { ReplyEmote } from './../../model/response/ReplyResponse';
+import { theme } from '../../theme/ThemeManager';
 
 /** 富文本分段：text 段或 emote 图片段（二选一，emoteUrl 非空为图片段） */
 export interface ReplyTextSegment {
@@ -84,19 +85,21 @@ export struct ReplyTextView {
   private message: string = '';
   private emote: Record<string, ReplyEmote> | null = null;
   private fontSize: number = 16;
-  private fontColor: ResourceColor = $r('app.color.text_primary');
+  /** 文字颜色，未传时用主题 textPrimary（渲染期取值，切皮肤即时变色） */
+  private fontColor?: ResourceColor;
   /** 最大行数（0 = 不限） */
   private maxLines: number = 0;
   /** 前缀文本（楼中楼预览的用户名等），与前缀颜色配对使用 */
   private prefix: string = '';
-  private prefixColor: ResourceColor = $r('app.color.text_primary');
+  /** 前缀颜色，未传时用主题 textPrimary（渲染期取值，切皮肤即时变色） */
+  private prefixColor?: ResourceColor;
 
   build() {
     Text() {
       if (this.prefix.length > 0) {
         Span(this.prefix)
           .fontSize(this.fontSize)
-          .fontColor(this.prefixColor)
+          .fontColor(this.prefixColor ?? theme.textPrimary)
       }
       ForEach(ReplyTextParser.parse(this.message, this.emote), (seg: ReplyTextSegment) => {
         if (seg.emoteUrl.length > 0) {
@@ -107,12 +110,12 @@ export struct ReplyTextView {
         } else {
           Span(seg.text)
             .fontSize(this.fontSize)
-            .fontColor(this.fontColor)
+            .fontColor(this.fontColor ?? theme.textPrimary)
         }
       }, (seg: ReplyTextSegment) => seg.key + '_' + seg.text)
     }
     .fontSize(this.fontSize)
-    .fontColor(this.fontColor)
+    .fontColor(this.fontColor ?? theme.textPrimary)
     .width('100%')
     .textAlign(TextAlign.Start)
     .maxLines(this.maxLines > 0 ? this.maxLines : 100)

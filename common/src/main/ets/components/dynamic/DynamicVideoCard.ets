@@ -15,6 +15,7 @@ import { MajorArchive, ModuleAuthor, parseDurationTextToSeconds,
   parseCountTextToNumber } from '../../model/response/DynamicFeedResponse';
 import { BaseVideo, EmptyBaseVideo, EmptyStat, Owner, Stat } from '../../model/response/Response';
 import { StringUtil } from '../../utils/StringUtil';
+import { theme } from '../../theme/ThemeManager';
 
 /**
  * 视频投稿动态卡片：封面 16:9 + 时长角标 + 标题 + 播放/弹幕数；
@@ -36,8 +37,8 @@ export struct DynamicVideoCard {
         if (this.archive.duration_text != null && this.archive.duration_text !== '') {
           Text(this.archive.duration_text)
             .fontSize(10)
-            .fontColor(Color.White)
-            .backgroundColor('#99000000')
+            .fontColor('#FFFFFF')
+            .backgroundColor(theme.playerControlBg)
             .borderRadius(2)
             .padding({ left: 4, right: 4, top: 1, bottom: 1 })
             .margin(4)
@@ -50,7 +51,7 @@ export struct DynamicVideoCard {
 
       Text(this.archive.title ?? '')
         .fontSize(14)
-        .fontColor($r('app.color.text_primary'))
+        .fontColor(theme.textPrimary)
         .fontWeight(FontWeight.Medium)
         .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -64,14 +65,14 @@ export struct DynamicVideoCard {
           .height(14)
         Text(StringUtil.generateCN(this.viewCount()))
           .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor(theme.textSecondary)
           .margin({ left: 3, right: 10 })
         Image($r('app.media.ic_danmakus'))
           .width(14)
           .height(14)
         Text(StringUtil.generateCN(this.danmakuCount()))
           .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor(theme.textSecondary)
           .margin({ left: 3 })
       }
       .margin({ top: 4 })
@@ -79,7 +80,7 @@ export struct DynamicVideoCard {
     }
     .width('100%')
     .borderRadius(4)
-    .backgroundColor($r('app.color.surface_soft'))
+    .backgroundColor(theme.surfaceSoft)
     .padding(8)
     .onClick(() => {
       router.pushUrl({ url: 'pages/Video', params: { vInfo: this.buildBaseVideo() } });

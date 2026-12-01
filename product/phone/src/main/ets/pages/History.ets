@@ -13,7 +13,7 @@
 import router from '@ohos.router';
 import { ApiManager, BaseVideo, DataSourceManager, EmptyBaseVideo,
   EmptyStat, HistoryDataSource, HistoryItem, HistoryResult, isPlayableHistoryItem,
-  Owner, Stat, StringUtil } from '@ohos/common';
+  Owner, Stat, StringUtil, theme } from '@ohos/common';
 
 /** 历史记录每页项数 */
 let HISTORY_PAGE_SIZE: number = 20;
@@ -63,8 +63,8 @@ struct History {
       if (!this.loginState) {
         // 未登录：页内登录引导，不发起历史请求
         Column() {
-          Text("你还未登录").fontSize(16).fontColor($r('app.color.text_primary')).fontWeight(FontWeight.Medium).margin({ top: 48 })
-          Text("登录账号，查看你的历史记录").fontSize(15).fontColor($r('app.color.text_secondary')).margin({ top: 16 })
+          Text("你还未登录").fontSize(16).fontColor(theme.textPrimary).fontWeight(FontWeight.Medium).margin({ top: 48 })
+          Text("登录账号，查看你的历史记录").fontSize(15).fontColor(theme.textSecondary).margin({ top: 16 })
           Button("登录").width(240).margin({ top: 16 }).onClick(() => {
             router.pushUrl({ url: "pages/Login" })
           })
@@ -79,7 +79,7 @@ struct History {
             .height(36)
           Text("加载中...")
             .fontSize(14)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor(theme.textSecondary)
             .margin({ top: 12 })
         }
         .width('100%')
@@ -87,8 +87,8 @@ struct History {
         .justifyContent(FlexAlign.Center)
       } else if (this.state == LoadState.Error) {
         Column() {
-          Text("历史记录加载失败").fontSize(16).fontColor($r('app.color.text_primary')).fontWeight(FontWeight.Medium)
-          Text("登录已失效或网络异常，请重试").fontSize(14).fontColor($r('app.color.text_secondary')).margin({ top: 12 })
+          Text("历史记录加载失败").fontSize(16).fontColor(theme.textPrimary).fontWeight(FontWeight.Medium)
+          Text("登录已失效或网络异常，请重试").fontSize(14).fontColor(theme.textSecondary).margin({ top: 12 })
           Button("重试").width(240).margin({ top: 16 }).onClick(() => {
             this.loadFirst();
           })
@@ -99,8 +99,8 @@ struct History {
       } else if (this.source().totalCount() == 0) {
         // 空态（无历史或已清空）
         Column() {
-          Text("暂无历史记录").fontSize(16).fontColor($r('app.color.text_primary')).fontWeight(FontWeight.Medium).margin({ top: 48 })
-          Text("快去看点视频吧").fontSize(14).fontColor($r('app.color.text_secondary')).margin({ top: 12 })
+          Text("暂无历史记录").fontSize(16).fontColor(theme.textPrimary).fontWeight(FontWeight.Medium).margin({ top: 48 })
+          Text("快去看点视频吧").fontSize(14).fontColor(theme.textSecondary).margin({ top: 12 })
         }
         .width('100%')
         .layoutWeight(1)
@@ -117,7 +117,7 @@ struct History {
               ListItem() {
                 Text("没有更多了")
                   .fontSize(12)
-                  .fontColor($r('app.color.text_tertiary'))
+                  .fontColor(theme.textTertiary)
                   .margin({ top: 4, bottom: 4 })
               }
             }
@@ -136,7 +136,7 @@ struct History {
         .width('100%')
         .layoutWeight(1)
       }
-    }.width('100%').height('100%').backgroundColor($r('app.color.page_bg'))
+    }.width('100%').height('100%').backgroundColor(theme.pageBg)
   }
 
   /**
@@ -155,14 +155,14 @@ struct History {
         })
       Text("历史记录")
         .fontSize(16)
-        .fontColor($r('app.color.text_primary'))
+        .fontColor(theme.textPrimary)
         .fontWeight(FontWeight.Medium)
         .padding({ left: 12, right: 12 })
       Blank()
       if (this.loginState && this.source().totalCount() > 0) {
-        Text("清空")
-          .fontSize(14)
-          .fontColor('#fb7299')
+          Text("清空")
+            .fontSize(14)
+            .fontColor(theme.danger)
           .padding({ left: 16, right: 16, top: 8, bottom: 8 })
           .onClick(() => {
             this.confirmClear();
@@ -171,8 +171,8 @@ struct History {
     }
     .width('100%')
     .height(48)
-    .border({ width: { bottom: 0.5 }, color: $r('app.color.border') })
-    .backgroundColor($r('app.color.surface'))
+    .border({ width: { bottom: 0.5 }, color: theme.border })
+    .backgroundColor(theme.surface)
   }
 
   /**
@@ -188,13 +188,13 @@ struct History {
           .height(84)
           .borderRadius(6)
           .objectFit(ImageFit.Cover)
-          .backgroundColor($r('app.color.border'))
+          .backgroundColor(theme.border)
         if (!isPlayableHistoryItem(item)) {
           // 非视频类型角标（番剧/影视/直播回放等）
           Text(this.itemBadge(item))
             .fontSize(10)
-            .fontColor(Color.White)
-            .backgroundColor('#99000000')
+            .fontColor('#FFFFFF')
+            .backgroundColor(theme.playerControlBg)
             .borderRadius(4)
             .padding({ left: 6, right: 6, top: 2, bottom: 2 })
             .position({ x: 6, y: 6 })
@@ -203,8 +203,8 @@ struct History {
           // 进度遮罩文案
           Text(this.progressText(item))
             .fontSize(10)
-            .fontColor(Color.White)
-            .backgroundColor('#99000000')
+            .fontColor('#FFFFFF')
+            .backgroundColor(theme.playerControlBg)
             .borderRadius(4)
             .padding({ left: 4, right: 4, top: 1, bottom: 1 })
             .position({ x: 6, y: 84 - 18 })
@@ -216,19 +216,19 @@ struct History {
       Column() {
         Text(item.title ?? '')
           .fontSize(14)
-          .fontColor(isPlayableHistoryItem(item) ? $r('app.color.text_primary') : $r('app.color.text_tertiary'))
+          .fontColor(isPlayableHistoryItem(item) ? theme.textPrimary : theme.textTertiary)
           .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .textAlign(TextAlign.Start)
         Blank()
         Text(item.author_name ?? '')
           .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor(theme.textSecondary)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(this.viewTimeText(item))
           .fontSize(11)
-          .fontColor($r('app.color.text_tertiary'))
+          .fontColor(theme.textTertiary)
           .margin({ top: 4 })
       }
       .layoutWeight(1)
@@ -239,7 +239,7 @@ struct History {
       if (isPlayableHistoryItem(item)) {
         Text("删除")
           .fontSize(12)
-          .fontColor($r('app.color.text_tertiary'))
+          .fontColor(theme.textTertiary)
           .padding({ left: 8, right: 4, top: 8, bottom: 8 })
           .onClick(() => {
             this.confirmDelete(item, index);
@@ -249,7 +249,7 @@ struct History {
     .width('100%')
     .padding(10)
     .borderRadius(8)
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surface)
     .alignItems(VerticalAlign.Center)
     .onClick(() => {
       this.onItemClick(item);
@@ -377,7 +377,7 @@ struct History {
       },
       secondaryButton: {
         value: '删除',
-        fontColor: '#fb7299',
+        fontColor: theme.danger,
         action: () => {
           this.doDelete(kid, index);
         }
@@ -411,7 +411,7 @@ struct History {
       },
       secondaryButton: {
         value: '清空',
-        fontColor: '#fb7299',
+        fontColor: theme.danger,
         action: () => {
           this.doClear();
         }

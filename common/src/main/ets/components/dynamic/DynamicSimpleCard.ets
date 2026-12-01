@@ -11,6 +11,7 @@
  */
 
 import promptAction from '@ohos.promptAction';
+import { theme } from '../../theme/ThemeManager';
 
 /**
  * 长尾类型（专栏/番剧/合集/直播等）降级卡片：
@@ -40,7 +41,7 @@ export struct DynamicSimpleCard {
       Column() {
         Text(this.title != null && this.title !== '' ? this.title : this.desc)
           .fontSize(14)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
@@ -48,9 +49,9 @@ export struct DynamicSimpleCard {
         if (this.typeName != null && this.typeName !== '') {
           Text(this.typeName)
             .fontSize(10)
-            .fontColor($r('app.color.text_tertiary'))
+            .fontColor(theme.textTertiary)
             .borderRadius(3)
-            .border({ width: 0.5, color: $r('app.color.border') })
+            .border({ width: 0.5, color: theme.border })
             .padding({ left: 5, right: 5, top: 1, bottom: 1 })
             .margin({ top: 5 })
         }
@@ -62,7 +63,7 @@ export struct DynamicSimpleCard {
     .width('100%')
     .padding(8)
     .borderRadius(6)
-    .backgroundColor($r('app.color.surface_soft'))
+    .backgroundColor(theme.surfaceSoft)
     .alignItems(VerticalAlign.Center)
     .onClick(() => {
       promptAction.showToast({

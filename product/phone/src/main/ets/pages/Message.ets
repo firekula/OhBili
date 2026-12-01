@@ -26,7 +26,8 @@ import {
   SessionInfo,
   SessionListResponse,
   StringUtil,
-  SysNoticeResponse
+  SysNoticeResponse,
+  theme
 } from '@ohos/common';
 
 /** 子页签索引 */
@@ -433,9 +434,9 @@ struct MessagePage {
     Text(title)
       .fontSize(15)
       .fontWeight(this.mCurrentTab === index ? FontWeight.Medium : FontWeight.Normal)
-      .fontColor(this.mCurrentTab === index ? '#1698CE' : $r('app.color.text_secondary'))
+      .fontColor(this.mCurrentTab === index ? theme.brandSecondary : theme.textSecondary)
       .padding({ left: 10, right: 10, top: 8, bottom: 8 })
-      .border({ width: { bottom: this.mCurrentTab === index ? 2 : 0 }, color: '#1698CE' })
+      .border({ width: { bottom: this.mCurrentTab === index ? 2 : 0 }, color: theme.brandSecondary })
       .onClick(() => {
         this.switchTab(index);
       })
@@ -449,7 +450,7 @@ struct MessagePage {
           if (this.currentError().length > 0) {
             Text(this.currentError())
               .fontSize(14)
-              .fontColor($r('app.color.text_secondary'))
+              .fontColor(theme.textSecondary)
               .textAlign(TextAlign.Center)
               .padding({ left: 32, right: 32 })
             Button('重试')
@@ -463,7 +464,7 @@ struct MessagePage {
           } else {
             Text('暂无消息')
               .fontSize(14)
-              .fontColor($r('app.color.text_secondary'))
+              .fontColor(theme.textSecondary)
           }
         } else {
           LoadingProgress().width(36).height(36)
@@ -486,14 +487,14 @@ struct MessagePage {
                 Row() {
                   Text(entry.title)
                     .fontSize(14)
-                    .fontColor($r('app.color.text_primary'))
+                    .fontColor(theme.textPrimary)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .layoutWeight(1)
                   if (entry.time > 0) {
                     Text(StringUtil.timeStampToAgoDate(entry.time))
                       .fontSize(11)
-                      .fontColor($r('app.color.text_faint'))
+                      .fontColor(theme.textFaint)
                       .margin({ left: 8 })
                   }
                 }
@@ -503,7 +504,7 @@ struct MessagePage {
                 if (entry.summary.length > 0) {
                   Text(entry.summary)
                     .fontSize(13)
-                    .fontColor($r('app.color.text_secondary'))
+                    .fontColor(theme.textSecondary)
                     .maxLines(2)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .margin({ top: 3 })
@@ -511,7 +512,7 @@ struct MessagePage {
                 if (entry.sourceTitle.length > 0) {
                   Text(entry.sourceTitle)
                     .fontSize(12)
-                    .fontColor($r('app.color.text_faint'))
+                    .fontColor(theme.textFaint)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .margin({ top: 3 })
@@ -532,7 +533,7 @@ struct MessagePage {
       }
       .width('100%')
       .height('100%')
-      .divider({ strokeWidth: 0.5, color: $r('app.color.divider'), startMargin: 66, endMargin: 16 })
+      .divider({ strokeWidth: 0.5, color: theme.divider, startMargin: 66, endMargin: 16 })
       .edgeEffect(EdgeEffect.Spring)
       .onReachEnd(() => {
         this.loadMoreCurrent();
@@ -551,7 +552,7 @@ struct MessagePage {
           if (this.mDmError.length > 0) {
             Text(this.mDmError)
               .fontSize(14)
-              .fontColor($r('app.color.text_secondary'))
+              .fontColor(theme.textSecondary)
               .textAlign(TextAlign.Center)
               .padding({ left: 32, right: 32 })
             Button('重试')
@@ -565,7 +566,7 @@ struct MessagePage {
           } else {
             Text('暂无私信')
               .fontSize(14)
-              .fontColor($r('app.color.text_secondary'))
+              .fontColor(theme.textSecondary)
           }
         } else {
           LoadingProgress().width(36).height(36)
@@ -585,7 +586,7 @@ struct MessagePage {
       }
       .width('100%')
       .height('100%')
-      .divider({ strokeWidth: 0.5, color: $r('app.color.divider'), startMargin: 66, endMargin: 16 })
+      .divider({ strokeWidth: 0.5, color: theme.divider, startMargin: 66, endMargin: 16 })
       .edgeEffect(EdgeEffect.Spring)
     }
   }
@@ -606,14 +607,14 @@ struct MessagePage {
         Row() {
           Text(this.dmDisplayName(session))
             .fontSize(14)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(theme.textPrimary)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
           if ((session.session_ts ?? 0) > 0) {
             Text(this.dmSessionTime(session))
               .fontSize(11)
-              .fontColor($r('app.color.text_faint'))
+              .fontColor(theme.textFaint)
               .margin({ left: 8 })
           }
         }
@@ -623,7 +624,7 @@ struct MessagePage {
         if (session.last_msg != null) {
           Text(extractChatText(session.last_msg))
             .fontSize(13)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor(theme.textSecondary)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .margin({ top: 3 })
@@ -636,8 +637,8 @@ struct MessagePage {
       if ((session.unread_count ?? 0) > 0) {
         Text((session.unread_count ?? 0).toString())
           .fontSize(10)
-          .fontColor(Color.White)
-          .backgroundColor('#fb7299')
+          .fontColor(theme.onBrand)
+          .backgroundColor(theme.brandPrimary)
           .borderRadius(9)
           .padding({ left: 6, right: 6, top: 2, bottom: 2 })
           .margin({ left: 8 })
@@ -718,7 +719,7 @@ struct MessagePage {
             .borderRadius(32)
           Text('登录后查看消息')
             .fontSize(15)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(theme.textPrimary)
             .margin({ top: 16 })
           Button('去登录')
             .margin({ top: 16 })
@@ -739,7 +740,7 @@ struct MessagePage {
         }
         .width('100%')
         .padding({ left: 8 })
-        .border({ width: { bottom: 0.5 }, color: $r('app.color.border') })
+        .border({ width: { bottom: 0.5 }, color: theme.border })
 
         if (this.mCurrentTab == TAB_REPLY) {
           this.messageList(this.mReplySource)
@@ -756,6 +757,6 @@ struct MessagePage {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surface)
   }
 }

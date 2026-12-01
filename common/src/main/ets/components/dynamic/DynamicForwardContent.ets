@@ -12,6 +12,7 @@
 
 import { MajorDrawItem, ModuleAuthor, ModuleDynamic } from '../../model/response/DynamicFeedResponse';
 import { NavHelper } from '../../utils/NavHelper';
+import { theme } from '../../theme/ThemeManager';
 import { DynamicVideoCard } from './DynamicVideoCard';
 import { DynamicTextView } from './DynamicTextView';
 import { DynamicDrawGrid } from './DynamicDrawGrid';
@@ -42,7 +43,7 @@ export struct DynamicForwardContent {
           // 原动态已删除/失效
           Text("原动态已失效")
             .fontSize(13)
-            .fontColor($r('app.color.text_tertiary'))
+            .fontColor(theme.textTertiary)
             .width('100%')
             .textAlign(TextAlign.Start)
         } else {
@@ -59,7 +60,7 @@ export struct DynamicForwardContent {
                 })
               Text(this.origAuthor.name ?? '')
                 .fontSize(12)
-                .fontColor($r('app.color.text_mid'))
+                .fontColor(theme.textMid)
                 .maxLines(1)
                 .margin({ left: 6 })
                 .layoutWeight(1)
@@ -77,7 +78,7 @@ export struct DynamicForwardContent {
       .width('100%')
       .padding(8)
       .borderRadius(6)
-      .backgroundColor($r('app.color.surface_soft'))
+      .backgroundColor(theme.surfaceSoft)
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
@@ -120,7 +121,7 @@ export struct DynamicForwardContent {
     } else {
       Text("原动态已失效")
         .fontSize(13)
-        .fontColor($r('app.color.text_tertiary'))
+        .fontColor(theme.textTertiary)
         .width('100%')
         .textAlign(TextAlign.Start)
     }

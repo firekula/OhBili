@@ -27,6 +27,7 @@ import { BLog } from '@ohos/common';
 import { ArchiveStatResponse } from '@ohos/common';
 import { PlayerView } from '@ohos/common';
 import { SlideTabBar } from '@ohos/common';
+import { theme } from '@ohos/common';
 
 @Entry
 @Component
@@ -292,7 +293,8 @@ struct VideoPlayer {
       }
       this.immersiveApplied = true;
       // 视频页沉浸式：窗口全屏布局 + 透明系统栏，系统栏显示/隐藏不再引起窗口尺寸跳变
-      WindowManager.setLayoutFullScreen(true, '#00000000', '#ffffff', '#00000000', '#182431');
+      WindowManager.setLayoutFullScreen(true, WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE,
+        WindowManager.COLOR_TRANSPARENT, theme.textPrimary);
       this.statusBarPad = px2vp(WindowManager.getStatusBarAvoidHeight());
       this.navBarPad = px2vp(WindowManager.getNavBarAvoidHeight());
     }, 450);
@@ -390,7 +392,7 @@ struct VideoPlayer {
         }
         .width('100%')
         .aspectRatio(16 / 9)
-        .backgroundColor(Color.Black)
+        .backgroundColor(theme.playerBg)
       }
       if (this.isPortrait && !this.playerFullScreen) {
         if (this.replyItem != null) {
