@@ -12,6 +12,7 @@
 
 import router from '@ohos.router';
 import { RankingItem } from '@ohos/common';
+import { theme } from '@ohos/common';
 
 @Entry
 @Component
@@ -32,7 +33,7 @@ struct TopSearchPage {
         Text("bilibili热搜")
           .fontSize(32)
           .fontWeight(FontWeight.Bold)
-          .fontColor("#1698CE")
+          .fontColor(theme.brandSecondary)
           .layoutWeight(1)
           .textAlign(TextAlign.Center)
         Flex().width(18)
@@ -41,7 +42,7 @@ struct TopSearchPage {
       }.margin({ top: 12, bottom: 24 })
 
       Flex().width('100%').height(1)
-        .backgroundColor($r('app.color.divider'))
+        .backgroundColor(theme.divider)
       List() {
         ForEach(this.rankings, (item: RankingItem) => {
           ListItem() {
@@ -50,7 +51,7 @@ struct TopSearchPage {
                 .maxLines(1)
                 .fontSize(16)
                 .fontWeight(FontWeight.Bold)
-                .fontColor(Color.Gray)
+                .fontColor(theme.textTertiary)
                 .width(30)
               Text(item.keyword).maxLines(1)
                 .fontSize(16)
@@ -74,7 +75,7 @@ struct TopSearchPage {
       }
       .width('100%')
       .padding({ left: 20, right: 20 })
-      .divider(({ strokeWidth: 1, color: $r('app.color.divider') }))
+      .divider(({ strokeWidth: 1, color: theme.divider }))
       .layoutWeight(1)
     }.height('100%')
   }

@@ -14,7 +14,7 @@ import { ApiManager, BaseVideo, DataSourceManager, DynamicFeedResult, DynamicIte
   DynamicItemView, EmptyBaseVideo, NavHelper, EmptyStat, OhNavBar, Owner,
   parseDurationTextToSeconds, RecommendItemView, SlideTabBar, SpaceArcDataSource,
   SpaceArcItem, SpaceArcResult, SpaceDynamicDataSource, SpaceUserProfile, Stat,
-  StringUtil } from '@ohos/common'
+  StringUtil, theme } from '@ohos/common'
 import router from '@ohos.router';
 
 /** 页面加载状态 */
@@ -110,7 +110,7 @@ struct UserSpace {
             .height(36)
           Text("加载中...")
             .fontSize(14)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor(theme.textSecondary)
             .margin({ top: 12 })
         }
         .width('100%')
@@ -119,8 +119,8 @@ struct UserSpace {
       } else if (this.state == LoadState.Error) {
         // 用户不存在或请求失败：错误态可重试，不白屏
         Column() {
-          Text("空间加载失败").fontSize(16).fontColor($r('app.color.text_primary')).fontWeight(FontWeight.Medium)
-          Text("用户不存在或网络异常，请重试").fontSize(14).fontColor($r('app.color.text_secondary')).margin({ top: 12 })
+          Text("空间加载失败").fontSize(16).fontColor(theme.textPrimary).fontWeight(FontWeight.Medium)
+          Text("用户不存在或网络异常，请重试").fontSize(14).fontColor(theme.textSecondary).margin({ top: 12 })
           Button("重试").width(240).margin({ top: 16 }).onClick(() => {
             this.loadData();
           })
@@ -149,17 +149,17 @@ struct UserSpace {
                         .height(36)
                       Text("加载中...")
                         .fontSize(14)
-                        .fontColor($r('app.color.text_secondary'))
+                        .fontColor(theme.textSecondary)
                         .margin({ top: 12 })
                     } else if (this.arcFailed) {
                       // 投稿首屏失败（自动重试已耗尽）：资料头下展示失败提示，下拉刷新重试
-                      Text("投稿加载失败").fontSize(14).fontColor($r('app.color.text_secondary'))
+                      Text("投稿加载失败").fontSize(14).fontColor(theme.textSecondary)
                       Text("加载失败，下拉刷新重试")
                         .fontSize(14)
-                        .fontColor($r('app.color.text_secondary'))
+                        .fontColor(theme.textSecondary)
                         .margin({ top: 8 })
                     } else {
-                      Text("暂无投稿").fontSize(14).fontColor($r('app.color.text_secondary'))
+                      Text("暂无投稿").fontSize(14).fontColor(theme.textSecondary)
                     }
                   }
                   .width('100%')
@@ -196,7 +196,7 @@ struct UserSpace {
                     ListItem() {
                       Text("没有更多了")
                         .fontSize(12)
-                        .fontColor($r('app.color.text_tertiary'))
+                        .fontColor(theme.textTertiary)
                         .margin({ top: 4, bottom: 4 })
                     }
                   }
@@ -230,14 +230,14 @@ struct UserSpace {
                         .height(36)
                       Text("加载中...")
                         .fontSize(14)
-                        .fontColor($r('app.color.text_secondary'))
+                        .fontColor(theme.textSecondary)
                         .margin({ top: 12 })
                     } else if (this.dynLoginExpired) {
                       // 登录失效（-101）：引导重新登录，不进退避重试链（仿 Moments）
-                      Text("登录已失效").fontSize(14).fontColor($r('app.color.text_secondary'))
+                      Text("登录已失效").fontSize(14).fontColor(theme.textSecondary)
                       Text("请重新登录后查看动态")
                         .fontSize(14)
-                        .fontColor($r('app.color.text_secondary'))
+                        .fontColor(theme.textSecondary)
                         .margin({ top: 8 })
                       Button("重新登录")
                         .width(160)
@@ -247,13 +247,13 @@ struct UserSpace {
                         })
                     } else if (this.dynFailed) {
                       // 动态首屏失败（自动重试已耗尽）：展示失败提示，下拉刷新重试
-                      Text("动态加载失败").fontSize(14).fontColor($r('app.color.text_secondary'))
+                      Text("动态加载失败").fontSize(14).fontColor(theme.textSecondary)
                       Text("加载失败，下拉刷新重试")
                         .fontSize(14)
-                        .fontColor($r('app.color.text_secondary'))
+                        .fontColor(theme.textSecondary)
                         .margin({ top: 8 })
                     } else {
-                      Text("暂无动态").fontSize(14).fontColor($r('app.color.text_secondary'))
+                      Text("暂无动态").fontSize(14).fontColor(theme.textSecondary)
                     }
                   }
                   .width('100%')
@@ -274,7 +274,7 @@ struct UserSpace {
                     ListItem() {
                       Text("没有更多了")
                         .fontSize(12)
-                        .fontColor($r('app.color.text_tertiary'))
+                        .fontColor(theme.textTertiary)
                         .margin({ top: 4, bottom: 4 })
                     }
                   }
@@ -307,7 +307,7 @@ struct UserSpace {
           }
         })
       }
-    }.width('100%').height('100%').backgroundColor($r('app.color.page_bg'))
+    }.width('100%').height('100%').backgroundColor(theme.pageBg)
   }
 
   /**
@@ -326,22 +326,22 @@ struct UserSpace {
         Column() {
           Text(this.profileName())
             .fontSize(18)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(theme.textPrimary)
             .fontWeight(FontWeight.Medium)
             .maxLines(1)
           Row() {
             if (this.profileLevel() > 0) {
               Text('LV' + this.profileLevel())
                 .fontSize(10)
-                .fontColor(Color.White)
-                .backgroundColor('#fb7299')
+                .fontColor(theme.onBrand)
+                .backgroundColor(theme.brandPrimary)
                 .borderRadius(2)
                 .padding({ left: 4, right: 4, top: 1, bottom: 1 })
             } else {
               // 等级未返回时占位
               Text('--')
                 .fontSize(10)
-                .fontColor($r('app.color.text_tertiary'))
+                .fontColor(theme.textTertiary)
             }
           }.margin({ top: 4 })
         }
@@ -353,7 +353,7 @@ struct UserSpace {
 
       Text(this.profileSign())
         .fontSize(12)
-        .fontColor($r('app.color.text_secondary'))
+        .fontColor(theme.textSecondary)
         .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .margin({ top: 8 })
@@ -364,11 +364,11 @@ struct UserSpace {
         Column() {
           Text(StringUtil.generateCN(this.profileFollowing()))
             .fontSize(16)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(theme.textPrimary)
             .fontWeight(FontWeight.Medium)
           Text("关注")
             .fontSize(11)
-            .fontColor($r('app.color.text_tertiary'))
+            .fontColor(theme.textTertiary)
             .margin({ top: 2 })
         }.layoutWeight(1)
         .onClick(() => {
@@ -378,11 +378,11 @@ struct UserSpace {
         Column() {
           Text(StringUtil.generateCN(this.profileFollower()))
             .fontSize(16)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(theme.textPrimary)
             .fontWeight(FontWeight.Medium)
           Text("粉丝")
             .fontSize(11)
-            .fontColor($r('app.color.text_tertiary'))
+            .fontColor(theme.textTertiary)
             .margin({ top: 2 })
         }.layoutWeight(1)
         .onClick(() => {
@@ -392,11 +392,11 @@ struct UserSpace {
         Column() {
           Text(StringUtil.generateCN(this.profileLikeNum()))
             .fontSize(16)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(theme.textPrimary)
             .fontWeight(FontWeight.Medium)
           Text("获赞")
             .fontSize(11)
-            .fontColor($r('app.color.text_tertiary'))
+            .fontColor(theme.textTertiary)
             .margin({ top: 2 })
         }.layoutWeight(1)
       }
@@ -408,28 +408,28 @@ struct UserSpace {
         Row({ space: 8 }) {
           Button(this.isFollowed() ? '已关注' : '+关注')
             .fontSize(14)
-            .fontColor(Color.White)
+            .fontColor(theme.onBrand)
             .height(32)
             .layoutWeight(1)
-            .backgroundColor(this.isFollowed() ? Color.Gray : $r('app.color.brand_pink'))
+            .backgroundColor(this.isFollowed() ? theme.tabInactive : theme.brandPrimary)
             .onClick(() => {
               this.onFollowClick();
             })
           Button('私信')
             .fontSize(14)
-            .fontColor($r('app.color.text_mid'))
+            .fontColor(theme.textMid)
             .height(32)
             .layoutWeight(1)
-            .backgroundColor($r('app.color.surface_soft'))
+            .backgroundColor(theme.surfaceSoft)
             .onClick(() => {
               NavHelper.goChat(this.mid, this.profileName());
             })
           Button(this.isBlocked ? '取消拉黑' : '拉黑')
             .fontSize(14)
-            .fontColor($r('app.color.text_mid'))
+            .fontColor(theme.textMid)
             .height(32)
             .layoutWeight(1)
-            .backgroundColor($r('app.color.surface_soft'))
+            .backgroundColor(theme.surfaceSoft)
             .onClick(() => {
               this.onBlockClick();
             })
@@ -440,7 +440,7 @@ struct UserSpace {
     }
     .width('100%')
     .padding(16)
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surface)
   }
 
   /**
@@ -763,7 +763,7 @@ struct UserSpace {
       },
       secondaryButton: {
         value: blocking ? '拉黑' : '取消拉黑',
-        fontColor: '#fb7299',
+        fontColor: theme.brandPrimary,
         action: () => {
           this.confirmBlock(blocking ? 6 : 7);
         }

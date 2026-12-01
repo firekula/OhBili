@@ -18,7 +18,8 @@ import {
   ChatMessage,
   ChatMessagesResponse,
   extractChatText,
-  OhNavBar
+  OhNavBar,
+  theme
 } from '@ohos/common';
 
 /** 页面加载状态 */
@@ -41,7 +42,7 @@ const CHAT_PAGE_SIZE: number = 20;
 
 /**
  * 私信会话页：与单个用户的历史消息流 + 文本收发。
- * 消息气泡：本人（sender_uid 等于本机 mid）右侧 #fb7299 白字，
+ * 消息气泡：本人（sender_uid 等于本机 mid）右侧品牌色底白字，
  * 对方左侧白底灰字；10s 轮询重拉最新；下拉刷新重拉首屏。
  * 路由参数 { mid: number, name: string }。
  */
@@ -268,7 +269,7 @@ struct ChatPage {
             .height(36)
           Text('加载中...')
             .fontSize(14)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor(theme.textSecondary)
             .margin({ top: 12 })
         }
         .width('100%')
@@ -279,7 +280,7 @@ struct ChatPage {
         Column() {
           Text('加载失败或需要登录')
             .fontSize(16)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(theme.textPrimary)
             .fontWeight(FontWeight.Medium)
           Button('重试')
             .width(240)
@@ -296,10 +297,10 @@ struct ChatPage {
         Column() {
           Text('暂无消息')
             .fontSize(14)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor(theme.textSecondary)
           Text('打个招呼吧~')
             .fontSize(12)
-            .fontColor($r('app.color.text_faint'))
+            .fontColor(theme.textFaint)
             .margin({ top: 6 })
         }
         .width('100%')
@@ -340,7 +341,7 @@ struct ChatPage {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.page_bg'))
+    .backgroundColor(theme.pageBg)
   }
 
   /** 底部输入行：输入框 + 发送按钮 */
@@ -351,7 +352,7 @@ struct ChatPage {
         .layoutWeight(1)
         .height(40)
         .fontSize(14)
-        .backgroundColor($r('app.color.surface'))
+        .backgroundColor(theme.surface)
         .borderRadius(20)
         .padding({ left: 14, right: 14 })
         .onChange((value: string) => {
@@ -372,12 +373,12 @@ struct ChatPage {
     }
     .width('100%')
     .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-    .backgroundColor($r('app.color.surface'))
-    .border({ width: { top: 0.5 }, color: $r('app.color.border') })
+    .backgroundColor(theme.surface)
+    .border({ width: { top: 0.5 }, color: theme.border })
   }
 
   /**
-   * 消息气泡：本人右侧 #fb7299 白字圆角，对方左侧白底灰字
+   * 消息气泡：本人右侧品牌色底白字圆角，对方左侧白底灰字
    */
   @Builder
   private bubbleRow(msg: ChatMessage) {
@@ -386,16 +387,16 @@ struct ChatPage {
         Blank()
         Text(extractChatText(msg))
           .fontSize(15)
-          .fontColor(Color.White)
-          .backgroundColor('#fb7299')
+          .fontColor(theme.onBrand)
+          .backgroundColor(theme.brandPrimary)
           .borderRadius(10)
           .padding({ left: 12, right: 12, top: 8, bottom: 8 })
           .constraintSize({ maxWidth: '72%' })
       } else {
         Text(extractChatText(msg))
           .fontSize(15)
-          .fontColor($r('app.color.text_primary'))
-          .backgroundColor($r('app.color.surface'))
+          .fontColor(theme.textPrimary)
+          .backgroundColor(theme.surface)
           .borderRadius(10)
           .padding({ left: 12, right: 12, top: 8, bottom: 8 })
           .constraintSize({ maxWidth: '72%' })

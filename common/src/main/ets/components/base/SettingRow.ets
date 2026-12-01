@@ -10,6 +10,8 @@
  * See the Mulan PSL v2 for more details.
  */
 
+import { theme } from '../../theme/ThemeManager';
+
 @Component
 export struct SettingRow {
   icon?: string | PixelMap | Resource
@@ -22,12 +24,12 @@ export struct SettingRow {
     Row() {
       Image(this.icon).width(26).height(26).borderRadius(13).margin({ left: 14 })
       Column() {
-        Text(this.title).fontSize(16).fontColor($r('app.color.text_primary'))
+        Text(this.title).fontSize(16).fontColor(theme.textPrimary)
           .alignSelf(ItemAlign.Start)
           .margin({ top: 4 })
         Text(this.info)
           .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor(theme.textSecondary)
           .maxLines(2)
           .alignSelf(ItemAlign.Start)
           .margin({ top: 4, bottom: 4 })

@@ -11,10 +11,10 @@
  */
 
 import { ConfigurationConstant } from '@kit.AbilityKit';
-import { WindowManager } from './WindowManager';
+import { theme, ThemeManager } from '../theme/ThemeManager';
 
 /**
- * 深浅色主题工具：
+ * 深浅色主题工具（API 面不变，色板取值委托 ThemeManager/theme）：
  * - 颜色资源（$r('app.color.*')）由 base/dark 资源目录随系统或应用深色模式自动切换；
  * - 应用内通过 AppStorage['ohBiliColorMode']（'跟随系统' | '浅色' | '深色'）持久化用户选择；
  * - 状态栏等窗口属性不支持资源自动切换，需在切换时手动刷新（applyThemeBars）。
@@ -29,22 +29,7 @@ export class ThemeUtil {
    * 用户选了 浅色/深色 时以选择为准；跟随系统时读取当前生效配置。
    */
   static isDarkMode(): boolean {
-    let mode: string = AppStorage.get<string>('ohBiliColorMode') ?? ThemeUtil.MODE_FOLLOW_SYSTEM;
-    if (mode === ThemeUtil.MODE_DARK) {
-      return true;
-    }
-    if (mode === ThemeUtil.MODE_LIGHT) {
-      return false;
-    }
-    try {
-      let ctx = globalThis.appContext;
-      if (ctx != undefined) {
-        return ctx.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
-      }
-    } catch (err) {
-      // 配置读取失败按浅色处理
-    }
-    return false;
+    return ThemeManager.isDarkMode();
   }
 
   /**
@@ -69,17 +54,17 @@ export class ThemeUtil {
   }
 
   /**
-   * 标准页面状态栏背景色（深浅色自适应，与页面 surface 一致）
+   * 标准页面状态栏背景色（深浅色/皮肤自适应，与页面 surface 一致）
    */
   static statusBarBgColor(): string {
-    return ThemeUtil.isDarkMode() ? '#1E1E1E' : WindowManager.COLOR_WHITE;
+    return theme.surface;
   }
 
   /**
-   * 标准页面状态栏内容色（深浅色自适应）
+   * 标准页面状态栏内容色（深浅色/皮肤自适应）
    */
   static statusBarContentColor(): string {
-    return ThemeUtil.isDarkMode() ? '#E6E6E6' : WindowManager.COLOR_BLACK;
+    return theme.textPrimary;
   }
 
   /**
@@ -87,15 +72,6 @@ export class ThemeUtil {
    * 并同步窗口背景色：未显式设置背景的页面（首页/我的/搜索等）以窗口底色兜底
    */
   static applyThemeBars(): void {
-    WindowManager.setLayoutFullScreen(false, ThemeUtil.statusBarBgColor(), ThemeUtil.statusBarContentColor(),
-      ThemeUtil.statusBarBgColor(), ThemeUtil.statusBarContentColor());
-    let win = WindowManager.getMainWindow();
-    if (win != null) {
-      try {
-        win.setWindowBackgroundColor(ThemeUtil.isDarkMode() ? '#121212' : '#FFFFFF');
-      } catch (err) {
-        // 忽略：窗口未就绪
-      }
-    }
+    ThemeManager.applyBars();
   }
 }

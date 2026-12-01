@@ -12,6 +12,7 @@
 
 import { ApiManager } from '../../network/ApiManager';
 import { StringUtil } from '../../utils/StringUtil';
+import { theme } from '../../theme/ThemeManager';
 import { FavFolder, FavFolderData } from '../../model/response/FavFolderResponse';
 import { PlayUrlResponse } from '../../model/response/PlayUrlResponse';
 
@@ -39,7 +40,7 @@ export struct FavFolderDialog {
     Column() {
       Text('选择收藏夹')
         .fontSize(16)
-        .fontColor($r('app.color.text_primary'))
+        .fontColor(theme.textPrimary)
         .fontWeight(FontWeight.Medium)
         .margin({ top: 16, bottom: 8 })
 
@@ -52,14 +53,14 @@ export struct FavFolderDialog {
         }
       } else if (this.loadFailed) {
         Column() {
-          Text('收藏夹加载失败').fontSize(14).fontColor($r('app.color.text_secondary')).margin({ top: 16 })
-          Text('重试').fontSize(14).fontColor('#fb7299').padding(8).margin({ top: 4 }).onClick(() => {
+          Text('收藏夹加载失败').fontSize(14).fontColor(theme.textSecondary).margin({ top: 16 })
+          Text('重试').fontSize(14).fontColor(theme.brandPrimary).padding(8).margin({ top: 4 }).onClick(() => {
             this.loadFolders();
           })
         }
       } else if (this.folders.length == 0) {
         Column() {
-          Text('暂无收藏夹').fontSize(14).fontColor($r('app.color.text_secondary')).margin({ top: 16, bottom: 16 })
+          Text('暂无收藏夹').fontSize(14).fontColor(theme.textSecondary).margin({ top: 16, bottom: 16 })
         }
       } else {
         Scroll() {
@@ -68,22 +69,22 @@ export struct FavFolderDialog {
               Row() {
                 Text(this.checked[index] ? '✓' : '')
                   .fontSize(14)
-                  .fontColor('#fb7299')
+                  .fontColor(theme.brandPrimary)
                   .width(20)
                   .height(20)
                   .borderRadius(10)
-                  .border({ width: 1, color: this.checked[index] ? '#fb7299' : $r('app.color.border') })
+                  .border({ width: 1, color: this.checked[index] ? theme.brandPrimary : theme.border })
                   .textAlign(TextAlign.Center)
 
                 Column() {
                   Text(folder.title ?? '')
                     .fontSize(14)
-                    .fontColor($r('app.color.text_primary'))
+                    .fontColor(theme.textPrimary)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                   Text(StringUtil.generateCN(folder.media_count ?? 0) + '个内容')
                     .fontSize(11)
-                    .fontColor($r('app.color.text_tertiary'))
+                    .fontColor(theme.textTertiary)
                     .margin({ top: 2 })
                 }
                 .layoutWeight(1)
@@ -108,7 +109,7 @@ export struct FavFolderDialog {
       Row() {
         Text('取消')
           .fontSize(15)
-          .fontColor($r('app.color.text_mid'))
+          .fontColor(theme.textMid)
           .layoutWeight(1)
           .textAlign(TextAlign.Center)
           .padding({ top: 12, bottom: 12 })
@@ -118,7 +119,7 @@ export struct FavFolderDialog {
         Divider().vertical(true).height(24)
         Text('收藏')
           .fontSize(15)
-          .fontColor('#fb7299')
+          .fontColor(theme.brandPrimary)
           .layoutWeight(1)
           .textAlign(TextAlign.Center)
           .padding({ top: 12, bottom: 12 })
@@ -130,7 +131,7 @@ export struct FavFolderDialog {
     }
     .width('92%')
     .borderRadius(16)
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surfaceElevated)
     .padding({ bottom: 8 })
   }
 
@@ -236,7 +237,7 @@ export struct QualitySelectDialog {
     Column() {
       Text('选择清晰度')
         .fontSize(16)
-        .fontColor($r('app.color.text_primary'))
+        .fontColor(theme.textPrimary)
         .fontWeight(FontWeight.Medium)
         .margin({ top: 16, bottom: 8 })
 
@@ -249,14 +250,14 @@ export struct QualitySelectDialog {
         }
       } else if (this.loadFailed) {
         Column() {
-          Text('清晰度加载失败').fontSize(14).fontColor($r('app.color.text_secondary')).margin({ top: 16 })
-          Text('重试').fontSize(14).fontColor('#fb7299').padding(8).margin({ top: 4 }).onClick(() => {
+          Text('清晰度加载失败').fontSize(14).fontColor(theme.textSecondary).margin({ top: 16 })
+          Text('重试').fontSize(14).fontColor(theme.brandPrimary).padding(8).margin({ top: 4 }).onClick(() => {
             this.loadQualities();
           })
         }
       } else if (this.qualities.length == 0) {
         Column() {
-          Text('暂无可用清晰度').fontSize(14).fontColor($r('app.color.text_secondary')).margin({ top: 16, bottom: 16 })
+          Text('暂无可用清晰度').fontSize(14).fontColor(theme.textSecondary).margin({ top: 16, bottom: 16 })
         }
       } else {
         Scroll() {
@@ -265,11 +266,11 @@ export struct QualitySelectDialog {
               Row() {
                 Text(desc)
                   .fontSize(14)
-                  .fontColor($r('app.color.text_primary'))
+                  .fontColor(theme.textPrimary)
                   .layoutWeight(1)
                 Text('缓存')
                   .fontSize(12)
-                  .fontColor('#fb7299')
+                  .fontColor(theme.brandPrimary)
               }
               .width('100%')
               .padding({ left: 16, right: 16, top: 12, bottom: 12 })
@@ -284,7 +285,7 @@ export struct QualitySelectDialog {
     }
     .width('100%')
     .borderRadius(12)
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surfaceElevated)
     .padding({ bottom: 16 })
   }
 

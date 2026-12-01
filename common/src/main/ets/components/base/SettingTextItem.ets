@@ -10,6 +10,8 @@
  * See the Mulan PSL v2 for more details.
  */
 
+import { theme } from '../../theme/ThemeManager';
+
 @Component
 export struct SettingTextItem {
   private title: string;
@@ -36,9 +38,9 @@ export struct SettingTextItem {
 
   build() {
     Row() {
-      Text(this.title).fontSize(14).fontColor($r('app.color.text_primary'))
+      Text(this.title).fontSize(14).fontColor(theme.textPrimary)
       Blank()
-      Text(this.value).fontSize(14).fontColor($r('app.color.text_secondary')).onClick(this.callback)
+      Text(this.value).fontSize(14).fontColor(theme.textSecondary).onClick(this.callback)
     }.width('100%').height(50)
   }
 }

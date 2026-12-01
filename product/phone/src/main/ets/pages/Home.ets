@@ -15,6 +15,7 @@ import { PopularView } from './Popular'
 import { BingeWatchView } from './BingeWatch';
 import { HomeSearchBar, SlideTabBar } from '@ohos/common'
 import { ApiManager } from '@ohos/common';
+import { theme } from '@ohos/common';
 
 @Component
 export struct HomeView {
@@ -59,7 +60,7 @@ export struct HomeView {
           .width('100%')
           .fontSize(14).textAlign(TextAlign.Center)
           .padding({ top: 16, bottom: 16 })
-          .backgroundColor("#ffe1df")
+          .backgroundColor(theme.brandPrimarySoft)
       }
       SlideTabBar({
         tabTitles: [$r('app.string.home_recommend'), $r('app.string.home_hot'), $r('app.string.home_animation')],

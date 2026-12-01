@@ -17,6 +17,10 @@
       "value": "#2A2A2A"
     },
     {
+      "name": "surface_elevated",
+      "value": "#262626"
+    },
+    {
       "name": "text_primary",
       "value": "#E6E6E6"
     },
@@ -55,6 +59,50 @@
     {
       "name": "placeholder",
       "value": "#5A5A5A"
+    },
+    {
+      "name": "brand_primary",
+      "value": "#fb7299"
+    },
+    {
+      "name": "brand_primary_soft",
+      "value": "#3A2A31"
+    },
+    {
+      "name": "on_brand",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "brand_secondary",
+      "value": "#23ADE5"
+    },
+    {
+      "name": "success",
+      "value": "#2AC864"
+    },
+    {
+      "name": "danger",
+      "value": "#E85D6A"
+    },
+    {
+      "name": "warning",
+      "value": "#FF9F43"
+    },
+    {
+      "name": "badge_premium",
+      "value": "#F6BA47"
+    },
+    {
+      "name": "mask",
+      "value": "#99000000"
+    },
+    {
+      "name": "player_bg",
+      "value": "#000000"
+    },
+    {
+      "name": "player_control_bg",
+      "value": "#66000000"
     }
   ]
 }

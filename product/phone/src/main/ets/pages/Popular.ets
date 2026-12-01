@@ -15,6 +15,7 @@ import { PopularItem } from '@ohos/common';
 import { HomePullToRefresh } from '@ohos/common';
 import { DataSourceManager } from '@ohos/common';
 import { PopularItemView } from '@ohos/common';
+import { theme } from '@ohos/common';
 
 @Component
 export struct PopularView {
@@ -52,7 +53,7 @@ export struct PopularView {
         customLoad: null,
         customRefresh: null,
       })
-    }.backgroundColor($r('app.color.surface'))
+    }.backgroundColor(theme.surface)
   }
 
   @Builder
@@ -66,7 +67,7 @@ export struct PopularView {
     }
     .width('100%')
     .padding({ left: 16, right: 16, bottom: 4 })
-    .divider({ strokeWidth: 1, color: $r('app.color.divider') })
+    .divider({ strokeWidth: 1, color: theme.divider })
     .edgeEffect(EdgeEffect.None)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,

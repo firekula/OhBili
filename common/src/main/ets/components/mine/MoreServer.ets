@@ -12,6 +12,7 @@
 import router from '@ohos.router'
 import { ApiManager } from '../../network/ApiManager'
 import { NavHelper } from '../../utils/NavHelper'
+import { theme } from '../../theme/ThemeManager'
 
 /**
  * 更多服务列表：消息中心（phone，未读徽标）/设置/问题反馈/关于。
@@ -53,8 +54,8 @@ export struct MoreServerView {
     if (this.mUnreadTotal > 0) {
       Text(this.mUnreadTotal > 99 ? '99+' : '' + this.mUnreadTotal)
         .fontSize(10)
-        .fontColor(Color.White)
-        .backgroundColor('#fb7299')
+        .fontColor(theme.onBrand)
+        .backgroundColor(theme.brandPrimary)
         .borderRadius(9)
         .maxLines(1)
         .constraintSize({ minWidth: 18 })
@@ -68,7 +69,7 @@ export struct MoreServerView {
     Column() {
       Text($r('app.string.more_service'))
         .fontSize(18)
-        .fontColor($r('app.color.text_primary'))
+        .fontColor(theme.textPrimary)
         .fontWeight(FontWeight.Medium).margin({ left: 16, top: 24, right: 16, bottom: 24 })
 
       if (this.showMessage) {
@@ -78,7 +79,7 @@ export struct MoreServerView {
             .height(24)
           Text($r('app.string.msg_center'))
             .fontSize(16)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(theme.textPrimary)
             .margin({ left: 16 })
           Blank()
           this.unreadBadge()
@@ -99,7 +100,7 @@ export struct MoreServerView {
           .height(24)
         Text($r('app.string.setting'))
           .fontSize(16)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .margin({ left: 16 })
         Blank()
         Image($r('app.media.ic_arrow_right'))
@@ -118,7 +119,7 @@ export struct MoreServerView {
           .height(24)
         Text($r('app.string.problem_feedback'))
           .fontSize(16)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .margin({ left: 16 })
         Blank()
         Image($r('app.media.ic_arrow_right'))
@@ -137,7 +138,7 @@ export struct MoreServerView {
           .height(24)
         Text($r('app.string.about'))
           .fontSize(16)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .margin({ left: 16 })
         Blank()
         Image($r('app.media.ic_arrow_right'))

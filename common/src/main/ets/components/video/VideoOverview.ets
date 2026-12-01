@@ -15,6 +15,7 @@ import { VideoTopBar } from './VideoTopBar';
 import { PopularItemView } from '../home/PopularItem';
 import { BaseVideo } from './../../model/response/Response';
 import { DataSourceManager } from './../../model/DataSourceManager';
+import { theme } from '../../theme/ThemeManager';
 
 @Component
 export struct VideoOverview {
@@ -39,7 +40,7 @@ export struct VideoOverview {
             } else {
               Column() {
                 Flex().width('100%').height(1)
-                  .backgroundColor($r('app.color.divider'))
+                  .backgroundColor(theme.divider)
                 PopularItemView({ item: item })
               }.padding({ left: 16, right: 16 })
             }

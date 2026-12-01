@@ -53,6 +53,7 @@ import { ApiConstants } from '../../network/ApiConstants';
 import { StringUtil } from '../../utils/StringUtil';
 import { NavHelper } from '../../utils/NavHelper';
 import { HistoryProgressService } from '../../utils/HistoryProgressService';
+import { theme } from '../../theme/ThemeManager';
 
 let PROGRESS_MAX_VALUE: number = 100;
 let DANMAKU_TIME: number = 360000;
@@ -581,7 +582,8 @@ export struct PlayerView {
         WindowManager.setFullScreen(true);
         // 防御：重新显示系统栏后重申沉浸式透明栏属性，
         // 避免部分版本恢复显示时栏背景被重置、视频顶部出现黑条
-        WindowManager.setLayoutFullScreen(true, '#00000000', '#ffffff', '#00000000', '#182431');
+        WindowManager.setLayoutFullScreen(true, WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE,
+          WindowManager.COLOR_TRANSPARENT, theme.textPrimary);
       }
     }
   }
@@ -710,7 +712,7 @@ export struct PlayerView {
           Blank()
           Progress({ value: this.progressValue, total: PROGRESS_MAX_VALUE,
             type: ProgressType.Linear })
-            .color($r('app.color.brand_pink'))
+            .color(theme.brandPrimary)
             .backgroundColor(Color.Transparent)
             .width('100%')
             .height(1)
@@ -800,7 +802,7 @@ export struct PlayerView {
               this.player.play();
             })
         }.width('100%').height('100%')
-        .backgroundColor('#33000000')
+        .backgroundColor(theme.playerControlBg)
         .justifyContent(FlexAlign.Center)
         // 透传模式：重播按钮自身可点，遮罩其余区域不拦截下层控制视图的触摸
         .hitTestBehavior(HitTestMode.Transparent)
@@ -815,7 +817,7 @@ export struct PlayerView {
             .border({ width: 0 })
             .borderStyle(BorderStyle.Dashed)
         }.width('100%').height('100%')
-        .backgroundColor('#33000000')
+        .backgroundColor(theme.playerControlBg)
         .justifyContent(FlexAlign.Center)
       }
 
@@ -828,7 +830,7 @@ export struct PlayerView {
         .width(44)
         .height(44)
         .borderRadius(22)
-        .backgroundColor('#66000000')
+        .backgroundColor(theme.playerControlBg)
         .justifyContent(FlexAlign.Center)
         .position({ x: 12 + this.mCutoutSidePad, y: '50%' })
         .translate({ y: '-50%' })
@@ -849,7 +851,7 @@ export struct PlayerView {
           .width(44)
           .height(44)
           .borderRadius(22)
-          .backgroundColor('#66000000')
+          .backgroundColor(theme.playerControlBg)
           .justifyContent(FlexAlign.Center)
           .position({ x: 12 + this.mCutoutSidePad, y: '50%' })
           .translate({ y: '-50%' })
@@ -873,8 +875,8 @@ export struct PlayerView {
               .layoutWeight(1)
               .height(36)
               .fontSize(13)
-              .fontColor(Color.White)
-              .caretColor(Color.White)
+              .fontColor('#FFFFFF')
+              .caretColor('#FFFFFF')
               .placeholderColor('#99ffffff')
               .placeholderFont({ size: 13 })
               .backgroundColor('#33ffffff')
@@ -889,7 +891,7 @@ export struct PlayerView {
               })
             Text(this.mDanmakuSending ? '发送中' : '发送')
               .fontSize(14)
-              .fontColor(this.mDanmakuSending ? '#80ffffff' : '#fb7299')
+              .fontColor(this.mDanmakuSending ? '#80ffffff' : theme.brandPrimary)
               .height(36)
               .padding({ left: 16, right: 4 })
               .textAlign(TextAlign.Center)
@@ -903,7 +905,7 @@ export struct PlayerView {
             right: 12 + this.mCutoutSidePad,
             bottom: 10
           })
-          .backgroundColor('#ff222225')
+          .backgroundColor(theme.playerBg)
         }
         .width('100%')
         .height('100%')
@@ -914,7 +916,7 @@ export struct PlayerView {
 
     }.width('100%')
     .aspectRatio(this.mIsFullScreen && this.mWinW > 0 && this.mWinH > 0 ? this.mWinW / this.mWinH : this.aspRatio)
-    .backgroundColor(Color.Black)
+    .backgroundColor(theme.playerBg)
   }
 
   private getPageList(bvid: string) {
@@ -2034,7 +2036,7 @@ struct PlayerControlView {
         })
         .width('100%')
         .linearGradient({
-          colors: [["#aa000000", 0.0], ["#00000000", 1.0]]
+          colors: [[theme.playerControlBg, 0.0], [Color.Transparent, 1.0]]
         })
       }
       Blank()
@@ -2060,14 +2062,14 @@ struct PlayerControlView {
             // 弹幕输入入口：点击拉起底部弹幕输入条
             Text('发个弹幕见证当下')
               .fontSize(12)
-              .fontColor(Color.White)
+              .fontColor('#FFFFFF')
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .constraintSize({ maxWidth: this.mIsFullScreen ? 200 : 120 })
               .height(28)
               .padding({ left: 12, right: 12 })
               .borderRadius(14)
-              .backgroundColor('#4d000000')
+              .backgroundColor(theme.playerControlBg)
               .margin({ right: 8 })
               .onClick(() => {
                 this.onRequestDanmakuInput();
@@ -2076,13 +2078,13 @@ struct PlayerControlView {
             // 清晰度胶囊：显示当前清晰度，点击弹出清晰度选择面板
             Text(this.qualityPillLabel())
               .fontSize(12)
-              .fontColor(Color.White)
+              .fontColor('#FFFFFF')
               .fontWeight(FontWeight.Medium)
               .maxLines(1)
               .height(28)
               .padding({ left: 10, right: 10 })
               .borderRadius(14)
-              .backgroundColor('#4d000000')
+              .backgroundColor(theme.playerControlBg)
               .margin({ right: 8 })
               .onClick(() => {
                 this.mSheetMode = 'quality';
@@ -2097,12 +2099,12 @@ struct PlayerControlView {
               $r("app.media.ic_danmaku_switch_off"))
                 .width(22)
                 .height(22)
-                .fillColor(Color.White)
+                .fillColor('#FFFFFF')
             }
             .width(34)
             .height(34)
             .borderRadius(17)
-            .backgroundColor(this.mIsShowDanmaku ? '#4d000000' : '#26000000')
+            .backgroundColor(theme.playerControlBg)
             .opacity(this.mIsShowDanmaku ? 1.0 : 0.7)
             .justifyContent(FlexAlign.Center)
             .onClick(() => {
@@ -2123,7 +2125,7 @@ struct PlayerControlView {
             Text(this.currentTime + ' / ' + this.totalTime)
               .fontSize(12)
               .margin({ right: 8 })
-              .fontColor(Color.White)
+              .fontColor('#FFFFFF')
 
             Slider({
               value: this.progressValue,
@@ -2133,10 +2135,10 @@ struct PlayerControlView {
               style: SliderStyle.OutSet
             })
               .layoutWeight(1)
-              .blockColor(Color.White)
+              .blockColor('#FFFFFF')
               .trackColor('#66FFFFFF')
               .trackThickness(2)
-              .selectedColor($r('app.color.brand_pink'))
+              .selectedColor(theme.brandPrimary)
               .showSteps(true)
               .showTips(true)
               .enabled(this.slideEnable)
@@ -2183,15 +2185,15 @@ struct PlayerControlView {
         }
         .width('100%')
         .linearGradient({
-          colors: [["#00000000", 0.0], ["#aa000000", 1.0]]
+          colors: [[Color.Transparent, 0.0], [theme.playerControlBg, 1.0]]
         })
       }
       if (this.mShowSeekPreview) {
         Text(this.mSeekPreviewText)
           .fontSize(16)
-          .fontColor(Color.White)
+          .fontColor('#FFFFFF')
           .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-          .backgroundColor('#99000000')
+          .backgroundColor(theme.playerControlBg)
           .borderRadius(8)
           .position({ x: '50%', y: '50%' })
           .translate({ x: '-50%', y: '-50%' })
@@ -2199,9 +2201,9 @@ struct PlayerControlView {
       if (this.mGestureHintVisible) {
         Text(this.mGestureHintText)
           .fontSize(14)
-          .fontColor(Color.White)
+          .fontColor('#FFFFFF')
           .padding({ left: 20, right: 20, top: 10, bottom: 10 })
-          .backgroundColor('#99000000')
+          .backgroundColor(theme.playerControlBg)
           .borderRadius(8)
           .position({ x: '50%', y: '50%' })
           .translate({ x: '-50%', y: '-50%' })
@@ -2377,7 +2379,7 @@ struct PlayerControlView {
         Text(this.sheetTitle())
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
-          .fontColor('#333333')
+          .fontColor(theme.textPrimary)
           .margin({ left: this.mSheetMode !== 'menu' ? 8 : 0 })
         Blank()
       }
@@ -2386,7 +2388,7 @@ struct PlayerControlView {
       .padding({ left: 16, right: 16 })
       .alignItems(VerticalAlign.Center)
       Divider()
-        .color('#f0f0f0')
+        .color(theme.divider)
         .margin({ left: 16, right: 16 })
       Scroll() {
         Column() {
@@ -2410,7 +2412,7 @@ struct PlayerControlView {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('#ffffff')
+    .backgroundColor(theme.surfaceElevated)
   }
 
   private sheetTitle(): string {
@@ -2451,10 +2453,10 @@ struct PlayerControlView {
       Row() {
         Text('循环播放')
           .fontSize(15)
-          .fontColor('#333333')
+          .fontColor(theme.textPrimary)
         Blank()
         Toggle({ type: ToggleType.Switch, isOn: this.mLoopPlay })
-          .selectedColor('#fb7299')
+          .selectedColor(theme.brandPrimary)
           .onChange((isOn: boolean) => {
             this.mLoopPlay = isOn;
             this.player.setLoop(isOn);
@@ -2471,18 +2473,18 @@ struct PlayerControlView {
     Row() {
       Text(title)
         .fontSize(15)
-        .fontColor('#333333')
+        .fontColor(theme.textPrimary)
       Blank()
       if (value !== '') {
         Text(value)
           .fontSize(13)
-          .fontColor('#999999')
+          .fontColor(theme.textTertiary)
           .margin({ right: 4 })
           .maxLines(1)
       }
       Text('›')
         .fontSize(18)
-        .fontColor('#cccccc')
+        .fontColor(theme.iconSecondary)
     }
     .width('100%')
     .height(48)
@@ -2498,11 +2500,11 @@ struct PlayerControlView {
       Row() {
         Text('弹幕字号')
           .fontSize(15)
-          .fontColor('#333333')
+          .fontColor(theme.textPrimary)
         Blank()
         Text(this.mDanmakuFontPx + 'vp')
           .fontSize(13)
-          .fontColor('#fb7299')
+          .fontColor(theme.brandPrimary)
       }
       .width('100%')
       .height(40)
@@ -2514,9 +2516,9 @@ struct PlayerControlView {
         style: SliderStyle.InSet
       })
         .width('100%')
-        .blockColor('#fb7299')
-        .trackColor('#f0f0f0')
-        .selectedColor('#fb7299')
+        .blockColor(theme.brandPrimary)
+        .trackColor(theme.divider)
+        .selectedColor(theme.brandPrimary)
         .onChange((value: number, mode: SliderChangeMode) => {
           this.mDanmakuFontPx = String(Math.round(value));
           this.onDanmakuSettingsChanged();
@@ -2525,11 +2527,11 @@ struct PlayerControlView {
       Row() {
         Text('弹幕不透明度')
           .fontSize(15)
-          .fontColor('#333333')
+          .fontColor(theme.textPrimary)
         Blank()
         Text(this.mDanmakuOpacityStr)
           .fontSize(13)
-          .fontColor('#fb7299')
+          .fontColor(theme.brandPrimary)
       }
       .width('100%')
       .height(40)
@@ -2542,18 +2544,18 @@ struct PlayerControlView {
         style: SliderStyle.InSet
       })
         .width('100%')
-        .blockColor('#fb7299')
-        .trackColor('#f0f0f0')
-        .selectedColor('#fb7299')
+        .blockColor(theme.brandPrimary)
+        .trackColor(theme.divider)
+        .selectedColor(theme.brandPrimary)
         .onChange((value: number, mode: SliderChangeMode) => {
           this.mDanmakuOpacityStr = Math.round(value * 100) + '%';
           this.onDanmakuSettingsChanged();
         })
-      // 3. 弹幕渲染（描边｜投影，选中胶囊 #fb7299 白字）
+      // 3. 弹幕渲染（描边｜投影，选中胶囊品牌色底 onBrand 字）
       Row() {
         Text('弹幕渲染')
           .fontSize(15)
-          .fontColor('#333333')
+          .fontColor(theme.textPrimary)
       }
       .width('100%')
       .height(40)
@@ -2564,7 +2566,7 @@ struct PlayerControlView {
         Row() {
           Text('描边')
             .fontSize(13)
-            .fontColor(this.mDanmakuRenderStyle === '描边' ? Color.White : '#333333')
+            .fontColor(this.mDanmakuRenderStyle === '描边' ? theme.onBrand : theme.textPrimary)
             .layoutWeight(1)
             .textAlign(TextAlign.Center)
         }
@@ -2572,7 +2574,7 @@ struct PlayerControlView {
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
         .borderRadius(16)
-        .backgroundColor(this.mDanmakuRenderStyle === '描边' ? '#fb7299' : '#f5f5f5')
+        .backgroundColor(this.mDanmakuRenderStyle === '描边' ? theme.brandPrimary : theme.surfaceSoft)
         .onClick(() => {
           if (this.mDanmakuRenderStyle !== '描边') {
             this.mDanmakuRenderStyle = '描边';
@@ -2582,7 +2584,7 @@ struct PlayerControlView {
         Row() {
           Text('投影')
             .fontSize(13)
-            .fontColor(this.mDanmakuRenderStyle === '投影' ? Color.White : '#333333')
+            .fontColor(this.mDanmakuRenderStyle === '投影' ? theme.onBrand : theme.textPrimary)
             .layoutWeight(1)
             .textAlign(TextAlign.Center)
         }
@@ -2590,7 +2592,7 @@ struct PlayerControlView {
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
         .borderRadius(16)
-        .backgroundColor(this.mDanmakuRenderStyle === '投影' ? '#fb7299' : '#f5f5f5')
+        .backgroundColor(this.mDanmakuRenderStyle === '投影' ? theme.brandPrimary : theme.surfaceSoft)
         .onClick(() => {
           if (this.mDanmakuRenderStyle !== '投影') {
             this.mDanmakuRenderStyle = '投影';
@@ -2603,7 +2605,7 @@ struct PlayerControlView {
       Row() {
         Text('弹幕显示区域')
           .fontSize(15)
-          .fontColor('#333333')
+          .fontColor(theme.textPrimary)
       }
       .width('100%')
       .height(40)
@@ -2612,7 +2614,7 @@ struct PlayerControlView {
         Row() {
           Text('1/4屏')
             .fontSize(13)
-            .fontColor(this.mDanmakuDisplayArea === '1/4屏' ? Color.White : '#333333')
+            .fontColor(this.mDanmakuDisplayArea === '1/4屏' ? theme.onBrand : theme.textPrimary)
             .layoutWeight(1)
             .textAlign(TextAlign.Center)
         }
@@ -2620,7 +2622,7 @@ struct PlayerControlView {
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
         .borderRadius(16)
-        .backgroundColor(this.mDanmakuDisplayArea === '1/4屏' ? '#fb7299' : '#f5f5f5')
+        .backgroundColor(this.mDanmakuDisplayArea === '1/4屏' ? theme.brandPrimary : theme.surfaceSoft)
         .onClick(() => {
           if (this.mDanmakuDisplayArea !== '1/4屏') {
             this.mDanmakuDisplayArea = '1/4屏';
@@ -2629,7 +2631,7 @@ struct PlayerControlView {
         Row() {
           Text('1/2屏')
             .fontSize(13)
-            .fontColor(this.mDanmakuDisplayArea === '1/2屏' ? Color.White : '#333333')
+            .fontColor(this.mDanmakuDisplayArea === '1/2屏' ? theme.onBrand : theme.textPrimary)
             .layoutWeight(1)
             .textAlign(TextAlign.Center)
         }
@@ -2637,7 +2639,7 @@ struct PlayerControlView {
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
         .borderRadius(16)
-        .backgroundColor(this.mDanmakuDisplayArea === '1/2屏' ? '#fb7299' : '#f5f5f5')
+        .backgroundColor(this.mDanmakuDisplayArea === '1/2屏' ? theme.brandPrimary : theme.surfaceSoft)
         .onClick(() => {
           if (this.mDanmakuDisplayArea !== '1/2屏') {
             this.mDanmakuDisplayArea = '1/2屏';
@@ -2646,7 +2648,7 @@ struct PlayerControlView {
         Row() {
           Text('3/4屏')
             .fontSize(13)
-            .fontColor(this.mDanmakuDisplayArea === '3/4屏' ? Color.White : '#333333')
+            .fontColor(this.mDanmakuDisplayArea === '3/4屏' ? theme.onBrand : theme.textPrimary)
             .layoutWeight(1)
             .textAlign(TextAlign.Center)
         }
@@ -2654,7 +2656,7 @@ struct PlayerControlView {
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
         .borderRadius(16)
-        .backgroundColor(this.mDanmakuDisplayArea === '3/4屏' ? '#fb7299' : '#f5f5f5')
+        .backgroundColor(this.mDanmakuDisplayArea === '3/4屏' ? theme.brandPrimary : theme.surfaceSoft)
         .onClick(() => {
           if (this.mDanmakuDisplayArea !== '3/4屏') {
             this.mDanmakuDisplayArea = '3/4屏';
@@ -2672,19 +2674,19 @@ struct PlayerControlView {
       if (this.mAcceptQuality.length === 0) {
         Text('暂无可用清晰度信息')
           .fontSize(14)
-          .fontColor('#999999')
+          .fontColor(theme.textTertiary)
           .margin({ top: 24 })
       }
       Row() {
         Text('自动')
           .fontSize(15)
-          .fontColor(this.mStoredQn <= 0 ? '#fb7299' : '#333333')
+          .fontColor(this.mStoredQn <= 0 ? theme.brandPrimary : theme.textPrimary)
         Blank()
         if (this.mStoredQn <= 0) {
           Text('✓')
             .fontSize(16)
             .fontWeight(FontWeight.Bold)
-            .fontColor('#fb7299')
+            .fontColor(theme.brandPrimary)
         }
       }
       .width('100%')
@@ -2696,13 +2698,13 @@ struct PlayerControlView {
         Row() {
           Text(this.qualityDescAt(qn))
             .fontSize(15)
-            .fontColor(this.mCurrentQn === qn && this.mStoredQn > 0 ? '#fb7299' :
-            (this.qualitySelectable(qn) ? '#333333' : '#bbbbbb'))
+            .fontColor(this.mCurrentQn === qn && this.mStoredQn > 0 ? theme.brandPrimary :
+            (this.qualitySelectable(qn) ? theme.textPrimary : theme.placeholder))
           if (this.isVipQn(qn)) {
             Text('大会员')
               .fontSize(10)
-              .fontColor(Color.White)
-              .backgroundColor(this.qualitySelectable(qn) ? '#fb7299' : '#bbbbbb')
+              .fontColor(this.qualitySelectable(qn) ? theme.onBrand : theme.textPrimary)
+              .backgroundColor(this.qualitySelectable(qn) ? theme.brandPrimary : theme.placeholder)
               .borderRadius(4)
               .padding({ left: 5, right: 5, top: 1, bottom: 1 })
               .margin({ left: 8 })
@@ -2712,7 +2714,7 @@ struct PlayerControlView {
             Text('✓')
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
-              .fontColor('#fb7299')
+              .fontColor(theme.brandPrimary)
           }
         }
         .width('100%')
@@ -2732,13 +2734,13 @@ struct PlayerControlView {
         Row() {
           Text(this.codecLabelOf(pref))
             .fontSize(15)
-            .fontColor(this.mCodecPref === pref ? '#fb7299' : '#333333')
+            .fontColor(this.mCodecPref === pref ? theme.brandPrimary : theme.textPrimary)
           Blank()
           if (this.mCodecPref === pref) {
             Text('✓')
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
-              .fontColor('#fb7299')
+              .fontColor(theme.brandPrimary)
           }
         }
         .width('100%')
@@ -2758,13 +2760,13 @@ struct PlayerControlView {
         Row() {
           Text(this.speedLabelOf(speed))
             .fontSize(15)
-            .fontColor(this.mSpeed === speed ? '#fb7299' : '#333333')
+            .fontColor(this.mSpeed === speed ? theme.brandPrimary : theme.textPrimary)
           Blank()
           if (this.mSpeed === speed) {
             Text('✓')
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
-              .fontColor('#fb7299')
+              .fontColor(theme.brandPrimary)
           }
         }
         .width('100%')

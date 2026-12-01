@@ -18,6 +18,7 @@ import { ReplyItemView } from './ReplyItem';
 import { ReplyItem } from './../../model/response/ReplyResponse';
 import { ApiManager } from './../../network/ApiManager';
 import { BLog } from './../../utils/BLog';
+import { theme } from '../../theme/ThemeManager';
 import { ReplyPage } from './../../model/response/ReplyDetailResponse';
 
 @Component
@@ -58,7 +59,7 @@ export struct ReplyDetailView {
   build() {
     Column() {
       Row() {
-        Text("评论详情").fontSize(16).fontColor($r('app.color.text_primary'))
+        Text("评论详情").fontSize(16).fontColor(theme.textPrimary)
           .fontWeight(FontWeight.Medium)
           .padding({ left: 16, right: 16 })
         Blank()
@@ -68,7 +69,7 @@ export struct ReplyDetailView {
           .onClick(() => {
             this.replyItem = null;
           })
-      }.width('100%').border({ width: { bottom: 0.5 }, color: $r('app.color.border') })
+      }.width('100%').border({ width: { bottom: 0.5 }, color: theme.border })
 
       if (this.isLoading) {
         Text('数据加载中···')
@@ -152,16 +153,16 @@ export struct ReplyDetailView {
               Row() {
                 Text('回复 @' + this.replyTarget.member.uname)
                   .fontSize(12)
-                  .fontColor('#fb7299')
+                  .fontColor(theme.brandPrimary)
                   .maxLines(1)
                 Image($r('app.media.ic_close'))
                   .width(14)
                   .height(14)
-                  .fillColor($r('app.color.placeholder'))
+                  .fillColor(theme.placeholder)
                   .margin({ left: 6 })
               }
               .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-              .backgroundColor($r('app.color.surface_soft'))
+              .backgroundColor(theme.surfaceSoft)
               .borderRadius(14)
               .margin({ right: 8 })
               .onClick(() => {
@@ -177,10 +178,10 @@ export struct ReplyDetailView {
               .layoutWeight(1)
               .height(36)
               .fontSize(14)
-              .fontColor($r('app.color.text_primary'))
-              .placeholderColor($r('app.color.placeholder'))
+              .fontColor(theme.textPrimary)
+              .placeholderColor(theme.placeholder)
               .placeholderFont({ size: 14 })
-              .backgroundColor($r('app.color.surface_soft'))
+              .backgroundColor(theme.surfaceSoft)
               .borderRadius(18)
               .padding({ left: 14, right: 14 })
               .onChange((value: string) => {
@@ -189,7 +190,7 @@ export struct ReplyDetailView {
 
             Text(this.isSending ? '发送中' : '发送')
               .fontSize(14)
-              .fontColor(this.canSend() ? '#fb7299' : $r('app.color.placeholder'))
+              .fontColor(this.canSend() ? theme.brandPrimary : theme.placeholder)
               .fontWeight(FontWeight.Medium)
               .margin({ left: 12 })
               .onClick(() => {
@@ -199,7 +200,7 @@ export struct ReplyDetailView {
           .width('100%')
           .padding({ left: 16, right: 16, top: 8, bottom: 8 })
           .alignItems(VerticalAlign.Center)
-          .backgroundColor($r('app.color.surface'))
+          .backgroundColor(theme.surface)
         }.layoutWeight(1)
       }
     }.width('100%').height('100%')
@@ -357,7 +358,7 @@ export struct ReplyDetailView {
       },
       secondaryButton: {
         value: '删除',
-        fontColor: '#fb7299',
+        fontColor: theme.danger,
         action: () => {
           this.doDeleteReply(item);
         }
@@ -431,10 +432,10 @@ export struct ReplyDetailView {
                   this.onDeleteReply(target);
                 }
               }).padding({ left: 16, right: 16 })
-              Flex().width('100%').height(16).backgroundColor($r('app.color.page_bg'))
+              Flex().width('100%').height(16).backgroundColor(theme.pageBg)
               Row() {
                 Text("相关回复共" + item.rcount + "条")
-                  .fontSize(14).fontColor($r('app.color.text_secondary'))
+                  .fontSize(14).fontColor(theme.textSecondary)
                 Blank()
               }.width('100%').padding({ left: 16, right: 16, top: 8, bottom: 8 })
             }
@@ -456,11 +457,11 @@ export struct ReplyDetailView {
                 }
               }).padding({ left: 16, right: 16 })
               Flex().width('100%').height(0.5)
-                .backgroundColor($r('app.color.divider'))
+                .backgroundColor(theme.divider)
               if (index == DataSourceManager.getReplyDetailSource().totalCount() - 1 && this.isEnd) {
                 Row() {
                   Text("已经到尽头了")
-                    .fontSize(14).fontColor($r('app.color.text_secondary'))
+                    .fontSize(14).fontColor(theme.textSecondary)
                     .width('100%').textAlign(TextAlign.Center)
                 }.width('100%').padding({ left: 16, right: 16, top: 8, bottom: 8 })
               }
@@ -472,7 +473,7 @@ export struct ReplyDetailView {
     }
     .width('100%')
     .height('100%')
-    .divider({ strokeWidth: 1, color: $r('app.color.divider') })
+    .divider({ strokeWidth: 1, color: theme.divider })
     .edgeEffect(EdgeEffect.None)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,

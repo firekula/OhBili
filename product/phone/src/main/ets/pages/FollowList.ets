@@ -12,7 +12,7 @@
 
 import router from '@ohos.router';
 import { ApiManager, ApiResponse, NavHelper, OhNavBar,
-  RelationListResponse, RelationUser } from '@ohos/common';
+  RelationListResponse, RelationUser, theme } from '@ohos/common';
 
 /** 页面加载状态 */
 enum LoadState {
@@ -66,7 +66,7 @@ struct FollowList {
             .height(36)
           Text("加载中...")
             .fontSize(14)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor(theme.textSecondary)
             .margin({ top: 12 })
         }
         .width('100%')
@@ -76,7 +76,7 @@ struct FollowList {
         // 未登录/请求失败：错误态可重试，不白屏
         Column() {
           Text("加载失败或需要登录").fontSize(16)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(theme.textPrimary)
             .fontWeight(FontWeight.Medium)
           Button("重试").width(240).margin({ top: 16 }).onClick(() => {
             this.loadFirst();
@@ -88,7 +88,7 @@ struct FollowList {
       } else if (this.items.length == 0) {
         // 空态（无粉丝/关注）
         Column() {
-          Text(this.emptyText()).fontSize(14).fontColor($r('app.color.text_secondary'))
+          Text(this.emptyText()).fontSize(14).fontColor(theme.textSecondary)
         }
         .width('100%')
         .layoutWeight(1)
@@ -104,7 +104,7 @@ struct FollowList {
             ListItem() {
               Text("没有更多了")
                 .fontSize(12)
-                .fontColor($r('app.color.text_tertiary'))
+                .fontColor(theme.textTertiary)
                 .margin({ top: 4, bottom: 4 })
             }
           }
@@ -117,7 +117,7 @@ struct FollowList {
           this.loadMore();
         })
       }
-    }.width('100%').height('100%').backgroundColor($r('app.color.page_bg'))
+    }.width('100%').height('100%').backgroundColor(theme.pageBg)
   }
 
   /**
@@ -135,13 +135,13 @@ struct FollowList {
       Column() {
         Text(item.uname ?? '')
           .fontSize(14)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .fontWeight(FontWeight.Medium)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(item.sign ?? '')
           .fontSize(11)
-          .fontColor($r('app.color.text_tertiary'))
+          .fontColor(theme.textTertiary)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .margin({ top: 2 })
@@ -154,7 +154,7 @@ struct FollowList {
     .width('100%')
     .padding(10)
     .borderRadius(8)
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surface)
     .alignItems(VerticalAlign.Center)
     .onClick(() => {
       NavHelper.goUserSpace(item.mid);

@@ -14,6 +14,7 @@ import router from '@ohos.router';
 import util from '@ohos.util';
 import { WindowManager } from '@ohos/common';
 import { ThemeUtil } from '@ohos/common';
+import { ThemeManager } from '@ohos/common';
 import { ApiManager } from '@ohos/common';
 import { BLog } from '@ohos/common';
 import { LoginHelper } from '@ohos/common';
@@ -34,9 +35,10 @@ struct Splash {
     }
     BLog.i("appUuid: " + this.appUuid);
 
-    // 深浅色模式：应用持久化选择（跟随系统/浅色/深色）并刷新状态栏配色
+    // 深浅色模式：应用持久化选择（跟随系统/浅色/深色），重解析主题色板后刷新状态栏配色
     let colorMode: string = AppStorage.get<string>('ohBiliColorMode') ?? ThemeUtil.MODE_FOLLOW_SYSTEM;
     ThemeUtil.applyColorMode(colorMode);
+    ThemeManager.reResolve();
     ThemeUtil.applyThemeBars();
 
     this.initTask();

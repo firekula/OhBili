@@ -12,6 +12,7 @@
 
 import { SettingRow } from '@ohos/common';
 import { OhNavBar } from '@ohos/common'
+import { theme } from '@ohos/common'
 
 
 @Entry
@@ -36,7 +37,7 @@ struct About {
       .width('100%')
       .layoutWeight(1)
     }.width('100%').height('100%')
-    .backgroundColor($r('app.color.page_bg'))
+    .backgroundColor(theme.pageBg)
   }
 
   @Builder LogoAndVersionComponent() {
@@ -44,15 +45,15 @@ struct About {
       Image($r("app.media.icon"))
         .height(72)
         .width(72)
-        .border({ width: 0.7, radius: 16, color: $r('app.color.border') })
+        .border({ width: 0.7, radius: 16, color: theme.border })
       Text($r('app.string.PhoneAbility_label'))
         .fontSize(18)
-        .fontColor($r('app.color.text_primary'))
+        .fontColor(theme.textPrimary)
         .fontWeight(500)
         .padding({ top: 8 })
       Text('版本 ' + this.appVersionName)
         .fontSize(14)
-        .fontColor($r('app.color.text_secondary'))
+        .fontColor(theme.textSecondary)
         .margin({ top: 4 })
     }
     .alignItems(HorizontalAlign.Center)
@@ -110,35 +111,35 @@ struct About {
             }
           })
         }
-      }.divider({ strokeWidth: 0.5, color: $r('app.color.border'), startMargin: 58, endMargin: 14 })
-    }.borderRadius(18).backgroundColor($r('app.color.surface'))
+      }.divider({ strokeWidth: 0.5, color: theme.border, startMargin: 58, endMargin: 14 })
+    }.borderRadius(18).backgroundColor(theme.surface)
   }
 
   @Builder CopyrightComponent() { //版权
     Column() {
-      Text("版权声明").fontSize(16).fontColor($r('app.color.text_primary'))
+      Text("版权声明").fontSize(16).fontColor(theme.textPrimary)
         .alignSelf(ItemAlign.Start)
         .margin({ top: 16 })
       Text("【OH哔哩】是一款基于OpenHarmony系统ArkUI框架开发的哔哩哔哩动画第三方客户端，" +
       "资源版权归属于原作者，请不要用于商业用途，否则一切后果自负。")
         .fontSize(12)
-        .fontColor($r('app.color.text_secondary'))
+        .fontColor(theme.textSecondary)
         .alignSelf(ItemAlign.Start)
         .margin({ top: 8, bottom: 16 })
     }.borderRadius(18)
     .padding({ left: 14, right: 14 })
     .margin({ top: 24 })
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surface)
   }
 
   @Builder DonateComponent() { //捐赠 donate
     Column() {
-      Text("捐赠").fontSize(16).fontColor($r('app.color.text_primary'))
+      Text("捐赠").fontSize(16).fontColor(theme.textPrimary)
         .alignSelf(ItemAlign.Start)
         .margin({ top: 16 })
       Text("捐赠并不是必须的，不捐赠并不影响该App的正常使用。作为非盈利的开源项目，一杯咖啡就是对我们最好的支持。")
         .fontSize(12)
-        .fontColor($r('app.color.text_secondary'))
+        .fontColor(theme.textSecondary)
         .alignSelf(ItemAlign.Start)
         .margin({ top: 8, bottom: 8 })
 
@@ -155,6 +156,6 @@ struct About {
     }.borderRadius(18)
     .padding({ left: 14, right: 14 })
     .margin({ top: 24, bottom: 24 })
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surface)
   }
 }

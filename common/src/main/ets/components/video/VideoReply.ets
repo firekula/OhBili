@@ -18,6 +18,7 @@ import { ReplyCursor, ReplyItem } from './../../model/response/ReplyResponse';
 import { BaseVideo } from './../../model/response/Response';
 import { ReplyItemView } from './ReplyItem';
 import { DataSourceManager } from './../../model/DataSourceManager';
+import { theme } from '../../theme/ThemeManager';
 
 @Component
 export struct VideoReply {
@@ -117,16 +118,16 @@ export struct VideoReply {
           Row() {
             Text('回复 @' + this.replyTarget.member.uname)
               .fontSize(12)
-              .fontColor('#fb7299')
+              .fontColor(theme.brandPrimary)
               .maxLines(1)
             Image($r('app.media.ic_close'))
               .width(14)
               .height(14)
-              .fillColor($r('app.color.placeholder'))
+              .fillColor(theme.placeholder)
               .margin({ left: 6 })
           }
           .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-          .backgroundColor($r('app.color.surface_soft'))
+          .backgroundColor(theme.surfaceSoft)
           .borderRadius(14)
           .margin({ right: 8 })
           .onClick(() => {
@@ -142,10 +143,10 @@ export struct VideoReply {
           .layoutWeight(1)
           .height(36)
           .fontSize(14)
-          .fontColor($r('app.color.text_primary'))
-          .placeholderColor($r('app.color.placeholder'))
+          .fontColor(theme.textPrimary)
+          .placeholderColor(theme.placeholder)
           .placeholderFont({ size: 14 })
-          .backgroundColor($r('app.color.surface_soft'))
+          .backgroundColor(theme.surfaceSoft)
           .borderRadius(18)
           .padding({ left: 14, right: 14 })
           .onChange((value: string) => {
@@ -154,7 +155,7 @@ export struct VideoReply {
 
         Text(this.isSending ? '发送中' : '发送')
           .fontSize(14)
-          .fontColor(this.canSend() ? '#fb7299' : $r('app.color.placeholder'))
+          .fontColor(this.canSend() ? theme.brandPrimary : theme.placeholder)
           .fontWeight(FontWeight.Medium)
           .margin({ left: 12 })
           .onClick(() => {
@@ -164,10 +165,10 @@ export struct VideoReply {
       .width('100%')
       .padding({ left: 16, right: 16, top: 8, bottom: 8 })
       .alignItems(VerticalAlign.Center)
-      .backgroundColor($r('app.color.surface'))
+      .backgroundColor(theme.surface)
     }
     .height('100%')
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surface)
   }
 
   /** 是否可发送：有内容、非发送中 */
@@ -308,7 +309,7 @@ export struct VideoReply {
       },
       secondaryButton: {
         value: '删除',
-        fontColor: '#fb7299',
+        fontColor: theme.danger,
         action: () => {
           this.doDeleteReply(item);
         }
@@ -378,7 +379,7 @@ export struct VideoReply {
     .width('100%')
     .height('100%')
     .padding({ left: 16, right: 16 })
-    .divider({ strokeWidth: 1, color: $r('app.color.divider') })
+    .divider({ strokeWidth: 1, color: theme.divider })
     .edgeEffect(EdgeEffect.None)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,

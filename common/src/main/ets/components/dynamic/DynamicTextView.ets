@@ -10,6 +10,8 @@
  * See the Mulan PSL v2 for more details.
  */
 
+import { theme } from '../../theme/ThemeManager';
+
 /** 折叠判定阈值（字符数启发式：不低于该值的长文显示展开/收起按钮） */
 const TEXT_EXPAND_THRESHOLD: number = 120;
 
@@ -26,7 +28,7 @@ export struct DynamicTextView {
       Column() {
         Text(this.text)
           .fontSize(14)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .width('100%')
           .textAlign(TextAlign.Start)
           .lineHeight(20)
@@ -35,7 +37,7 @@ export struct DynamicTextView {
         if (this.isLongText()) {
           Text(this.expanded ? '收起' : '展开')
             .fontSize(12)
-            .fontColor('#1698CE')
+            .fontColor(theme.brandSecondary)
             .margin({ top: 4 })
             .onClick(() => {
               this.expanded = !this.expanded;

@@ -18,7 +18,8 @@ import {
   FollowBangumiItem,
   MyFollowBangumiData,
   MyFollowBangumiResponse,
-  NavHelper
+  NavHelper,
+  theme
 } from '@ohos/common';
 
 /**
@@ -145,9 +146,9 @@ export struct BingeWatchView {
     Text(title)
       .fontSize(16)
       .fontWeight(this.mCurrentTab === index ? FontWeight.Medium : FontWeight.Normal)
-      .fontColor(this.mCurrentTab === index ? '#1698CE' : $r('app.color.text_secondary'))
+      .fontColor(this.mCurrentTab === index ? theme.brandSecondary : theme.textSecondary)
       .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-      .border({ width: { bottom: this.mCurrentTab === index ? 2 : 0 }, color: '#1698CE' })
+      .border({ width: { bottom: this.mCurrentTab === index ? 2 : 0 }, color: theme.brandSecondary })
       .onClick(() => {
         this.switchTab(index);
       })
@@ -160,7 +161,7 @@ export struct BingeWatchView {
         if (this.mTimelineLoaded) {
           Text('暂无新番时间表数据')
             .fontSize(14)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor(theme.textSecondary)
         } else {
           LoadingProgress().width(36).height(36)
         }
@@ -177,15 +178,15 @@ export struct BingeWatchView {
                 Text(day.date ?? '')
                   .fontSize(14)
                   .fontWeight(FontWeight.Medium)
-                  .fontColor($r('app.color.text_primary'))
+                  .fontColor(theme.textPrimary)
                 Text(' 周' + '日一二三四五六'.charAt(day.day_of_week ?? 0))
                   .fontSize(12)
-                  .fontColor($r('app.color.text_secondary'))
+                  .fontColor(theme.textSecondary)
                 if (day.is_today) {
                   Text('今天')
                     .fontSize(10)
-                    .fontColor(Color.White)
-                    .backgroundColor('#fb7299')
+                    .fontColor(theme.onBrand)
+                    .backgroundColor(theme.brandPrimary)
                     .borderRadius(8)
                     .padding({ left: 6, right: 6, top: 1, bottom: 1 })
                     .margin({ left: 8 })
@@ -194,7 +195,7 @@ export struct BingeWatchView {
               }
               .width('100%')
               .padding({ left: 16, right: 16, top: 10, bottom: 6 })
-              .backgroundColor($r('app.color.surface'))
+              .backgroundColor(theme.surface)
             }
             ForEach(day.episodes ?? [], (ep: BangumiTimelineEpisode) => {
               ListItem() {
@@ -207,18 +208,18 @@ export struct BingeWatchView {
                   Column() {
                     Text(ep.title ?? '')
                       .fontSize(14)
-                      .fontColor($r('app.color.text_primary'))
+                      .fontColor(theme.textPrimary)
                       .maxLines(2)
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
                     Blank()
                     Text((ep.index ?? '') + ' ' + (ep.index_title ?? ''))
                       .fontSize(12)
-                      .fontColor($r('app.color.text_secondary'))
+                      .fontColor(theme.textSecondary)
                       .maxLines(1)
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
                     Text(this.formatPubTime(ep.pub_ts ?? 0) + ' 更新' + (ep.delay ? '（延期）' : ''))
                       .fontSize(11)
-                      .fontColor($r('app.color.text_faint'))
+                      .fontColor(theme.textFaint)
                       .margin({ top: 2 })
                   }
                   .layoutWeight(1)
@@ -237,7 +238,7 @@ export struct BingeWatchView {
           }, (day: BangumiTimelineDay) => 'd' + day.date_ts)
         }
         .width('100%')
-        .divider({ strokeWidth: 0.5, color: $r('app.color.divider'), startMargin: 16, endMargin: 16 })
+        .divider({ strokeWidth: 0.5, color: theme.divider, startMargin: 16, endMargin: 16 })
         .edgeEffect(EdgeEffect.None)
       }
       .onRefreshing(() => {
@@ -253,7 +254,7 @@ export struct BingeWatchView {
       Column() {
         Text('登录后可查看我的追番')
           .fontSize(14)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor(theme.textSecondary)
         Button('去登录')
           .margin({ top: 16 })
           .onClick(() => {
@@ -268,7 +269,7 @@ export struct BingeWatchView {
         if (this.mFollowLoaded) {
           Text('还没有追番，去时间表看看吧')
             .fontSize(14)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor(theme.textSecondary)
         } else {
           LoadingProgress().width(36).height(36)
         }
@@ -290,8 +291,8 @@ export struct BingeWatchView {
                     .objectFit(ImageFit.Cover)
                   Text(item.new_ep?.index_show ?? '')
                     .fontSize(10)
-                    .fontColor(Color.White)
-                    .backgroundColor('#99000000')
+                    .fontColor('#FFFFFF')
+                    .backgroundColor(theme.playerControlBg)
                     .borderRadius(4)
                     .maxLines(1)
                     .padding({ left: 6, right: 6, top: 2, bottom: 2 })
@@ -301,13 +302,13 @@ export struct BingeWatchView {
 
                 Text(item.title ?? '')
                   .fontSize(13)
-                  .fontColor($r('app.color.text_primary'))
+                  .fontColor(theme.textPrimary)
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .margin({ top: 6 })
                 Text(item.progress ?? '尚未观看')
                   .fontSize(11)
-                  .fontColor($r('app.color.text_faint'))
+                  .fontColor(theme.textFaint)
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .margin({ top: 2 })
@@ -343,7 +344,7 @@ export struct BingeWatchView {
       }
       .width('100%')
       .padding({ left: 4 })
-      .border({ width: { bottom: 0.5 }, color: $r('app.color.border') })
+      .border({ width: { bottom: 0.5 }, color: theme.border })
 
       if (this.mCurrentTab == 0) {
         this.timelinePane()
@@ -353,6 +354,6 @@ export struct BingeWatchView {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surface)
   }
 }

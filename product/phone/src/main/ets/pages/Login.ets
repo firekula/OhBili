@@ -11,6 +11,7 @@
  */
 
 import { ApiManager, LoginHelper, OhNavBar, QrPollData, QrPollResponse } from '@ohos/common';
+import { theme } from '@ohos/common';
 import promptAction from '@ohos.promptAction';
 import router from '@ohos.router';
 import image from '@ohos.multimedia.image';
@@ -256,9 +257,9 @@ struct Login {
           Column() {
             if (this.pageState === STATE_LOADING) {
               LoadingProgress().width(48).height(48)
-              Text('二维码生成中...').fontSize(14).fontColor($r('app.color.text_secondary')).margin({ top: 12 })
+              Text('二维码生成中...').fontSize(14).fontColor(theme.textSecondary).margin({ top: 12 })
             } else {
-              Text('二维码加载失败').fontSize(15).fontColor($r('app.color.text_secondary'))
+              Text('二维码加载失败').fontSize(15).fontColor(theme.textSecondary)
               Button('点击重试')
                 .margin({ top: 16 })
                 .onClick(() => {
@@ -268,7 +269,7 @@ struct Login {
           }
           .width(QR_CARD_SIZE)
           .height(QR_CARD_SIZE)
-          .backgroundColor(Color.White)
+          .backgroundColor(theme.surface)
           .borderRadius(12)
           .justifyContent(FlexAlign.Center)
         } else {
@@ -282,7 +283,7 @@ struct Login {
             .width(QR_CARD_SIZE)
             .height(QR_CARD_SIZE)
             .padding(12)
-            .backgroundColor(Color.White)
+            .backgroundColor(theme.surface)
             .borderRadius(12)
             .onClick(() => {
               if (this.pollPaused) {
@@ -295,16 +296,16 @@ struct Login {
               Column() {
                 Text('二维码已过期')
                   .fontSize(16)
-                  .fontColor(Color.Black)
+                  .fontColor(theme.textPrimary)
                   .fontWeight(FontWeight.Medium)
                 Text('点击刷新')
                   .fontSize(14)
-                  .fontColor($r('app.color.text_mid'))
+                  .fontColor(theme.textMid)
                   .margin({ top: 8 })
               }
               .width(QR_CARD_SIZE)
               .height(QR_CARD_SIZE)
-              .backgroundColor('rgba(255,255,255,0.92)')
+              .backgroundColor(theme.surface)
               .borderRadius(12)
               .justifyContent(FlexAlign.Center)
               .onClick(() => {
@@ -316,7 +317,7 @@ struct Login {
 
         Text(this.statusText)
           .fontSize(14)
-          .fontColor($r('app.color.text_mid'))
+          .fontColor(theme.textMid)
           .margin({ top: 16 })
       }
       .layoutWeight(1)

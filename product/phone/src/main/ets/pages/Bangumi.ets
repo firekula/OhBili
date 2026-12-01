@@ -24,7 +24,8 @@ import {
   PlayerView,
   StringUtil,
   ThemeUtil,
-  WindowManager
+  WindowManager,
+  theme
 } from '@ohos/common';
 
 /** 页面加载状态 */
@@ -155,7 +156,8 @@ struct BangumiPage {
         return;
       }
       this.immersiveApplied = true;
-      WindowManager.setLayoutFullScreen(true, '#00000000', '#ffffff', '#00000000', '#182431');
+      WindowManager.setLayoutFullScreen(true, WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE,
+        WindowManager.COLOR_TRANSPARENT, theme.textPrimary);
       this.statusBarPad = px2vp(WindowManager.getStatusBarAvoidHeight());
       this.navBarPad = px2vp(WindowManager.getNavBarAvoidHeight());
     }, 450);
@@ -282,12 +284,12 @@ struct BangumiPage {
     Column() {
       Text(ep.index ?? '')
         .fontSize(12)
-        .fontColor(this.mCurrentEpId == ep.ep_id ? Color.White : $r('app.color.text_primary'))
+        .fontColor(this.mCurrentEpId == ep.ep_id ? theme.onBrand : theme.textPrimary)
         .maxLines(1)
       if (ep.badge != null && ep.badge.length > 0) {
         Text(ep.badge)
           .fontSize(8)
-          .fontColor('#FF6699')
+          .fontColor(this.mCurrentEpId == ep.ep_id ? theme.onBrand : theme.brandPrimary)
           .maxLines(1)
           .margin({ top: 1 })
       }
@@ -297,7 +299,7 @@ struct BangumiPage {
     .width(72)
     .height(34)
     .borderRadius(4)
-    .backgroundColor(this.mCurrentEpId == ep.ep_id ? '#fb7299' : $r('app.color.page_bg'))
+    .backgroundColor(this.mCurrentEpId == ep.ep_id ? theme.brandPrimary : theme.pageBg)
     .margin({ right: 8, bottom: 8 })
     .onClick(() => {
       if (this.mCurrentEpId != ep.ep_id) {
@@ -313,11 +315,11 @@ struct BangumiPage {
         Text((section.title ?? '') + ' · ' + (section.episodes == null ? 0 : section.episodes.length))
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
         Blank()
         Text(this.mSectionsExpanded ? '收起' : '展开')
           .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor(theme.textSecondary)
       }
       .width('100%')
       .padding({ top: 12, bottom: 8 })
@@ -346,7 +348,7 @@ struct BangumiPage {
           Text(this.mSeason == null || this.mSeason.title == null ? '' : this.mSeason.title)
             .fontSize(16)
             .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(theme.textPrimary)
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
@@ -355,7 +357,7 @@ struct BangumiPage {
             Text(this.mSeason.rating.score.toFixed(1))
               .fontSize(18)
               .fontWeight(FontWeight.Bold)
-              .fontColor('#FF9F0A')
+              .fontColor(theme.warning)
               .margin({ left: 12 })
           }
         }
@@ -368,7 +370,7 @@ struct BangumiPage {
           && this.mSeason.stat.follow > 0) {
           Text(StringUtil.generateCN(this.mSeason.stat.follow) + '人追番')
             .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor(theme.textSecondary)
             .margin({ left: 16, top: 4 })
         }
 
@@ -378,8 +380,8 @@ struct BangumiPage {
           .height(32)
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
-          .backgroundColor(this.mIsFollow ? $r('app.color.page_bg') : '#fb7299')
-          .fontColor(this.mIsFollow ? $r('app.color.text_secondary') : Color.White)
+          .backgroundColor(this.mIsFollow ? theme.pageBg : theme.brandPrimary)
+          .fontColor(this.mIsFollow ? theme.textSecondary : theme.onBrand)
           .margin({ left: 16, top: 10 })
           .onClick(() => {
             this.toggleFollow();
@@ -390,7 +392,7 @@ struct BangumiPage {
           && this.mSeason.evaluate.length > 0) {
           Text(this.mSeason.evaluate)
             .fontSize(13)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor(theme.textSecondary)
             .maxLines(this.mEvaluateExpanded ? 20 : 2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .textAlign(TextAlign.Start)
@@ -407,7 +409,7 @@ struct BangumiPage {
           Text('系列')
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(theme.textPrimary)
             .width('100%')
             .padding({ left: 16, top: 14, bottom: 8 })
           Scroll() {
@@ -415,8 +417,8 @@ struct BangumiPage {
               ForEach(this.mSeason.seasons, (brief: BangumiSeasonBrief) => {
                 Text(brief.season_title ?? '')
                   .fontSize(12)
-                  .fontColor(this.seasonId == brief.season_id ? Color.White : $r('app.color.text_primary'))
-                  .backgroundColor(this.seasonId == brief.season_id ? '#1698CE' : $r('app.color.page_bg'))
+                  .fontColor(this.seasonId == brief.season_id ? theme.onBrand : theme.textPrimary)
+                  .backgroundColor(this.seasonId == brief.season_id ? theme.brandSecondary : theme.pageBg)
                   .borderRadius(14)
                   .padding({ left: 14, right: 14, top: 6, bottom: 6 })
                   .margin({ right: 8 })
@@ -436,7 +438,7 @@ struct BangumiPage {
         Text('选集')
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .width('100%')
           .padding({ left: 16, top: 14, bottom: 8 })
         Flex({ wrap: FlexWrap.Wrap }) {
@@ -463,7 +465,7 @@ struct BangumiPage {
     .scrollBar(BarState.Off)
     .layoutWeight(1)
     .width('100%')
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surface)
     .edgeEffect(EdgeEffect.Spring)
   }
 
@@ -484,7 +486,7 @@ struct BangumiPage {
             .height(36)
           Text("加载中...")
             .fontSize(14)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor(theme.textSecondary)
             .margin({ top: 12 })
         }
         .width('100%')
@@ -492,9 +494,9 @@ struct BangumiPage {
         .justifyContent(FlexAlign.Center)
       } else {
         Column() {
-          Text("番剧加载失败").fontSize(16).fontColor($r('app.color.text_primary')).fontWeight(FontWeight.Medium)
+          Text("番剧加载失败").fontSize(16).fontColor(theme.textPrimary).fontWeight(FontWeight.Medium)
           Text("内容不存在或网络异常，请重试").fontSize(14)
-            .fontColor($r('app.color.text_secondary')).margin({ top: 12 })
+            .fontColor(theme.textSecondary).margin({ top: 12 })
           Button("重试").width(240).margin({ top: 16 }).onClick(() => {
             this.loadSeason(true);
           })
@@ -505,7 +507,7 @@ struct BangumiPage {
       }
     }
     .width('100%').height('100%')
-    .backgroundColor($r('app.color.page_bg'))
+    .backgroundColor(theme.pageBg)
     .padding({
       top: this.playerFullScreen ? 0 : this.statusBarPad,
       bottom: this.playerFullScreen ? 0 : this.navBarPad

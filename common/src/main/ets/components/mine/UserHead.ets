@@ -13,6 +13,7 @@
 import promptAction from '@ohos.promptAction'
 import router from '@ohos.router';
 import { NavHelper } from '../../utils/NavHelper';
+import { theme } from '../../theme/ThemeManager';
 
 @Component
 export struct UserHeadView {
@@ -42,7 +43,7 @@ export struct UserHeadView {
       {
         Text($r('app.string.click_login'))
           .fontSize(18)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .fontWeight(FontWeight.Medium)
           .maxLines(1)
       }
@@ -50,7 +51,7 @@ export struct UserHeadView {
       {
         Text(this.uname)
           .fontSize(18)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .fontWeight(FontWeight.Medium)
           .maxLines(1)
       }
@@ -59,7 +60,7 @@ export struct UserHeadView {
         // 登录成功但昵称尚未从导航接口返回时的短暂兜底文案
         Text($r('app.string.logged_in'))
           .fontSize(18)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
           .fontWeight(FontWeight.Medium)
           .maxLines(1)
       }

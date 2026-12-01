@@ -12,6 +12,7 @@
 
 import { ApiManager } from '../../network/ApiManager';
 import { StringUtil } from '../../utils/StringUtil';
+import { theme } from '../../theme/ThemeManager';
 
 @Component
 export struct UserStateView {
@@ -60,34 +61,34 @@ export struct UserStateView {
       Column() {
         Text("-")
           .fontSize(14)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
         Text($r('app.string.dynamic_state'))
           .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor(theme.textSecondary)
           .margin({ top: 4 })
       }.layoutWeight(1)
 
-      Flex().width(1).height(20).backgroundColor($r('app.color.divider'))
+      Flex().width(1).height(20).backgroundColor(theme.divider)
 
       Column() {
         Text(this.followingText)
           .fontSize(14)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
         Text($r('app.string.attention'))
           .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor(theme.textSecondary)
           .margin({ top: 4 })
       }.layoutWeight(1)
 
-      Flex().width(1).height(20).backgroundColor($r('app.color.divider'))
+      Flex().width(1).height(20).backgroundColor(theme.divider)
 
       Column() {
         Text(this.followerText)
           .fontSize(14)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor(theme.textPrimary)
         Text($r('app.string.fans'))
           .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor(theme.textSecondary)
           .margin({ top: 4 })
       }.layoutWeight(1)
     }.width('100%').margin({ bottom: 16 })

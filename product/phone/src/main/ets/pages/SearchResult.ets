@@ -18,6 +18,7 @@ import { DataSourceManager } from '@ohos/common';
 import { PopularItemView } from '@ohos/common';
 import { ApiManager } from '@ohos/common';
 import { BLog } from '@ohos/common';
+import { theme } from '@ohos/common';
 
 @Entry
 @Component
@@ -118,10 +119,10 @@ struct SearchResultPage {
           Column({ space: 8 }) {
             Text(this.isRateLimited ? '请求过于频繁，请稍后再试' : '无结果')
               .fontSize(15)
-              .fontColor($r('app.color.text_tertiary'))
+              .fontColor(theme.textTertiary)
             Text('下拉刷新重试')
               .fontSize(12)
-              .fontColor($r('app.color.placeholder'))
+              .fontColor(theme.placeholder)
           }
           .width('100%')
           .height(240)
@@ -134,10 +135,10 @@ struct SearchResultPage {
         }
       }, item => item.bvid)
     }
-    .backgroundColor($r('app.color.surface'))
+    .backgroundColor(theme.surface)
     .width('100%')
     .padding({ left: 16, right: 16 })
-    .divider({ strokeWidth: 1, color: $r('app.color.divider') })
+    .divider({ strokeWidth: 1, color: theme.divider })
     .edgeEffect(EdgeEffect.None)
   }
 
