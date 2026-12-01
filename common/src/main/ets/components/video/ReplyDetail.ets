@@ -358,7 +358,7 @@ export struct ReplyDetailView {
       },
       secondaryButton: {
         value: '删除',
-        fontColor: theme.brandPrimary,
+        fontColor: theme.danger,
         action: () => {
           this.doDeleteReply(item);
         }

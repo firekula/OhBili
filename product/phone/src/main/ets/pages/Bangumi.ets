@@ -289,7 +289,7 @@ struct BangumiPage {
       if (ep.badge != null && ep.badge.length > 0) {
         Text(ep.badge)
           .fontSize(8)
-          .fontColor(theme.brandPrimary)
+          .fontColor(this.mCurrentEpId == ep.ep_id ? theme.onBrand : theme.brandPrimary)
           .maxLines(1)
           .margin({ top: 1 })
       }

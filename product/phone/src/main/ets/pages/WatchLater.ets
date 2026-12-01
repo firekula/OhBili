@@ -271,7 +271,7 @@ struct WatchLater {
       },
       secondaryButton: {
         value: '移除',
-        fontColor: theme.brandPrimary,
+        fontColor: theme.danger,
         action: () => {
           this.doRemove(aid, index);
         }

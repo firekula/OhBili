@@ -167,7 +167,7 @@ struct OfflineCache {
       },
       secondaryButton: {
         value: '删除',
-        fontColor: theme.brandPrimary,
+        fontColor: theme.danger,
         action: () => {
           DownloadManager.getInstance().remove(task.id);
         }

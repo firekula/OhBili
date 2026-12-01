@@ -309,7 +309,7 @@ struct FavDetail {
       },
       secondaryButton: {
         value: '移出',
-        fontColor: theme.brandPrimary,
+        fontColor: theme.danger,
         action: () => {
           this.doUnfav(aid, index);
         }
