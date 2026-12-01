@@ -27,13 +27,13 @@ struct Index {
   @Builder TabBuilder(title: string | Resource, targetIndex: number, imgPath: Resource) {
     Column() {
       Image(imgPath)
-        .fillColor(this.currentIndex === targetIndex ? theme.brandSecondary : theme.tabInactive)
+        .fillColor(this.currentIndex === targetIndex ? theme.brandPrimary : theme.tabInactive)
         .size({ width: this.currentIndex === targetIndex ? 22 : 20,
           height: this.currentIndex === targetIndex ? 22 : 20 })
       Text(title)
         .margin({ top: 6 })
         .fontSize(this.currentIndex === targetIndex ? 14 : 12)
-        .fontColor(this.currentIndex === targetIndex ? theme.brandSecondary : theme.tabInactive)
+        .fontColor(this.currentIndex === targetIndex ? theme.brandPrimary : theme.tabInactive)
     }
     .width('100%')
     .height('100%')

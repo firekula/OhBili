@@ -23,7 +23,7 @@ export struct SlideTabBar {
   @Prop tabTitles: (string | Resource)[] = [];
   /** 选中下标，与父组件双向同步 */
   @Link @Watch('onIndexChanged') currentIndex: number;
-  /** 选中色（含下划线），未传时用主题 brandSecondary（渲染期取值，切皮肤即时变色） */
+  /** 选中色（含下划线），未传时用主题 brandPrimary（渲染期取值，切皮肤即时变色） */
   activeColor?: string;
   /** 行高（vp） */
   barHeightVp: number = 40;
@@ -43,9 +43,9 @@ export struct SlideTabBar {
     return this.currentIndex * (this.barWidth / this.tabTitles.length);
   }
 
-  /** 选中色：调用方显式传入时用传入值，否则取主题 brandSecondary */
+  /** 选中色：调用方显式传入时用传入值，否则取主题 brandPrimary（跟随皮肤主色） */
   private resolvedActiveColor(): string {
-    return this.activeColor ?? theme.brandSecondary;
+    return this.activeColor ?? theme.brandPrimary;
   }
 
   onIndexChanged(propName: string): void {

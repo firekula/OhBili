@@ -146,9 +146,9 @@ export struct BingeWatchView {
     Text(title)
       .fontSize(16)
       .fontWeight(this.mCurrentTab === index ? FontWeight.Medium : FontWeight.Normal)
-      .fontColor(this.mCurrentTab === index ? theme.brandSecondary : theme.textSecondary)
+      .fontColor(this.mCurrentTab === index ? theme.brandPrimary : theme.textSecondary)
       .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-      .border({ width: { bottom: this.mCurrentTab === index ? 2 : 0 }, color: theme.brandSecondary })
+      .border({ width: { bottom: this.mCurrentTab === index ? 2 : 0 }, color: theme.brandPrimary })
       .onClick(() => {
         this.switchTab(index);
       })

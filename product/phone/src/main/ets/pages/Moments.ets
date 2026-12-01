@@ -105,7 +105,7 @@ export struct MomentsView {
         .fontSize(14)
         .fontColor(this.currentTab == 0 ? theme.onBrand : theme.textPrimary)
         .fontWeight(this.currentTab == 0 ? FontWeight.Medium : FontWeight.Normal)
-        .backgroundColor(this.currentTab == 0 ? theme.brandSecondary : theme.surface)
+        .backgroundColor(this.currentTab == 0 ? theme.brandPrimary : theme.surface)
         .borderRadius(14)
         .padding({ left: 16, right: 16, top: 5, bottom: 5 })
         .onClick(() => {
@@ -115,7 +115,7 @@ export struct MomentsView {
         .fontSize(14)
         .fontColor(this.currentTab == 1 ? theme.onBrand : theme.textPrimary)
         .fontWeight(this.currentTab == 1 ? FontWeight.Medium : FontWeight.Normal)
-        .backgroundColor(this.currentTab == 1 ? theme.brandSecondary : theme.surface)
+        .backgroundColor(this.currentTab == 1 ? theme.brandPrimary : theme.surface)
         .borderRadius(14)
         .padding({ left: 16, right: 16, top: 5, bottom: 5 })
         .onClick(() => {

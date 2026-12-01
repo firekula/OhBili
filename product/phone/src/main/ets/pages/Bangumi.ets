@@ -418,7 +418,7 @@ struct BangumiPage {
                 Text(brief.season_title ?? '')
                   .fontSize(12)
                   .fontColor(this.seasonId == brief.season_id ? theme.onBrand : theme.textPrimary)
-                  .backgroundColor(this.seasonId == brief.season_id ? theme.brandSecondary : theme.pageBg)
+                  .backgroundColor(this.seasonId == brief.season_id ? theme.brandPrimary : theme.pageBg)
                   .borderRadius(14)
                   .padding({ left: 14, right: 14, top: 6, bottom: 6 })
                   .margin({ right: 8 })
