@@ -24,6 +24,7 @@ import { IPlayStatus } from '../../player/IPlayStatus';
 import { LocalDashServer } from '../../player/LocalDashServer';
 import { DashMpdBuilder, DashMpdOptions } from '../../player/DashMpdBuilder';
 import { media } from '@kit.MediaKit';
+import { audio, AVVolumePanel, AVVolumePanelParameter } from '@kit.AudioKit';
 
 import {
   DanmakuView,
@@ -2151,9 +2152,78 @@ struct PlayerControlView {
   private mGestureStartValue: number = 1.0;
   @State mGestureHintVisible: boolean = false;
   @State mGestureHintText: string = '';
+  /** 系统媒体音量当前刻度（0~mSysVolumeMax；-1=未初始化，越界值会被 AVVolumePanel 丢弃不设置），
+   * 绑定隐藏 AVVolumePanel：本值变化即经面板设置系统媒体音量 */
+  @State mSysVolume: number = -1;
+  /** 仿系统音量条显隐（手势开始显示，松手 500ms 后隐藏） */
+  @State mVolumeBarVisible: boolean = false;
+  /** 音量条填充比例（0.0~1.0 = mSysVolume/mSysVolumeMax） */
+  @State mVolumeFillRatio: number = 0.0;
+  /** 本次手势起始系统音量（绝对刻度，每次手势开始实时读取，物理键/上手势改过不漂移） */
+  private mVolGestureStart: number = 0;
+  /** 系统最大媒体音量刻度（每次手势开始刷新，不硬编码 15） */
+  private mSysVolumeMax: number = 0;
+  /** 音量条 500ms 隐藏计时器句柄（-1 无） */
+  private mVolumeHideTimer: number = -1;
+  /** streamVolumeChange 订阅回调（off 需传同一引用，避免误删其他播放器实例的订阅） */
+  private mVolStreamCb: (event: audio.StreamVolumeEvent) => void =
+    (event: audio.StreamVolumeEvent) => {
+      // 显示层永远锚定真实系统音量：面板设置被系统钳制/延迟时 UI 不漂移，
+      // 物理音量键改动时（音量条可见期间）同样同步刷新
+      if (this.mSysVolumeMax <= 0 || event.volume < 0) {
+        return;
+      }
+      this.mSysVolume = event.volume;
+      let ratio: number = event.volume / this.mSysVolumeMax;
+      this.mVolumeFillRatio = ratio > 1.0 ? 1.0 : ratio;
+    };
+
+  /** 初始化系统音量状态并订阅 streamVolumeChange（STREAM_USAGE_MUSIC） */
+  aboutToAppear() {
+    try {
+      let volumeManager: audio.AudioVolumeManager = audio.getAudioManager().getVolumeManager();
+      let maxVol: number = volumeManager.getMaxVolumeByStream(audio.StreamUsage.STREAM_USAGE_MUSIC);
+      if (maxVol > 0) {
+        this.mSysVolumeMax = maxVol;
+      }
+      let curVol: number = volumeManager.getVolumeByStream(audio.StreamUsage.STREAM_USAGE_MUSIC);
+      if (curVol >= 0) {
+        // 初始化为当前真实音量：首帧渲染经 AVVolumePanel 设置同值（无感知），避免 -1 之外的误设
+        this.mSysVolume = curVol;
+        this.mVolumeFillRatio = this.mSysVolumeMax > 0 ? curVol / this.mSysVolumeMax : 0.0;
+      }
+      volumeManager.on('streamVolumeChange', audio.StreamUsage.STREAM_USAGE_MUSIC, this.mVolStreamCb);
+    } catch (err) {
+      BLog.e('BiliPlayer init system volume state failed: ' + JSON.stringify(err));
+    }
+  }
+
+  /** 取消音量变化订阅并清理音量条隐藏计时器 */
+  aboutToDisappear() {
+    try {
+      audio.getAudioManager().getVolumeManager().off('streamVolumeChange', this.mVolStreamCb);
+    } catch (err) {
+      BLog.e('BiliPlayer unsubscribe streamVolumeChange failed: ' + JSON.stringify(err));
+    }
+    if (this.mVolumeHideTimer >= 0) {
+      clearTimeout(this.mVolumeHideTimer);
+      this.mVolumeHideTimer = -1;
+    }
+  }
 
   build() {
     Column() {
+      // 隐藏 AVVolumePanel（常驻挂载、非条件渲染——官方 FAQ：未渲染时设置无效）：
+      // mSysVolume 变化即经面板设置系统媒体音量；volumeParameter.position 屏外坐标
+      // 隐藏系统音量提示 UI（官方要求隐藏系统面板时提供自定义面板，即下方仿系统音量条）
+      AVVolumePanel({
+        volumeLevel: this.mSysVolume,
+        volumeParameter: { position: { x: -1, y: -1 } } as AVVolumePanelParameter
+      })
+        .width(1)
+        .height(1)
+        .position({ x: 0, y: 0 })
+        .hitTestBehavior(HitTestMode.None)
       if (this.mIsShowCtl) {
         Row() {
           Image($r('app.media.ic_player_back_bold'))
@@ -2358,7 +2428,10 @@ struct PlayerControlView {
           .position({ x: '50%', y: '50%' })
           .translate({ x: '-50%', y: '-50%' })
       }
-      }.width('100%')
+      if (this.mVolumeBarVisible) {
+        this.volumeGestureBar()
+      }
+    }.width('100%')
     .height('100%')
     // 弹层锚定常驻根节点：避免 if(mIsShowCtl) 内的图标卸载导致弹层被连带关闭
     .bindSheet($$this.mSheetVisible, this.playerSettingsSheet(), {
@@ -2464,7 +2537,7 @@ struct PlayerControlView {
     }
   }
 
-  /** 竖向滑动起始：按触点横坐标判定调节目标（左半屏亮度 / 右半屏播放器音量） */
+  /** 竖向滑动起始：按触点横坐标判定调节目标（左半屏亮度 / 右半屏系统媒体音量） */
   private onVPanStart(event: GestureEvent): void {
     let winW: number = 0;
     let win = WindowManager.getMainWindow();
@@ -2481,35 +2554,120 @@ struct PlayerControlView {
       touchX = event.fingerList[0].globalX;
     }
     this.mGestureIsBrightness = winW <= 0 || touchX < winW / 2;
-    this.mGestureStartValue = this.mGestureIsBrightness
-      ? WindowManager.getWindowBrightness() : this.player.getVolume();
-    if (this.mGestureStartValue < 0) {
-      this.mGestureStartValue = 1.0;
+    if (this.mGestureIsBrightness) {
+      this.mGestureStartValue = WindowManager.getWindowBrightness();
+      if (this.mGestureStartValue < 0) {
+        this.mGestureStartValue = 1.0;
+      }
+      return;
     }
+    // 音量分支：起点每次实时读取当前系统媒体音量（物理键/上手势改过不漂移），
+    // 同时刷新最大音量刻度（不同机型不硬编码）；清除隐藏计时器并显示仿系统音量条
+    try {
+      let volumeManager: audio.AudioVolumeManager = audio.getAudioManager().getVolumeManager();
+      let maxVol: number = volumeManager.getMaxVolumeByStream(audio.StreamUsage.STREAM_USAGE_MUSIC);
+      if (maxVol > 0) {
+        this.mSysVolumeMax = maxVol;
+      }
+      let curVol: number = volumeManager.getVolumeByStream(audio.StreamUsage.STREAM_USAGE_MUSIC);
+      if (curVol < 0) {
+        curVol = 0;
+      }
+      this.mVolGestureStart = curVol;
+      this.mSysVolume = curVol;
+      this.mVolumeFillRatio = this.mSysVolumeMax > 0 ? curVol / this.mSysVolumeMax : 0.0;
+    } catch (err) {
+      BLog.e('BiliPlayer read system volume failed: ' + JSON.stringify(err));
+    }
+    if (this.mVolumeHideTimer >= 0) {
+      clearTimeout(this.mVolumeHideTimer);
+      this.mVolumeHideTimer = -1;
+    }
+    this.mVolumeBarVisible = true;
   }
 
-  /** 竖向滑动过程：上滑增大、下滑减小，滑动全程（约 350vp）对应 0-100% */
+  /** 竖向滑动过程：上滑增大、下滑减小；亮度满程（约 350vp）对应 0-100%，
+   * 音量满程（约 350vp）对应系统音量 0→最大 */
   private onVPanUpdate(event: GestureEvent): void {
-    let target: number = this.mGestureStartValue - event.offsetY / GESTURE_VPAN_RANGE;
-    if (target < 0.0) {
-      target = 0.0;
-    }
-    if (target > 1.0) {
-      target = 1.0;
-    }
     if (this.mGestureIsBrightness) {
+      let target: number = this.mGestureStartValue - event.offsetY / GESTURE_VPAN_RANGE;
+      if (target < 0.0) {
+        target = 0.0;
+      }
+      if (target > 1.0) {
+        target = 1.0;
+      }
       WindowManager.setWindowBrightness(target);
       this.mGestureHintText = '亮度 ' + Math.round(target * 100) + '%';
-    } else {
-      this.player.setVolume(target);
-      this.mGestureHintText = '音量 ' + Math.round(target * 100) + '%';
+      this.mGestureHintVisible = true;
+      return;
     }
-    this.mGestureHintVisible = true;
+    // 音量分支：target01 = 起点/最大 − 偏移/满程（clamp 0~1），改写 mSysVolume 即经
+    // 隐藏 AVVolumePanel 设置系统音量；填充比例同步刷新（streamVolumeChange 回调按真实值校正）
+    if (this.mSysVolumeMax <= 0) {
+      return;
+    }
+    let target01: number = this.mVolGestureStart / this.mSysVolumeMax
+      - event.offsetY / GESTURE_VPAN_RANGE;
+    if (target01 < 0.0) {
+      target01 = 0.0;
+    }
+    if (target01 > 1.0) {
+      target01 = 1.0;
+    }
+    this.mSysVolume = Math.round(target01 * this.mSysVolumeMax);
+    this.mVolumeFillRatio = this.mSysVolume / this.mSysVolumeMax;
   }
 
-  /** 竖向滑动结束：隐藏屏上百分比提示 */
+  /** 竖向滑动结束：亮度隐藏文字提示；音量 500ms 后隐藏仿系统音量条 */
   private onVPanEnd(event: GestureEvent): void {
-    this.mGestureHintVisible = false;
+    if (this.mGestureIsBrightness) {
+      this.mGestureHintVisible = false;
+      return;
+    }
+    if (this.mVolumeHideTimer >= 0) {
+      clearTimeout(this.mVolumeHideTimer);
+    }
+    this.mVolumeHideTimer = setTimeout(() => {
+      this.mVolumeHideTimer = -1;
+      this.mVolumeBarVisible = false;
+    }, 500);
+  }
+
+  /** 仿系统音量条：播放器右缘竖条容器（喇叭图标 + 自底向上填充轨道），
+   * mVolumeBarVisible 驱动显隐；图标按音量分档（0→静音 / >0→正常） */
+  @Builder
+  volumeGestureBar() {
+    Column({ space: 8 }) {
+      Image(this.mSysVolume <= 0 ? $r('app.media.ic_volume_mute') : $r('app.media.ic_volume_normal'))
+        .width(28)
+        .height(28)
+        .objectFit(ImageFit.Contain)
+      Stack({ alignContent: Alignment.Bottom }) {
+        // 半透明轨道（满高）
+        Column()
+          .width(6)
+          .height('100%')
+          .borderRadius(3)
+          .backgroundColor('#4DFFFFFF')
+        // 自底向上填充条：高度 = 音量比例 × 轨道高
+        Column()
+          .width(6)
+          .height((Math.round(this.mVolumeFillRatio * 10000) / 100) + '%')
+          .borderRadius(3)
+          .backgroundColor('#FFFFFF')
+      }
+      .width(6)
+      .layoutWeight(1)
+    }
+    .width(48)
+    .height(200)
+    .padding({ top: 12, bottom: 12 })
+    .borderRadius(24)
+    .backgroundColor(theme.playerControlBg)
+    .alignItems(HorizontalAlign.Center)
+    .position({ x: '100%', y: '50%' })
+    .translate({ x: -(64 + this.cutoutSidePad), y: '-50%' })
   }
 
   /** 三点菜单弹层：主菜单 / 弹幕设置 / 清晰度选择 / 播放速度 */

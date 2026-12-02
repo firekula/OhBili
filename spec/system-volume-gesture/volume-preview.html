@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>B站风格·系统音量手势方案预览</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  body { background: #1a1a2e; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; color: #eee; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 24px; gap: 36px; }
+  .stage { display: flex; gap: 36px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+
+  /* ===== 手机框 ===== */
+  .phone { width: 360px; height: 720px; background: #000; border-radius: 40px; border: 6px solid #333; box-shadow: 0 20px 60px rgba(0,0,0,.6); position: relative; overflow: hidden; }
+  .notch { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 120px; height: 24px; background: #111; border-radius: 12px; z-index: 50; }
+  .statusbar { position: absolute; top: 0; left: 0; right: 0; height: 40px; display: flex; justify-content: space-between; padding: 12px 24px 0; font-size: 12px; color: #fff; z-index: 40; pointer-events: none; }
+
+  /* ===== 全屏播放器区域 ===== */
+  .player { position: absolute; inset: 0; background: linear-gradient(135deg, #2d2d3f 0%, #1a1a24 100%); cursor: grab; touch-action: none; }
+  .player:active { cursor: grabbing; }
+  .video-fake { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #555; gap: 10px; pointer-events: none; }
+  .video-fake .play-tri { width: 72px; height: 72px; border-radius: 50%; background: rgba(255,255,255,.12); display: flex; align-items: center; justify-content: center; }
+  .video-fake .play-tri::after { content: ""; border-left: 26px solid rgba(255,255,255,.5); border-top: 16px solid transparent; border-bottom: 16px solid transparent; margin-left: 6px; }
+  .video-fake p { font-size: 13px; }
+
+  /* 亮度暗化遮罩（模拟全局亮度变化） */
+  .dim-overlay { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 5; transition: opacity .05s; }
+
+  /* 半区提示 */
+  .zone-tip { position: absolute; bottom: 88px; font-size: 12px; color: rgba(255,255,255,.45); text-align: center; line-height: 1.7; pointer-events: none; z-index: 6; }
+  .zone-tip.l { left: 24px; } .zone-tip.r { right: 24px; }
+
+  /* ===== 旧版文字提示（亮度用） ===== */
+  .hint { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,.65); color: #fff; font-size: 15px; padding: 10px 22px; border-radius: 10px; opacity: 0; transition: opacity .15s; pointer-events: none; z-index: 20; white-space: nowrap; }
+
+  /* ===== 仿系统音量条（本特性核心 UI） ===== */
+  .volbar { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); width: 48px; height: 200px; background: rgba(0,0,0,.62); border-radius: 24px; display: flex; flex-direction: column; align-items: center; padding: 12px 0 14px; opacity: 0; transition: opacity .15s; pointer-events: none; z-index: 30; }
+  .volbar.show { opacity: 1; }
+  .volbar .icon { width: 28px; height: 28px; margin-bottom: 10px; }
+  .volbar .track { flex: 1; width: 6px; background: rgba(255,255,255,.3); border-radius: 3px; position: relative; overflow: hidden; }
+  .volbar .fill { position: absolute; bottom: 0; left: 0; right: 0; background: #fff; border-radius: 3px; height: 0%; }
+
+  /* 音量键模拟按钮悬浮层（仅预览用） */
+  .hwbtns { position: absolute; left: 10px; top: 120px; display: flex; flex-direction: column; gap: 6px; z-index: 60; }
+  .hwbtns button { width: 34px; height: 34px; border-radius: 17px; border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.5); color: #fff; font-size: 15px; cursor: pointer; }
+  .hwbtns button:hover { background: rgba(255,255,255,.15); }
+
+  /* ===== 右侧说明面板 ===== */
+  .panel { width: 380px; max-width: 92vw; }
+  .panel h1 { font-size: 18px; margin-bottom: 4px; }
+  .panel .sub { font-size: 12px; color: #888; margin-bottom: 18px; }
+  .panel .sys-hud { background: #101018; border: 1px solid #333; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
+  .panel .sys-hud .big { font-size: 26px; font-weight: 700; color: #4da6ff; }
+  .panel .sys-hud .cap { font-size: 12px; color: #999; margin-bottom: 6px; }
+  .panel .sys-hud .cap b { color: #eee; }
+  .steps { list-style: none; }
+  .steps li { background: #101018; border: 1px solid #2a2a3a; border-left: 3px solid #4da6ff; border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; font-size: 13px; line-height: 1.7; }
+  .steps li b { color: #4da6ff; }
+  .note { font-size: 12px; color: #777; line-height: 1.8; margin-top: 14px; border-top: 1px dashed #333; padding-top: 12px; }
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <div class="phone" id="phone">
+    <div class="notch"></div>
+    <div class="statusbar"><span>23:45</span><span>WiFi ▍▍ 87%</span></div>
+    <div class="player" id="player">
+      <div class="video-fake">
+        <div class="play-tri"></div>
+        <p>视频画面（全屏播放器）</p>
+      </div>
+      <div class="dim-overlay" id="dim"></div>
+      <div class="zone-tip l">左半屏上下滑<br>亮度（保留旧文字提示）</div>
+      <div class="zone-tip r">右半屏上下滑<br>系统音量（新音量条）</div>
+
+      <div class="hint" id="brightHint">亮度 75%</div>
+
+      <div class="volbar" id="volBar">
+        <svg class="icon" id="iconNormal" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11 5 6 9H3v6h3l5 4V5z" fill="#fff" stroke="none"/>
+          <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+          <path d="M18 6a8.5 8.5 0 0 1 0 12"/>
+        </svg>
+        <svg class="icon" id="iconMute" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <path d="M11 5 6 9H3v6h3l5 4V5z" fill="#fff" stroke="none"/>
+          <line x1="15" y1="9" x2="21" y2="15"/>
+          <line x1="21" y1="9" x2="15" y2="15"/>
+        </svg>
+        <div class="track"><div class="fill" id="volFill"></div></div>
+      </div>
+
+      <div class="hwbtns" title="模拟物理音量键（测试起点准确性 & streamVolumeChange 同步）">
+        <button onclick="hwVol(1)">＋</button>
+        <button onclick="hwVol(-1)">－</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h1>右侧滑动 → 调系统媒体音量（仿 B站方案）</h1>
+    <div class="sub">system-volume-gesture · 交互预览（请在左侧手机内按住拖动）</div>
+
+    <div class="sys-hud">
+      <div class="cap">系统媒体音量（<b>streamVolumeChange</b> 实时同步显示层）</div>
+      <span class="big" id="hudVol">8</span><span style="color:#666;font-size:16px">/15</span>
+      <div style="margin-top:8px;height:6px;background:#2a2a3a;border-radius:3px;overflow:hidden">
+        <div id="hudBar" style="height:100%;background:#4da6ff;border-radius:3px;width:53.3%"></div>
+      </div>
+    </div>
+
+    <ul class="steps">
+      <li><b>① 藏起"真"面板</b> — 常驻挂载隐藏的 <b>AVVolumePanel</b>（position 屏外 x:-1,y:-1），它是实际修改系统音量的"幕后工作者"，用户不可见。</li>
+      <li><b>② 手势驱动自定义 UI</b> — 右半屏上下滑 → 自定义音量条（右缘竖条：喇叭图标 + 自底向上填充）随动；手势写 volumeLevel 状态 = 遥控隐藏面板改系统音量。</li>
+      <li><b>③ 监听同步</b> — 订阅 <b>streamVolumeChange</b>：显示层永远锚定真实系统音量（可点手机左侧 ＋/－ 模拟物理音量键试试：起点随手势前的真实音量走，可见时音量条同步刷新）。</li>
+    </ul>
+
+    <div class="note">
+      映射规则：满屏一滑 = 0 → 最大（预览中以手机高度为满程，真机为 350vp）。每次手势起点 = 当前真实系统音量；松手 500ms 后音量条隐藏；音量为 0 时喇叭图标切静音样式。切走 App 音量保持（改的就是系统音量）。
+    </div>
+  </div>
+
+</div>
+
+<script>
+  var MAX_VOL = 15;
+  var sysVol = 8;          // 模拟"系统媒体音量"（真值，被手势/物理键共同修改）
+  var brightness = 75;     // 模拟屏幕亮度百分比
+
+  var player = document.getElementById('player');
+  var volBar = document.getElementById('volBar');
+  var volFill = document.getElementById('volFill');
+  var brightHint = document.getElementById('brightHint');
+  var dim = document.getElementById('dim');
+  var hudVol = document.getElementById('hudVol');
+  var hudBar = document.getElementById('hudBar');
+  var iconNormal = document.getElementById('iconNormal');
+  var iconMute = document.getElementById('iconMute');
+
+  var DRAG_NONE = 0, DRAG_VOL = 1, DRAG_BRIGHT = 2;
+  var dragging = DRAG_NONE, startY = 0, startVal = 0;
+  var volHideTimer = null, brightHideTimer = null;
+
+  function refreshVolUI() {
+    var ratio = sysVol / MAX_VOL;
+    volFill.style.height = (ratio * 100) + '%';
+    iconNormal.style.display = sysVol === 0 ? 'none' : 'block';
+    iconMute.style.display = sysVol === 0 ? 'block' : 'none';
+    hudVol.textContent = sysVol;
+    hudBar.style.width = (ratio * 100) + '%';
+  }
+
+  function showVolBar() {
+    clearTimeout(volHideTimer);
+    volBar.classList.add('show');
+  }
+  function hideVolBarSoon() {
+    clearTimeout(volHideTimer);
+    volHideTimer = setTimeout(function () { volBar.classList.remove('show'); }, 500);
+  }
+
+  function showBrightHint() {
+    clearTimeout(brightHideTimer);
+    brightHint.textContent = '亮度 ' + Math.round(brightness) + '%';
+    brightHint.style.opacity = 1;
+  }
+  function hideBrightHintSoon() {
+    clearTimeout(brightHideTimer);
+    brightHideTimer = setTimeout(function () { brightHint.style.opacity = 0; }, 500);
+  }
+
+  function refreshDim() {
+    // 亮度映射：0% 全暗 → 100% 无遮罩（仅演示，真机为全局窗口亮度）
+    dim.style.opacity = (1 - brightness / 100) * 0.75;
+  }
+
+  // 模拟物理音量键（触发 streamVolumeChange → 同步显示层）
+  function hwVol(delta) {
+    sysVol = Math.max(0, Math.min(MAX_VOL, sysVol + delta));
+    refreshVolUI();
+    // 若音量条可见（如手势期间按了音量键），同步可见状态 —— streamVolumeChange 回调职责
+    if (volBar.classList.contains('show')) showVolBar();
+  }
+  window.hwVol = hwVol;
+
+  player.addEventListener('pointerdown', function (e) {
+    var rect = player.getBoundingClientRect();
+    var isRightHalf = (e.clientX - rect.left) > rect.width / 2;
+    dragging = isRightHalf ? DRAG_VOL : DRAG_BRIGHT;
+    startY = e.clientY;
+    if (dragging === DRAG_VOL) {
+      startVal = sysVol;            // 起点每次实时读当前系统音量（D2）
+      showVolBar();
+    } else {
+      startVal = brightness;
+      showBrightHint();
+    }
+    player.setPointerCapture(e.pointerId);
+  });
+
+  player.addEventListener('pointermove', function (e) {
+    if (dragging === DRAG_NONE) return;
+    var dy = e.clientY - startY;   // 上滑 dy<0
+    var range = player.clientHeight; // 预览：满屏一滑；真机 350vp
+    if (dragging === DRAG_VOL) {
+      var target01 = Math.max(0, Math.min(1, startVal / MAX_VOL - dy / range));
+      sysVol = Math.round(target01 * MAX_VOL);   // 写 volumeLevel = 遥控隐藏 AVVolumePanel
+      refreshVolUI();
+      showVolBar();
+    } else {
+      var t01 = Math.max(0, Math.min(1, startVal / 100 - dy / range));
+      brightness = t01 * 100;
+      refreshDim();
+      showBrightHint();
+    }
+  });
+
+  player.addEventListener('pointerup', function () {
+    if (dragging === DRAG_VOL) hideVolBarSoon();      // 手势结束 500ms 隐藏
+    else if (dragging === DRAG_BRIGHT) hideBrightHintSoon();
+    dragging = DRAG_NONE;
+  });
+  player.addEventListener('pointercancel', function () {
+    if (dragging === DRAG_VOL) hideVolBarSoon();
+    else if (dragging === DRAG_BRIGHT) hideBrightHintSoon();
+    dragging = DRAG_NONE;
+  });
+
+  refreshVolUI();
+  refreshDim();
+</script>
+</body>
+</html>
