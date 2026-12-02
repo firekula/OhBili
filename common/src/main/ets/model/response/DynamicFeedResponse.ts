@@ -96,6 +96,16 @@ export interface MajorArchive {
   /** 形如 "10:30" 的时长文本 */
   duration_text?: string;
   stat?: MajorArchiveStat;
+  /** 充电专属等角标原始数据 */
+  badge?: ArchiveBadge;
+}
+
+/** 动态卡角标（major.archive.badge）：充电专属等 */
+export interface ArchiveBadge {
+  /** 角标文案（如"充电专属"） */
+  text?: string;
+  /** 角标背景色（可空，缺省走 theme 语义色） */
+  bg_color?: string;
 }
 
 export interface MajorArchiveStat {

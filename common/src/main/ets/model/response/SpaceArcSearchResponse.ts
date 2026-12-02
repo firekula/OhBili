@@ -44,6 +44,8 @@ export interface SpaceArcItem {
   play?: number;
   author?: string;
   description?: string;
+  /** 空间投稿充电专属标志（1=是） */
+  is_charging_arc?: number;
 }
 
 /**

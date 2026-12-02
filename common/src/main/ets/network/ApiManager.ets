@@ -63,6 +63,21 @@ import { ChatMessagesResponse } from '../model/response/ChatMessagesResponse';
 import { SessionListResponse } from '../model/response/SessionListResponse';
 import { HistoryLocalStore, LocalHistoryEntry } from '../utils/HistoryLocalStore';
 
+/**
+ * playurl（WBI DASH 线路）结构化请求结果：透出 B 站业务码与消息，
+ * 供调用方区分"网络失败"与"业务拒绝"（如 62002 充电专属）。
+ */
+export interface PlayUrlRequestResult {
+  /** 请求成功且业务码为 0 */
+  success: boolean;
+  /** B 站业务码（失败时为响应体 code，网络异常为 -1） */
+  bizCode: number;
+  /** 业务消息（失败原因文案，充电判定依据之一） */
+  bizMessage: string;
+  /** 成功时的响应数据 */
+  data: PlayUrlResponse | null;
+}
+
 export class ApiManager {
   /** 最近一次搜索请求是否被风控（-412 等），供搜索结果页区分"无结果"与"请求过于频繁" */
   public lastSearchBlocked: boolean = false;
@@ -191,33 +206,64 @@ export class ApiManager {
    * WBI 签名的 DASH 线路（x/player/wbi/playurl + fnval=4048&fourk=1）。
    * 返回的 dash 音视频分离流位于 result.data.dash；
    * 请求失败或业务码非 0 返回 null，调用方应回退 durl 线路。
+   * 内部委托 requestPlayUrlWbiDashDetail，保持旧签名兼容（VideoDialogs 等既有调用零改动）。
    */
   async requestPlayUrlWbiDash(bvid: string, cid: number, qn: number): Promise<PlayUrlResponse | null> {
-    BLog.d("requestPlayUrlWbiDash bvid=" + bvid + ", cid=" + cid + ", qn=" + qn);
-    let cookie: string = LoginHelper.buildCookieHeader();
-    let signed: Record<string, string> = await WbiSigner.signParams({
-      'bvid': bvid,
-      'cid': cid.toString(),
-      'qn': qn.toString(),
-      'fnval': '4048',
-      'fourk': '1'
-    });
-    let response = await TaskManager.getInstance().requestPlayUrlWbiDash(cookie, bvid, cid, qn,
-      signed['w_rid'] ?? '', signed['wts'] ?? '');
-    if (response.code == -1) {
-      BLog.e("requestPlayUrlWbiDash err=" + response.message);
-      return null;
+    let detail: PlayUrlRequestResult = await this.requestPlayUrlWbiDashDetail(bvid, cid, qn);
+    return detail.data;
+  }
+
+  /**
+   * WBI 签名的 DASH 线路（结构化结果版）：透出业务码与消息。
+   * 网络失败 bizCode=-1；业务失败 bizCode 为响应体 code（如 62002 充电专属）；
+   * 成功时 success=true 且 data 非空。
+   */
+  async requestPlayUrlWbiDashDetail(bvid: string, cid: number, qn: number): Promise<PlayUrlRequestResult> {
+    BLog.d("requestPlayUrlWbiDashDetail bvid=" + bvid + ", cid=" + cid + ", qn=" + qn);
+    let failResult: PlayUrlRequestResult = {
+      success: false,
+      bizCode: -1,
+      bizMessage: '',
+      data: null
+    };
+    try {
+      let cookie: string = LoginHelper.buildCookieHeader();
+      let signed: Record<string, string> = await WbiSigner.signParams({
+        'bvid': bvid,
+        'cid': cid.toString(),
+        'qn': qn.toString(),
+        'fnval': '4048',
+        'fourk': '1'
+      });
+      let response = await TaskManager.getInstance().requestPlayUrlWbiDash(cookie, bvid, cid, qn,
+        signed['w_rid'] ?? '', signed['wts'] ?? '');
+      if (response.code == -1) {
+        BLog.e("requestPlayUrlWbiDashDetail err=" + response.message);
+        failResult.bizMessage = response.message ?? '';
+        return failResult;
+      }
+      if (response.result == null) {
+        return failResult;
+      }
+      // retrofit 的 code() 为 HTTP 状态码；B 站业务码在响应体（result.code），非 0 视为失败
+      if (response.result.code != 0) {
+        BLog.e("requestPlayUrlWbiDashDetail biz err, code=" + response.result.code
+          + ", msg=" + response.result.message);
+        failResult.bizCode = response.result.code;
+        failResult.bizMessage = response.result.message ?? '';
+        return failResult;
+      }
+      let okResult: PlayUrlRequestResult = {
+        success: true,
+        bizCode: response.result.code,
+        bizMessage: response.result.message ?? '',
+        data: response.result
+      };
+      return okResult;
+    } catch (err) {
+      BLog.e("requestPlayUrlWbiDashDetail exception=" + err);
+      return failResult;
     }
-    if (response.result == null) {
-      return null;
-    }
-    // retrofit 的 code() 为 HTTP 状态码；B 站业务码在响应体（result.code），非 0 视为失败
-    if (response.result.code != 0) {
-      BLog.e("requestPlayUrlWbiDash biz err, code=" + response.result.code
-        + ", msg=" + response.result.message);
-      return null;
-    }
-    return response.result;
   }
 
   /**

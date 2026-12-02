@@ -913,6 +913,10 @@ struct UserSpace {
     let stat: Stat = EmptyStat();
     stat.view = item.play ?? 0;
     video.stat = stat;
+    // 充电专属标志透传：空间投稿 is_charging_arc==1 → 卡片/详情页角标消费
+    if ((item.is_charging_arc ?? 0) == 1) {
+      video.isElecExclusive = true;
+    }
     return video;
   }
 }

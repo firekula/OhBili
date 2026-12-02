@@ -64,6 +64,16 @@ export struct RecommendItemView {
         .width('100%')
         .height('100%')
         .borderRadius({ topLeft: 4, topRight: 4 })
+      if (this.item.isElecExclusive === true) {
+        // 充电专属角标：封面左上角（动态 badge / 空间投稿 is_charging_arc 归一化后透传）
+        Text('充电专属')
+          .fontSize(10)
+          .fontColor('#FFFFFF')
+          .backgroundColor(theme.brandPrimary)
+          .borderRadius(2)
+          .padding({ left: 4, right: 4, top: 1, bottom: 1 })
+          .position({ x: 4, y: 4 })
+      }
       Row() {
         Image($r('app.media.ic_play_count_white'))
           .width(16)

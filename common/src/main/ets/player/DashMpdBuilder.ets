@@ -16,6 +16,9 @@ import { BLog } from '../utils/BLog';
 export interface DashMpdOptions {
     /** 如 "http://127.0.0.1:34567" */
     proxyBase: string
+    /** MPD 请求路径（携带会话标识的查询参数，如 "/dash.mpd?sid={sid}"），
+     * 由调用方生成传入，供播放器请求该会话专属 MPD；分段 BaseURL 逻辑不受影响 */
+    mpdPath?: string
     /** 'avc1' | 'hev1' | 'av01' */
     codecPreference: string
     /** -1=自动全量；>0=仅保留 id==pinQn 的视频 Representation */

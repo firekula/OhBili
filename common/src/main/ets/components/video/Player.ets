@@ -45,7 +45,7 @@ import { ProtoSource } from '../../model/proto/ProtoSource';
 import { DanmakuParser } from '../../model/proto/DanmakuParser';
 import { BLog } from '../../utils/BLog';
 import { WindowManager } from '../../utils/WindowManager';
-import { ApiManager } from '../../network/ApiManager';
+import { ApiManager, PlayUrlRequestResult } from '../../network/ApiManager';
 import { PlayUrl, PlayUrlResponse, BiliDash } from '../../model/response/PlayUrlResponse';
 import { ApiResponse } from '../../model/response/Response';
 import { VideoPartsResponse } from '../../model/response/VideoPartsResponse';
@@ -69,6 +69,8 @@ let DANMAKU_STYLE_SHADOW: number = 1;
 // 3. API 12+ 的 AvPlayer 已支持 MediaSource 携带自定义请求头（B站 CDN 需 UA/Referer），
 //    不再需要 ijkplayer 的自带头能力。
 let playerType = "AvPlayer";
+/** DASH 会话 sid 自增序号：sid = bvid + '-' + 序号，跨 PlayerView 实例进程级唯一 */
+let gDashSidSeq: number = 0;
 
 @Component
 export struct PlayerView {
@@ -175,14 +177,21 @@ export struct PlayerView {
   private mCtlAutoHideTimer: number = -1;
   /** 三点菜单/清晰度弹层打开中（PlayerControlView 经 onSheetVisibleChanged 同步）：打开时控制栏不自动隐藏 */
   private mSheetOpen: boolean = false;
-  /** 本地 DASH 代理服务（MPD 分发 + CDN 段代理；随组件存活，releasePlayer 停止） */
-  private mDashServer: LocalDashServer = new LocalDashServer();
   /** DASH 管线已接管当前播放 */
   private mDashActive: boolean = false;
   /** DASH 尝试失败已回退 durl（防循环回退标记） */
   private mDashFallbackUsed: boolean = false;
+  /** 本地 DASH 代理会话标识（LocalDashServer 进程单例按 sid 路由各自 MPD；空=未建会话），
+   * 清晰度切换/codec 重建/错误重试复用同一会话，releasePlayer 时 stopSession 统一释放 */
+  private mDashSid: string = '';
   /** DASH 本地代理基址（如 http://127.0.0.1:34567）：切换清晰度重建 MPD 时复用，代理不重启 */
   private mDashProxyBase: string = '';
+  /** 播放错误重试遮罩（ERROR 且 durl 自动回退不可用/已用尽时展示，点击全链路重试） */
+  @State mErrorRetryVisible: boolean = false;
+  /** 充电专属提示遮罩（playurl 业务码 62002/消息含"充电"判定命中；不进 durl 回退） */
+  @State mElecExclusiveVisible: boolean = false;
+  /** 充电专属提示按登录态分支文案（判定命中时快照登录态） */
+  @State mElecNeedLogin: boolean = false;
   /** 换源续播挂起点（视频绝对毫秒，-1 无）：切清晰度重载期间冻结弹幕，恢复时对齐到该点防重复/漂移 */
   private mDanmakuResumeAtMs: number = -1;
 
@@ -300,7 +309,11 @@ export struct PlayerView {
     }
     this.player.setAutoPlay(false);
     this.player.release();
-    this.mDashServer.stop();
+    if (this.mDashSid != '') {
+      // 释放本实例代理会话（进程单例继续服务其他视频页；活跃会话归零时其内部自会关监听）
+      LocalDashServer.getInstance().stopSession(this.mDashSid);
+      this.mDashSid = '';
+    }
     this.stopBackgroundTask();
     this.destroyAVSession();
     if (this.mIsFullScreen) {
@@ -808,6 +821,65 @@ export struct PlayerView {
         .hitTestBehavior(HitTestMode.Transparent)
       }
 
+      if (this.mErrorRetryVisible && !this.mElecExclusiveVisible) {
+        // 播放错误重试遮罩：复用重播遮罩样式（透传模式，图标/文案自身可点，
+        // 遮罩其余区域不拦截下层控制视图的触摸）；与充电提示遮罩互斥
+        Column({ space: 10 }) {
+          Image($r('app.media.icon_replay'))
+            .objectFit(ImageFit.Auto)
+            .width(48)
+            .height(48)
+            .border({ width: 0 })
+            .borderStyle(BorderStyle.Dashed)
+            .onClick(() => {
+              this.retryFromError();
+            })
+          Text('播放出错，点击重试')
+            .fontSize(14)
+            .fontColor('#FFFFFF')
+            .onClick(() => {
+              this.retryFromError();
+            })
+        }.width('100%').height('100%')
+        .backgroundColor(theme.playerControlBg)
+        .justifyContent(FlexAlign.Center)
+        .hitTestBehavior(HitTestMode.Transparent)
+      }
+
+      if (this.mElecExclusiveVisible) {
+        // 充电专属视频提示遮罩（SC-006）：不进 durl 回退亦无重试遮罩（互斥），
+        // 文案按登录态分支（判定命中时快照登录态）；去登录走 NavHelper.goLogin()
+        Column({ space: 10 }) {
+          Text('⚡')
+            .fontSize(40)
+          Text('充电专属视频')
+            .fontSize(18)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#FFFFFF')
+          if (this.mElecNeedLogin) {
+            Text('登录并开通UP主充电后可观看')
+              .fontSize(13)
+              .fontColor('#B3ffffff')
+            Button('去登录')
+              .fontSize(14)
+              .height(32)
+              .backgroundColor(theme.brandPrimary)
+              .margin({ top: 4 })
+              .onClick(() => {
+                NavHelper.goLogin();
+              })
+          } else {
+            Text('该视频为UP主充电专属，开通充电后可观看')
+              .fontSize(13)
+              .fontColor('#B3ffffff')
+          }
+        }
+        .width('100%')
+        .height('100%')
+        .backgroundColor(theme.playerControlBg)
+        .justifyContent(FlexAlign.Center)
+      }
+
       if (this.loadingVisible) {
         Column() {
           Image($r('app.media.icon_load'))
@@ -963,6 +1035,11 @@ export struct PlayerView {
         return;
       }
       if (!ok) {
+        if (this.mElecExclusiveVisible) {
+          // 充电专属命中：保留充电提示遮罩，不进 durl 回退（匿名 durl 线路同样返回 62002）
+          BLog.i('BiliPlayer skip durl fallback for elec exclusive, bvid=' + bvid);
+          return;
+        }
         this.mDashActive = false;
         this.mDashFallbackUsed = true;
         BLog.i('BiliPlayer DASH fallback to durl, bvid=' + bvid);
@@ -972,50 +1049,64 @@ export struct PlayerView {
   }
 
   /**
-   * DASH 前置尝试（普通视频链路）：wbi dash 取流 → 起本地代理 → 生成 MPD →
-   * 以本地 MPD 起播；任一步失败返回 false，由调用方回退 durl 链路。
+   * DASH 前置尝试（普通视频链路）：wbi dash 取流 → 起本地代理会话 → 生成 MPD →
+   * 以本地 MPD 起播；任一步失败返回 false，由调用方回退 durl 链路
+   * （充电专属判定命中除外：置 mElecExclusiveVisible 后不回退）。
    */
   private async tryDashPlay(bvid: string, cid: number, preferredQn: number): Promise<boolean> {
     try {
       // 自动档请求 qn=120 拉全量清晰度（供 ABR 升档）；锁定档请求记忆档位（MPD 收敛单档）
       let qnReq: number = preferredQn > 0 ? preferredQn : 120;
-      let resp: PlayUrlResponse | null =
-        await ApiManager.getInstance().requestPlayUrlWbiDash(bvid, cid, qnReq);
+      let detail: PlayUrlRequestResult =
+        await ApiManager.getInstance().requestPlayUrlWbiDashDetail(bvid, cid, qnReq);
       if (this.mDestroyed) {
-        // 页面在请求挂起期间销毁：releasePlayer 已 stop 代理，不再继续 DASH 链路
+        // 页面在请求挂起期间销毁：releasePlayer 已释放会话，不再继续 DASH 链路
         return false;
       }
+      // 充电专属判定（SC-006）：业务码 62002 或消息含"充电"→ 挂充电提示遮罩，
+      // 不进 durl 回退（匿名 durl 线路同样被拒，回退只徒增等待）
+      if (!detail.success && this.isElecExclusiveBiz(detail.bizCode, detail.bizMessage)) {
+        this.showElecExclusiveMask();
+        BLog.i('BiliPlayer elec exclusive hit, bvid=' + bvid + ', bizCode=' + detail.bizCode
+          + ', msg=' + detail.bizMessage);
+        return false;
+      }
+      let resp: PlayUrlResponse | null = detail.data;
       if (resp == null || resp.data == null || resp.data.dash == null
         || resp.data.dash.video == null || resp.data.dash.video.length === 0) {
         return false;
       }
       // 清晰度菜单数据源同步自 dash 响应（accept_quality/accept_description）
       this.updateQualityInfo(resp.data);
-      let port: number = await this.mDashServer.start();
+      // 会话复用：错误重试/重跑沿用本实例会话（sid 不变）；首次进入生成进程唯一 sid
+      let sid: string = this.mDashSid != '' ? this.mDashSid : bvid + '-' + (++gDashSidSeq);
+      let dashServer: LocalDashServer = LocalDashServer.getInstance();
+      let port: number = await dashServer.startSession(sid);
       if (port < 0) {
         return false;
       }
       if (this.mDestroyed) {
-        // 销毁竞态：releasePlayer 的 stop() 可能先于 start() 执行，start() 续行已重绑
-        // listener 且 .then 的 mDestroyed 早退保证无人再 stop 它——这里补 stop() 回收，
-        // 防止 34567..34576 端口池被泄漏监听耗尽后 DASH 永久退化为 durl
-        this.mDashServer.stop();
+        // 销毁竞态：releasePlayer 可能先于 startSession 完成执行且持旧 sid，
+        // 新会话无人释放——这里补 stopSession 回收，防会话表与监听泄漏
+        dashServer.stopSession(sid);
         return false;
       }
+      this.mDashSid = sid;
       let mpdOpts: DashMpdOptions = {
         proxyBase: 'http://127.0.0.1:' + port,
         codecPreference: AppStorage.get<string>('ohBiliCodecPreference') ?? 'avc1',
-        pinQn: preferredQn > 0 ? preferredQn : -1
+        pinQn: preferredQn > 0 ? preferredQn : -1,
+        mpdPath: '/dash.mpd?sid=' + sid
       };
       let mpd: string = DashMpdBuilder.build(resp.data.dash, mpdOpts);
       if (mpd == '') {
         return false;
       }
-      this.mDashServer.updateAllowedHosts(this.collectDashSourceUrls(resp.data.dash));
-      this.mDashServer.updateMpd(mpd);
+      dashServer.updateSessionHosts(sid, this.collectDashSourceUrls(resp.data.dash));
+      dashServer.updateSessionMpd(sid, mpd);
       this.mDashProxyBase = 'http://127.0.0.1:' + port;
       this.mDashActive = true;
-      this.mPlayUrl = 'http://127.0.0.1:' + port + '/dash.mpd';
+      this.mPlayUrl = 'http://127.0.0.1:' + port + '/dash.mpd?sid=' + sid;
       BLog.i('BiliPlayer DASH play url=' + this.mPlayUrl + ', qnReq=' + qnReq);
       if (preferredQn <= 0) {
         // 自动档：给 ABR 起播档位提示（720P 起步，带宽充足时自适应升档）
@@ -1032,11 +1123,35 @@ export struct PlayerView {
     }
   }
 
+  /** 充电专属业务判定：业务码 62002（公开已知语义）或业务消息含"充电"兜底 */
+  private isElecExclusiveBiz(bizCode: number, bizMessage: string): boolean {
+    if (bizCode == 62002) {
+      return true;
+    }
+    return bizMessage != null && bizMessage.indexOf('充电') >= 0;
+  }
+
+  /** 挂充电专属提示遮罩（判定命中处收敛）：遮罩显隐 + 登录态分支快照 + 停 loading */
+  private showElecExclusiveMask(): void {
+    this.mElecExclusiveVisible = true;
+    this.mElecNeedLogin = !(AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false);
+    this.hideLoadIng();
+  }
+
   /** durl 链路取流（DASH 不可用时的回退 / 原默认链路） */
   private fetchDurlPlay(bvid: string, cid: number, preferredQn: number) {
     ApiManager.getInstance().requestPlayUrl(bvid, cid, preferredQn > 0 ? preferredQn : undefined)
       .then((resp: PlayUrlResponse) => {
-      if (this.mDestroyed || resp == null || resp.data == null) {
+      if (this.mDestroyed) {
+        return;
+      }
+      if (resp == null || resp.data == null) {
+        // 充电专属判定（匿名 durl 线路同样返回 62002）：命中挂提示遮罩，不再静默黑屏等待
+        if (resp != null && this.isElecExclusiveBiz(resp.code, resp.message ?? '')) {
+          this.showElecExclusiveMask();
+          BLog.i('BiliPlayer elec exclusive hit on durl, bvid=' + bvid
+            + ', bizCode=' + resp.code + ', msg=' + (resp.message ?? ''));
+        }
         return;
       }
       this.updateQualityInfo(resp.data);
@@ -1218,7 +1333,7 @@ export struct PlayerView {
       return;
     }
     if (this.mDashActive) {
-      // DASH 激活：重取 playurl → 重建 MPD → updateMpd → 同代理续播（代理不重启）
+      // DASH 激活：重取 playurl → 重建 MPD → 刷新会话内容 → 同会话续播（代理与会话均不重建）
       try {
         // 自动档请求 qn=120 拉全量清晰度（恢复 ABR）；锁定档请求所选档位（MPD 收敛单档）
         let reqQn: number = qn > 0 ? qn : 120;
@@ -1239,7 +1354,8 @@ export struct PlayerView {
             let mpdOpts: DashMpdOptions = {
               proxyBase: this.mDashProxyBase,
               codecPreference: AppStorage.get<string>('ohBiliCodecPreference') ?? 'avc1',
-              pinQn: qn > 0 ? qn : -1
+              pinQn: qn > 0 ? qn : -1,
+              mpdPath: '/dash.mpd?sid=' + this.mDashSid
             };
             let mpd: string = DashMpdBuilder.build(resp.data.dash, mpdOpts);
             if (mpd == '') {
@@ -1248,8 +1364,9 @@ export struct PlayerView {
                 .showToast({ message: '清晰度切换失败，请稍后重试' });
               return;
             }
-            this.mDashServer.updateAllowedHosts(this.collectDashSourceUrls(resp.data.dash));
-            this.mDashServer.updateMpd(mpd);
+            let dashServer: LocalDashServer = LocalDashServer.getInstance();
+            dashServer.updateSessionHosts(this.mDashSid, this.collectDashSourceUrls(resp.data.dash));
+            dashServer.updateSessionMpd(this.mDashSid, mpd);
             AppStorage.setOrCreate('ohBiliPlayQn', qn);
             if (qn > 0) {
               // 仅锁定档提示服务端档位回退；自动档用户未指定档位不弹
@@ -1355,6 +1472,36 @@ export struct PlayerView {
   }
 
   /**
+   * 错误重试全链路重跑（重试遮罩点击，SC-004 恢复路径）：
+   * 清回退/遮罩标记 → player.initPlay 重建 AvPlayer 实例（error 链路底层已
+   * error→reset→idle→release，重建为唯一恢复路径）→ getPlayUrl 全链路重跑
+   * （DASH 会话 MPD/白名单刷新、playurl 新时效地址）；续播位置沿用最近心跳秒快照。
+   */
+  private retryFromError(): void {
+    // 仅拦页面销毁；mPlayContext 空不拦截：XComponent onLoad 只在首个视频页实例
+    // 触发一次（组件复用架构），后续实例恒为 null，而 AvPlayer.initPlay 不依赖
+    // context（播放链路已验证可正常工作），此前的空守卫会静默吞掉重试点击
+    if (this.mDestroyed) {
+      return;
+    }
+    BLog.i('BiliPlayer retryFromError bvid=' + this.bvid + ', cid=' + this.cid
+      + ', resumeSec=' + this.mCurSec);
+    this.mErrorRetryVisible = false;
+    this.mElecExclusiveVisible = false;
+    this.mDashFallbackUsed = false;
+    this.mDanmakuResumeAtMs = -1;
+    // ERROR 后播放器 currentTime 不可靠，用最近 onTimeUpdate 秒快照续播（0=从头播）
+    this.startAt = this.mCurSec;
+    this.showLoadIng();
+    this.player.initPlay(this.mPlayContext).then(_ => {
+      if (this.mDestroyed) {
+        return;
+      }
+      this.getPlayUrl(this.bvid, this.cid);
+    });
+  }
+
+  /**
    * 解码偏好变更（设置菜单）：偏好经 @StorageLink 已持久化；
    * DASH 激活的普通视频即时以当前档位重建 MPD 生效（不走 switchQuality 公共入口，
    * same-qn/自动档守卫会拦截）；durl 回退/番剧/本地场景静默返回，下次 DASH 会话生效。
@@ -1387,7 +1534,8 @@ export struct PlayerView {
           let mpdOpts: DashMpdOptions = {
             proxyBase: this.mDashProxyBase,
             codecPreference: AppStorage.get<string>('ohBiliCodecPreference') ?? 'avc1',
-            pinQn: pinQn
+            pinQn: pinQn,
+            mpdPath: '/dash.mpd?sid=' + this.mDashSid
           };
           let mpd: string = DashMpdBuilder.build(resp.data.dash, mpdOpts);
           if (mpd == '') {
@@ -1395,8 +1543,9 @@ export struct PlayerView {
             this.getUIContext().getPromptAction().showToast({ message: '解码偏好切换失败，请稍后重试' });
             return;
           }
-          this.mDashServer.updateAllowedHosts(this.collectDashSourceUrls(resp.data.dash));
-          this.mDashServer.updateMpd(mpd);
+          let dashServer: LocalDashServer = LocalDashServer.getInstance();
+          dashServer.updateSessionHosts(this.mDashSid, this.collectDashSourceUrls(resp.data.dash));
+          dashServer.updateSessionMpd(this.mDashSid, mpd);
           BLog.i('BiliPlayer codec preference rebuild, pref=' + mpdOpts.codecPreference
             + ', resumeMs=' + curMs);
           this.switchSourceResume(curMs);
@@ -1639,15 +1788,16 @@ export struct PlayerView {
           thisClass.stopBackgroundTask();
         } else if (status == IPlayStatus.ERROR) {
           thisClass.hideLoadIng();
+          // 弹幕与画面同步停止：ERROR 后不再渲染任何弹幕帧（SC-004，防"只有弹幕在动"）
+          thisClass.mDanmakuModel.pause();
           thisClass.updateAVPlaybackState(false);
           thisClass.stopBackgroundTask();
           if (thisClass.mDashActive && !thisClass.mDashFallbackUsed) {
-            // DASH 播放异常：自动回退 durl 续播（不弹错误 toast）
+            // DASH 播放异常：自动回退 durl 续播（不弹错误遮罩）
             thisClass.fallbackFromDashOnError();
           } else {
-            prompt.showToast({
-              message: "亲，视频播放异常，系统开小差咯"
-            });
+            // durl 链路失败/自动回退已用尽：展示重试遮罩（替代原 toast，提供明确重试入口）
+            thisClass.mErrorRetryVisible = true;
           }
         } else if (status == IPlayStatus.DONE) {
           thisClass.showRePlay();
@@ -2208,7 +2358,7 @@ struct PlayerControlView {
           .position({ x: '50%', y: '50%' })
           .translate({ x: '-50%', y: '-50%' })
       }
-    }.width('100%')
+      }.width('100%')
     .height('100%')
     // 弹层锚定常驻根节点：避免 if(mIsShowCtl) 内的图标卸载导致弹层被连带关闭
     .bindSheet($$this.mSheetVisible, this.playerSettingsSheet(), {

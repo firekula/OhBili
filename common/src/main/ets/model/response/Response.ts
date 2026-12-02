@@ -55,6 +55,8 @@ export interface BaseVideo {
     duration: string | number
     owner?: Owner
     stat?: Stat
+    /** 充电专属标志（动态 badge / 空间 is_charging_arc 归一化结果），驱动卡片与详情页角标 */
+    isElecExclusive?: boolean
 }
 
 export interface Stat {

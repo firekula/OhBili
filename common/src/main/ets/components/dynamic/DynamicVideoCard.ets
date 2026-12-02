@@ -34,6 +34,16 @@ export struct DynamicVideoCard {
           .height('100%')
           .objectFit(ImageFit.Cover)
           .alt($r('app.media.bg_default_show'))
+        if (this.badgeText() != '') {
+          // 充电专属等封面角标：左上角渲染 badge.text（背景优先接口 bg_color，缺失走主题语义色）
+          Text(this.badgeText())
+            .fontSize(10)
+            .fontColor('#FFFFFF')
+            .backgroundColor(this.badgeColor())
+            .borderRadius(2)
+            .padding({ left: 4, right: 4, top: 1, bottom: 1 })
+            .position({ x: 4, y: 4 })
+        }
         if (this.archive.duration_text != null && this.archive.duration_text !== '') {
           Text(this.archive.duration_text)
             .fontSize(10)
@@ -101,6 +111,23 @@ export struct DynamicVideoCard {
     return parseCountTextToNumber(this.archive.stat.danmaku ?? '');
   }
 
+  /** 封面角标文案（badge.text，如"充电专属"）；无 badge 或空文本不渲染 */
+  private badgeText(): string {
+    if (this.archive.badge == null) {
+      return '';
+    }
+    return this.archive.badge.text ?? '';
+  }
+
+  /** 角标背景色：优先接口 badge.bg_color，缺失走主题品牌语义色 */
+  private badgeColor(): string {
+    if (this.archive.badge != null && this.archive.badge.bg_color != null
+      && this.archive.badge.bg_color !== '') {
+      return this.archive.badge.bg_color;
+    }
+    return theme.brandPrimary;
+  }
+
   /**
    * 构造播放页路由参数：复用 EmptyBaseVideo(bvid) 后填充已知字段，
    * 播放页按 bvid 自行加载完整数据，缺失字段有默认值。
@@ -123,6 +150,10 @@ export struct DynamicVideoCard {
     stat.view = this.viewCount();
     stat.danmaku = this.danmakuCount();
     video.stat = stat;
+    // 充电专属归一化：badge.text 含"充电" → BaseVideo.isElecExclusive（详情页标题角标消费）
+    if (this.badgeText().indexOf('充电') >= 0) {
+      video.isElecExclusive = true;
+    }
     return video;
   }
 }

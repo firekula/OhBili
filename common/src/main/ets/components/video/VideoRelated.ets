@@ -82,6 +82,17 @@ export struct VideoInfoView {
       }.width('100%').justifyContent(FlexAlign.Start)
 
       Row() {
+        if (this.vInfo.isElecExclusive === true) {
+          // 充电专属角标：标题行前（入口卡片 badge/is_charging_arc 归一化透传）
+          Text('充电专属')
+            .fontSize(10)
+            .fontColor('#FFFFFF')
+            .backgroundColor(theme.brandPrimary)
+            .borderRadius(2)
+            .padding({ left: 4, right: 4, top: 1, bottom: 1 })
+            .margin({ right: 6, top: 3 })
+            .alignSelf(ItemAlign.Start)
+        }
         Text() {
           ForEach(StringUtil.parseEmString(this.vInfo.title),
             (item: RichString) => {
