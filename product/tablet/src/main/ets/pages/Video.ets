@@ -198,7 +198,7 @@ struct VideoPlayer {
             .tabBar(this.TabBuilder(0))
 
             TabContent() {
-              VideoReply({ vInfo: this.vInfo })
+              VideoReply({ vInfo: $vInfo })
             }
             .tabBar(this.TabBuilder(1))
           }.barHeight(40).onChange((index) => {

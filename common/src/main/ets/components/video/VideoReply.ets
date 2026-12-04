@@ -23,7 +23,8 @@ import { theme } from '../../theme/ThemeManager';
 @Component
 export struct VideoReply {
   private scroller: Scroller = new Scroller();
-  private vInfo: BaseVideo;
+  /** @Link 绑定父页当前视频：页内切歌换 vInfo 后刷新/加载/发评论/点赞自动跟随新视频 */
+  @Link vInfo: BaseVideo;
   private type: number = 1;
   private sort: number = 0;
   @State data: any[] = [];

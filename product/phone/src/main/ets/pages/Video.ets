@@ -358,6 +358,11 @@ struct VideoPlayer {
       let durationSec: number = data.duration ?? 0;
       // 切歌续播合成（云端/本地，已看完不续播）
       let startAt: number = await this.resolveResumeStart(bvid, cid, durationSec);
+      // 提交点校验：await 期间控制器已指向其他条目（手动切歌被 switching 吞掉但 advanceManual
+      // 已生效）或会话已结束时，放弃本次提交，避免"播放 A、控制器指向 B"的静默失步
+      if (PlaylistController.getInstance().currentBvid() !== bvid) {
+        return;
+      }
       // 构造新视频信息（view 响应字段照填，EmptyBaseVideo 起底）
       let video: BaseVideo = EmptyBaseVideo(bvid);
       video.title = data.title ?? '';
@@ -577,7 +582,7 @@ struct VideoPlayer {
               }
 
               TabContent() {
-                VideoReply({ vInfo: this.vInfo })
+                VideoReply({ vInfo: $vInfo })
               }
             }.barHeight(0).onChange((index) => {
               if (this.replyItem == null) {
