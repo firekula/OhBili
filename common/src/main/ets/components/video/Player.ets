@@ -55,6 +55,8 @@ import { StringUtil } from '../../utils/StringUtil';
 import { NavHelper } from '../../utils/NavHelper';
 import { HistoryProgressService } from '../../utils/HistoryProgressService';
 import { theme } from '../../theme/ThemeManager';
+import { PlaylistController } from '../../playlist/PlaylistController';
+import { PlayMode, playModeLabel } from '../../playlist/PlaylistTypes';
 
 let PROGRESS_MAX_VALUE: number = 100;
 let DANMAKU_TIME: number = 360000;
@@ -87,6 +89,22 @@ export struct PlayerView {
   @Prop bangumiCid: number = 0;
   /** 番剧集 aid（发弹幕接口需要，来自 BangumiEpisode.aid） */
   @Prop bangumiAid: number = 0;
+  /** 页内切歌序号：Video.ets 每次切歌 +1 触发 onSwitchVideoChanged */
+  @Prop @Watch('onSwitchVideoChanged') switchSeq: number = 0;
+  @Prop switchBvid: string = '';
+  @Prop switchCid: number = 0;
+  @Prop switchStartAt: number = 0;
+  @Prop switchAid: number = 0;
+  /** 切歌后的新标题（AVSession 元数据） */
+  @Prop switchTitle: string = '';
+  /** 本页是否绑定播放会话（控制上一曲/下一曲按钮显隐；模式按钮恒显） */
+  playlistActive: boolean = false;
+  /** 播完回调：返回 true 表示已接管（切歌中），播放器不再显示重播遮罩 */
+  onPlayFinished: () => boolean = (): boolean => false;
+  onPrevTrack: () => void = (): void => {
+  };
+  onNextTrack: () => void = (): void => {
+  };
   @StorageLink('isPortrait') isPortrait: boolean = true
   @Link @Watch('onPageStateUpdated') pageState: string;
   private player: IPlayer = (playerType == "IjkPlayer" ? new IjkPlayer() : new AvPlayer());
@@ -125,8 +143,9 @@ export struct PlayerView {
   @State mIsVip: boolean = false;
   /** 播放倍速（AVPlayer 支持 0.75/1.0/1.25/1.75/2.0） */
   @State mSpeed: number = 1.0;
-  /** 循环播放 */
-  @State mLoopPlay: boolean = false;
+  /** 播放模式四档（全局持久化，'ohBiliPlayMode' 启动时由 PlaylistController.loadMode 写入；
+   * 单曲循环档经播放器 setLoop 即时生效） */
+  @StorageLink('ohBiliPlayMode') @Watch('onModeChanged') playMode: number = PlayMode.SEQUENCE;
   /** 弹幕设置（与设置页共享持久化键，经回调即时应用到弹幕上下文） */
   @StorageLink('danmuFontPx') danmuFontPx: string = '25';
   @StorageLink('danmuOpacity') danmuOpacity: string = '100%';
@@ -763,7 +782,6 @@ export struct PlayerView {
         mCurrentQn: $mCurrentQn,
         mIsVip: this.mIsVip,
         mSpeed: $mSpeed,
-        mLoopPlay: $mLoopPlay,
         cutoutSidePad: this.mCutoutSidePad,
         cutoutTopPad: this.mCutoutTopPad,
         onRequestDanmakuInput: (): void => {
@@ -774,6 +792,13 @@ export struct PlayerView {
         },
         requestExitFullScreen: (): void => {
           this.exitFullScreen();
+        },
+        playlistActive: this.playlistActive,
+        onPrevTrack: (): void => {
+          this.onPrevTrack();
+        },
+        onNextTrack: (): void => {
+          this.onNextTrack();
         },
         onSwitchQuality: (qn: number): void => {
           this.switchQuality(qn);
@@ -1286,6 +1311,61 @@ export struct PlayerView {
       });
   }
 
+  /** 播放模式变更（控制栏四态循环点选写入 AppStorage）：单曲循环经播放器 setLoop 即时生效 */
+  onModeChanged(): void {
+    this.player.setLoop(this.playMode == PlayMode.LOOP_ONE);
+  }
+
+  /**
+   * 页内切歌换源：Video.ets 更新 switchSeq 触发（与番剧切集 onBangumiEpChanged 同构）；
+   * 上报旧视频进度后接管 bvid/cid/aid/startAt/标题，逐项重置播放状态、
+   * 释放旧视频 DASH 代理会话（先释放再走新链路，新视频将建新会话），
+   * 最终走既有取流链路 getPlayUrl→tryDashPlay/fetchDurlPlay→initPlay/switchSource 起播
+   */
+  private onSwitchVideoChanged(): void {
+    if (this.mDestroyed || this.switchSeq <= 0) {
+      return;
+    }
+    // 关键事件：切歌前上报旧视频进度（cid/mAid 尚为旧值；aid 从未解析过则放弃本次，
+    // 避免懒解析误用切歌后的新 aid）
+    if (this.mCurSec >= HistoryProgressService.MIN_PLAY_SEC && this.mAid > 0) {
+      this.reportProgress(this.mCurSec * 1000, this.player.getDuration());
+    }
+    this.bvid = this.switchBvid;
+    this.cid = this.switchCid;
+    this.aid = this.switchAid;
+    this.mAid = 0;
+    this.startAt = this.switchStartAt;
+    this.videoTitle = this.switchTitle;
+    this.mCurSec = 0;
+    this.mLastReportSec = -1;
+    this.progressValue = 0;
+    this.currentTime = "00:00";
+    this.totalTime = "00:00";
+    this.danmakuPn = 1;
+    this.mDanmakuResumeAtMs = -1;
+    this.mDashFallbackUsed = false;
+    this.mDashActive = false;
+    this.mElecExclusiveVisible = false;
+    this.mErrorRetryVisible = false;
+    this.replayVisible = false;
+    this.mAcceptQuality = [];
+    this.mAcceptDesc = [];
+    this.mCurrentQn = 0;
+    if (this.mDashSid != '') {
+      // 释放旧视频代理会话（进程单例继续服务其他视频页；新视频将建新会话）
+      LocalDashServer.getInstance().stopSession(this.mDashSid);
+      this.mDashSid = '';
+    }
+    this.showLoadIng();
+    if (this.cid > 0) {
+      this.getDanmaku(true);
+      this.getPlayUrl(this.bvid, this.cid);
+    } else {
+      this.getPageList(this.bvid);
+    }
+  }
+
   /** 记录 playurl 数据中的清晰度档位表与当前档位（清晰度菜单数据源） */
   private updateQualityInfo(playData: PlayUrl): void {
     if (playData == null) {
@@ -1765,7 +1845,7 @@ export struct PlayerView {
           if (thisClass.mSpeed != 1.0) {
             thisClass.player.setSpeed(thisClass.mSpeed);
           }
-          if (thisClass.mLoopPlay) {
+          if (thisClass.playMode == PlayMode.LOOP_ONE) {
             thisClass.player.setLoop(true);
           }
           if (thisClass.startAt > 0) {
@@ -1801,10 +1881,13 @@ export struct PlayerView {
             thisClass.mErrorRetryVisible = true;
           }
         } else if (status == IPlayStatus.DONE) {
-          thisClass.showRePlay();
-          thisClass.slideEnable = false;
           thisClass.updateAVPlaybackState(false);
           thisClass.stopBackgroundTask();
+          if (!thisClass.onPlayFinished()) {
+            // 未被切歌接管：显示重播遮罩（现状行为）；接管时遮罩由换源流程 replayVisible=false 复位
+            thisClass.showRePlay();
+            thisClass.slideEnable = false;
+          }
         }
       }
     });
@@ -2102,7 +2185,8 @@ struct PlayerControlView {
   @StorageLink('ohBiliCodecPreference') mCodecPref: string = 'avc1';
   private mIsVip: boolean = false;
   @Link mSpeed: number;
-  @Link mLoopPlay: boolean;
+  /** 播放模式四档（与 PlayerView 同源 AppStorage 键，模式按钮图标/点选共用） */
+  @StorageLink('ohBiliPlayMode') playMode: number = PlayMode.SEQUENCE;
   /** 三点菜单弹层 */
   @State mSheetVisible: boolean = false;
   /** 弹层当前页：menu | danmaku | quality | speed */
@@ -2138,6 +2222,14 @@ struct PlayerControlView {
   };
   /** 三点菜单/清晰度弹层开关同步：PlayerView 侧排除自动隐藏并联动倒计时 */
   onSheetVisibleChanged: (visible: boolean) => void = (visible: boolean) => {
+  };
+  /** 本页是否绑定播放会话（上一曲/下一曲按钮显隐；模式按钮恒显；由 PlayerView 透传） */
+  playlistActive: boolean = false;
+  /** 上一曲（播放会话控制栏按钮，由 PlayerView 透传） */
+  onPrevTrack: () => void = () => {
+  };
+  /** 下一曲（播放会话控制栏按钮，由 PlayerView 透传） */
+  onNextTrack: () => void = () => {
   };
   /** 挖孔/刘海避让（vp）：全屏时顶栏/底栏避让挖孔（由 PlayerView 传入） */
   cutoutSidePad: number = 0;
@@ -2262,8 +2354,19 @@ struct PlayerControlView {
       Blank()
       if (this.mIsShowCtl) {
         Column() {
-          // 控制行：位于进度条上方（播放键 + 弹幕输入 + 清晰度胶囊 + 弹幕开关）
+          // 控制行：位于进度条上方（上一曲/下一曲 + 播放键 + 弹幕输入 + 清晰度胶囊 + 播放模式 + 弹幕开关）
           Row() {
+            if (this.playlistActive) {
+              // 上一曲（有播放会话时显示）
+              Image($r('app.media.ic_player_prev'))
+                .width(28)
+                .height(28)
+                .margin({ right: 8 })
+                .onClick(() => {
+                  this.onPrevTrack();
+                })
+            }
+
             Image(this.mState == IPlayStatus.PLAY ? $r('app.media.ic_player_pause') :
             $r('app.media.ic_player_play'))
               .width(28)
@@ -2276,6 +2379,17 @@ struct PlayerControlView {
                   this.player.play();
                 }
               })
+
+            if (this.playlistActive) {
+              // 下一曲（有播放会话时显示）
+              Image($r('app.media.ic_player_next'))
+                .width(28)
+                .height(28)
+                .margin({ left: 8 })
+                .onClick(() => {
+                  this.onNextTrack();
+                })
+            }
 
             Blank()
 
@@ -2312,6 +2426,24 @@ struct PlayerControlView {
                 this.onSheetVisibleChanged(true);
                 this.onCtlInteract();
               })
+
+            // 播放模式按钮：四态循环点选（恒显），toast 提示当前模式
+            Row() {
+              Image(this.playModeIcon())
+                .width(22)
+                .height(22)
+            }
+            .width(34)
+            .height(34)
+            .borderRadius(17)
+            .backgroundColor(theme.playerControlBg)
+            .margin({ right: 8 })
+            .justifyContent(FlexAlign.Center)
+            .onClick(() => {
+              let next: PlayMode = PlaylistController.getInstance().cycleMode();
+              this.getUIContext().getPromptAction().showToast({ message: playModeLabel(next) });
+              this.onCtlInteract();
+            })
 
             // 弹幕开关：圆形按钮加大热区，开/关状态背景与透明度区分
             Row() {
@@ -2758,20 +2890,6 @@ struct PlayerControlView {
         this.mSheetMode = 'codec';
         this.onCtlInteract();
       })
-      Row() {
-        Text('循环播放')
-          .fontSize(15)
-          .fontColor(theme.textPrimary)
-        Blank()
-        Toggle({ type: ToggleType.Switch, isOn: this.mLoopPlay })
-          .selectedColor(theme.brandPrimary)
-          .onChange((isOn: boolean) => {
-            this.mLoopPlay = isOn;
-            this.player.setLoop(isOn);
-          })
-      }
-      .width('100%')
-      .height(48)
     }
     .width('100%')
   }
@@ -3238,6 +3356,20 @@ struct PlayerControlView {
 
   private speedLabel(): string {
     return this.speedLabelOf(this.mSpeed);
+  }
+
+  /** 播放模式按钮图标：四档模式 → 对应 ic_play_mode_* 资源 */
+  private playModeIcon(): Resource {
+    if (this.playMode == PlayMode.LOOP_LIST) {
+      return $r('app.media.ic_play_mode_loop_list');
+    }
+    if (this.playMode == PlayMode.LOOP_ONE) {
+      return $r('app.media.ic_play_mode_loop_one');
+    }
+    if (this.playMode == PlayMode.NO_AUTO) {
+      return $r('app.media.ic_play_mode_no_auto');
+    }
+    return $r('app.media.ic_play_mode_sequence');
   }
 
   private showLoadIng() {
