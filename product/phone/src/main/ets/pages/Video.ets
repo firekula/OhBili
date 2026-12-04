@@ -30,7 +30,7 @@ import { SlideTabBar } from '@ohos/common';
 import { theme } from '@ohos/common';
 import { PlaylistController } from '@ohos/common';
 import { AdvanceResult, PlaylistEntry } from '@ohos/common';
-import { ViewData, UgcSeason } from '@ohos/common';
+import { ViewData, UgcSeason, UgcSeasonEpisode } from '@ohos/common';
 
 /** 续播合成结果：resumed=命中续播进度；「已从上次位置继续播放」toast 由调用方确认提交后再提示 */
 interface ResumeDecision {
@@ -423,6 +423,42 @@ struct VideoPlayer {
   }
 
   /**
+   * 合集选集点击（单会话设计）：目标集非当前播放集时以合集替换现有播放会话
+   * （startSeasonSession，收藏夹会话被替换为合集会话——规格已定）并页内切集；
+   * 已是当前集仅 toast 无操作（不切会话）。会话切换后同步置 sessionActive，
+   * 使后续 DONE 连播生效（onPlayFinished 以 sessionActive 为闸）；
+   * PlayerView.playlistActive 为构造时一次性求值不随动，仅影响 prev/next 按钮显隐（接受）。
+   */
+  private onSeasonEpisodeTap(ep: UgcSeasonEpisode): void {
+    let season: UgcSeason | null = this.season;
+    if (season == null) {
+      return;
+    }
+    let targetBvid: string = ep.bvid ?? '';
+    if (targetBvid === '') {
+      return;
+    }
+    if (targetBvid === (this.vInfo.bvid ?? '')) {
+      this.showToast('当前正在播放');
+      return;
+    }
+    if (!PlaylistController.getInstance().startSeasonSession(season, targetBvid)) {
+      this.showToast('合集播放启动失败');
+      return;
+    }
+    this.sessionActive = true;
+    let entry: PlaylistEntry = new PlaylistEntry();
+    entry.bvid = targetBvid;
+    entry.title = ep.title ?? '';
+    entry.cover = ep.cover ?? '';
+    entry.aid = ep.aid ?? 0;
+    entry.cid = ep.cid ?? 0;
+    entry.durationSec = ep.duration ?? 0;
+    entry.invalid = false;
+    this.switchToEntry(entry);
+  }
+
+  /**
    * 延迟应用沉浸式布局：等待路由转场动画（约 400ms）结束后再改窗口布局，
    * 避免转场期间窗口尺寸变化导致下层页面（首页列表）可见跳动；
    * padding 初始为 0（普通窗口布局下内容本就从状态栏下方开始），
@@ -597,7 +633,12 @@ struct VideoPlayer {
             })
             Tabs({ index: this.currentIndex }) {
               TabContent() {
-                VideoOverview({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount, archiveCount: $archiveCount, isLiked: $isLiked, isCoined: $isCoined })
+                VideoOverview({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount,
+                  archiveCount: $archiveCount, isLiked: $isLiked, isCoined: $isCoined,
+                  season: this.season,
+                  onSeasonEpisodeTap: (ep: UgcSeasonEpisode) => {
+                    this.onSeasonEpisodeTap(ep);
+                  } })
               }
 
               TabContent() {
