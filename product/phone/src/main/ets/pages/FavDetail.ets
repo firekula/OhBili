@@ -318,34 +318,37 @@ struct FavDetail {
   }
 
   /**
-   * 下拉刷新：按当前排序重载第一页；
-   * 失败保留当前列表与分页进度（恢复旧分页器，触底加载不受影响）。
+   * 下拉刷新：按当前排序重载第一页；失败保留当前列表与分页进度；
+   * await 期间排序切换/重载已替换分页器时丢弃过期刷新结果。
    */
   private refresh(): void {
     let oldPager: FavPager | null = this.pager;
     let pager: FavPager = new FavPager(this.mediaId, this.sort, FAV_PAGE_SIZE);
     pager.firstPage()
       .then((result: FavPageData | null) => {
+        if (this.pager !== oldPager) {
+          // 分页器已被替换（排序切换/重载重建）：丢弃过期刷新结果
+          this.isRefreshing = false;
+          return;
+        }
         if (result != null) {
           this.pager = pager;
           this.loadedMedias = result.medias;
           this.loadedCount = result.medias.length;
           this.source().setData(result.medias);
           this.hasMore = pager.morePages();
-        } else {
-          this.pager = oldPager;
         }
         this.isRefreshing = false;
       })
       .catch(() => {
-        this.pager = oldPager;
         this.isRefreshing = false;
       });
   }
 
   /**
    * 上拉加载更多：pager.nextPage() 追加；翻尽后不再请求；
-   * 网络异常（morePages 仍为 true）静默，下次触底重试。
+   * 网络异常（morePages 仍为 true）静默，下次触底重试；
+   * await 期间排序切换/刷新重建了分页器时丢弃过期页，避免污染新列表。
    */
   private async loadMore(): Promise<void> {
     if (this.loadingMoreLock || !this.hasMore || this.state != LoadState.Content) {
@@ -358,6 +361,10 @@ struct FavDetail {
     this.loadingMoreLock = true;
     try {
       let result: FavPageData | null = await pager.nextPage();
+      if (this.pager !== pager) {
+        // 分页器已被替换（排序切换/刷新重建）：丢弃过期页
+        return;
+      }
       if (result == null) {
         if (!pager.morePages()) {
           this.hasMore = false;
