@@ -25,7 +25,7 @@ import { PlayerV2Info } from '@ohos/common';
 import { ApiManager } from '@ohos/common';
 import { BLog } from '@ohos/common';
 import { ArchiveStatResponse } from '@ohos/common';
-import { PlayerView } from '@ohos/common';
+import { PlayerView, SwitchRequest } from '@ohos/common';
 import { SlideTabBar } from '@ohos/common';
 import { theme } from '@ohos/common';
 import { PlaylistController } from '@ohos/common';
@@ -71,13 +71,10 @@ struct VideoPlayer {
   /** 本页是否绑定播放会话（aboutToAppear 判定 + 点选集建立会话后置位；@State 经 @Prop 链驱动
    * prev/next 按钮显隐随会话建立更新；相关视频叠新页不接管会话） */
   @State sessionActive: boolean = false;
-  /** 页内切歌序号：每次切歌 +1 经 @Prop @Watch 驱动 PlayerView 换源 */
-  @State switchSeq: number = 0;
-  @State switchBvid: string = '';
-  @State switchCid: number = 0;
-  @State switchStartAt: number = 0;
-  @State switchAid: number = 0;
-  @State switchTitle: string = '';
+  /** 页内切歌请求快照：每次切歌整体替换，经 @Prop @Watch 驱动 PlayerView 换源。
+   * 单对象原子同步：一次赋值携带全部切歌字段，规避多 @Prop 分批同步时
+   * @Watch 读到未同步旧值导致 cid=0 走错链路的时序缺陷（P0 卡 loading） */
+  @State switchRequest: SwitchRequest = new SwitchRequest('', 0, 0, 0, '');
   /** 切歌执行中（防重入，兼防 prev/next 连点叠加切歌请求） */
   private switching: boolean = false;
   /** 连续切歌解析失败计数（≥3 停止连播） */
@@ -411,13 +408,8 @@ struct VideoPlayer {
       this.currentIndex = 0;
       // 重拉评论/相关/UP 主卡片/点赞投币态
       this.loadVideoData();
-      // 驱动播放器页内换源
-      this.switchBvid = bvid;
-      this.switchCid = cid;
-      this.switchStartAt = startAt;
-      this.switchAid = aid;
-      this.switchTitle = data.title ?? '';
-      this.switchSeq++;
+      // 驱动播放器页内换源：单对象快照原子提交，@Watch 一次读到全部新值
+      this.switchRequest = new SwitchRequest(bvid, cid, startAt, aid, data.title ?? '');
     } finally {
       this.switching = false;
     }
@@ -575,8 +567,7 @@ struct VideoPlayer {
           startAt: this.startAt, localPath: this.localPath, videoTitle: this.vInfo.title ?? '',
           aid: this.vInfo.aid ?? 0,
           playlistActive: this.sessionActive,
-          switchSeq: this.switchSeq, switchBvid: this.switchBvid, switchCid: this.switchCid,
-          switchStartAt: this.switchStartAt, switchAid: this.switchAid, switchTitle: this.switchTitle,
+          switchRequest: this.switchRequest,
           onPlayFinished: (): boolean => {
             if (this.switching) {
               // 切歌执行中迟到的播完事件：由在飞切歌接管（保持长时任务），不再推进控制器

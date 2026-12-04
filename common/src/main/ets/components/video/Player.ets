@@ -75,6 +75,54 @@ let playerType = "AvPlayer";
 /** DASH 会话 sid 自增序号：sid = bvid + '-' + 序号，跨 PlayerView 实例进程级唯一 */
 let gDashSidSeq: number = 0;
 
+/**
+ * 页内切歌请求快照（Video.ets → PlayerView 单向同步）：
+ * 一次性携带切歌所需的全部字段。父组件一次替换整个对象触发 @Watch，
+ * handler 只读本快照，规避「多个 @Prop 分批逐属性同步、@Watch 先于兄弟属性
+ * 同步触发、读到初始空值导致 cid=0 走错链路」的时序缺陷
+ * （P0：收藏夹连播切歌后永久卡 loading）。
+ */
+export class SwitchRequest {
+  /** 目标视频 bvid（空串=初始哨兵，不触发切歌） */
+  public bvid: string = '';
+  /** 目标视频 cid（0=未解析，起播走 getPageList 兜底） */
+  public cid: number = 0;
+  /** 续播起始秒 */
+  public startAt: number = 0;
+  /** 目标视频 aid（历史进度上报免懒解析） */
+  public aid: number = 0;
+  /** 新视频标题（AVSession 元数据） */
+  public title: string = '';
+
+  constructor(bvid: string, cid: number, startAt: number, aid: number, title: string) {
+    this.bvid = bvid;
+    this.cid = cid;
+    this.startAt = startAt;
+    this.aid = aid;
+    this.title = title;
+  }
+}
+
+/**
+ * 番剧切集请求快照（Bangumi.ets → PlayerView 单向同步）：
+ * 与 SwitchRequest 同构的原子同步，规避「epId @Watch 先于 bangumiCid/bangumiAid
+ * 同步触发、读到旧值/空值」的同构时序缺陷（首次切集弹幕丢集）。
+ */
+export class BangumiEpisodeRequest {
+  /** 目标集 epId（0=初始哨兵，不触发切集） */
+  public epId: number = 0;
+  /** 目标集 cid（取流用） */
+  public cid: number = 0;
+  /** 目标集 aid（发弹幕/进度上报用） */
+  public aid: number = 0;
+
+  constructor(epId: number, cid: number, aid: number) {
+    this.epId = epId;
+    this.cid = cid;
+    this.aid = aid;
+  }
+}
+
 @Component
 export struct PlayerView {
   private cid: number;
@@ -83,20 +131,15 @@ export struct PlayerView {
   private startAt: number = 0;
   /** 本地视频文件绝对路径：非空时跳过 playurl/弹幕请求直接播本地（离线缓存） */
   private localPath: string = '';
-  /** 番剧集 epId（>0 时取流走番剧 playurl 链路；番剧详情页切集时更新触发切集流程） */
-  @Prop @Watch('onBangumiEpChanged') epId: number = -1;
-  /** 番剧切集同步传入的新集 cid（onBangumiEpChanged 中接管 this.cid） */
-  @Prop bangumiCid: number = 0;
-  /** 番剧集 aid（发弹幕接口需要，来自 BangumiEpisode.aid） */
-  @Prop bangumiAid: number = 0;
-  /** 页内切歌序号：Video.ets 每次切歌 +1 触发 onSwitchVideoChanged */
-  @Prop @Watch('onSwitchVideoChanged') switchSeq: number = 0;
-  @Prop switchBvid: string = '';
-  @Prop switchCid: number = 0;
-  @Prop switchStartAt: number = 0;
-  @Prop switchAid: number = 0;
-  /** 切歌后的新标题（AVSession 元数据） */
-  @Prop switchTitle: string = '';
+  /** 番剧集 epId（>0 时取流走番剧 playurl 链路）：初始与切集值均来自 bangumiEpisode 快照
+   * （aboutToAppear 初始化、onBangumiEpChanged 接管），private 避免多 @Prop 分批同步时序缺陷 */
+  private epId: number = -1;
+  /** 番剧集 aid（发弹幕接口需要，来自 BangumiEpisode.aid）：跟随 bangumiEpisode 快照更新 */
+  private bangumiAid: number = 0;
+  /** 番剧切集快照：Bangumi.ets 每次切集整体替换触发 onBangumiEpChanged（初始哨兵不触发） */
+  @Prop @Watch('onBangumiEpChanged') bangumiEpisode: BangumiEpisodeRequest = new BangumiEpisodeRequest(0, 0, 0);
+  /** 页内切歌快照：Video.ets 每次切歌整体替换触发 onSwitchVideoChanged（初始哨兵不触发） */
+  @Prop @Watch('onSwitchVideoChanged') switchRequest: SwitchRequest = new SwitchRequest('', 0, 0, 0, '');
   /** 本页是否绑定播放会话（控制上一曲/下一曲按钮显隐；模式按钮恒显；
    * @Prop 随会话建立（无会话进入后点选集）同步更新） */
   @Prop playlistActive: boolean = false;
@@ -589,6 +632,12 @@ export struct PlayerView {
     if (!isNaN(parsedSpeed) && parsedSpeed > 0 && parsedSpeed <= 2.0) {
       this.mSpeed = parsedSpeed;
     }
+    // 番剧初始集（Bangumi.ets 构造时传入快照）：回填 epId/bangumiAid，
+    // 后续切集经 onBangumiEpChanged 从快照接管；非番剧页快照为哨兵，保持 -1/0
+    if (this.bangumiEpisode.epId > 0) {
+      this.epId = this.bangumiEpisode.epId;
+      this.bangumiAid = this.bangumiEpisode.aid;
+    }
     if (this.cid > 0) {
       this.getDanmaku(true);
     }
@@ -926,6 +975,9 @@ export struct PlayerView {
         }.width('100%').height('100%')
         .backgroundColor(theme.playerControlBg)
         .justifyContent(FlexAlign.Center)
+        // 透传模式（与重播/错误遮罩一致）：加载中不拦截下层手势/控制视图的触摸，
+        // 修复加载期间点击无响应；动画自身无点击语义，纯展示
+        .hitTestBehavior(HitTestMode.Transparent)
       }
 
       if (this.mIsFullScreen && !this.mIsLocked) {
@@ -1031,10 +1083,29 @@ export struct PlayerView {
       if (this.mDestroyed) {
         return;
       }
+      if (resp == null || resp.data == null || resp.data.length === 0) {
+        BLog.e('BiliPlayer getPageList empty: bvid=' + bvid);
+        this.showLoadErrorRetry();
+        return;
+      }
       this.cid = resp.data[0].cid;
       this.getDanmaku(true);
       this.getPlayUrl(this.bvid, this.cid);
+    }).catch((err: BusinessError) => {
+      // P0 加固：请求异常/业务码非 0（data 为 null）曾导致 resp.data[0] 抛未捕获拒绝、
+      // 播放器永久卡 loading；收敛到重试遮罩提供明确恢复入口
+      BLog.e('BiliPlayer getPageList failed: ' + JSON.stringify(err));
+      if (this.mDestroyed) {
+        return;
+      }
+      this.showLoadErrorRetry();
     });
+  }
+
+  /** 取流前置信息获取失败（分P列表空/请求异常）：收敛到重试遮罩（SC-004 恢复路径） */
+  private showLoadErrorRetry(): void {
+    this.hideLoadIng();
+    this.mErrorRetryVisible = true;
   }
 
   private getDanmaku(isInit: boolean) {
@@ -1273,7 +1344,9 @@ export struct PlayerView {
    * 重拉当前集弹幕后走番剧取流并 switchSource 换源起播
    */
   private onBangumiEpChanged(): void {
-    if (this.epId <= 0 || this.mDestroyed) {
+    let req: BangumiEpisodeRequest = this.bangumiEpisode;
+    // 哨兵/销毁/与当前集相同（对象重放）直接返回：保持「点当前集无操作」的原有语义
+    if (this.mDestroyed || req.epId <= 0 || req.epId == this.epId) {
       return;
     }
     // 关键事件：切集前上报旧集进度（cid/mAid 尚为旧集值；aid 从未解析过则放弃本次，
@@ -1283,8 +1356,10 @@ export struct PlayerView {
     }
     this.mCurSec = 0;
     this.mLastReportSec = -1;
-    this.cid = this.bangumiCid;
-    this.mAid = this.bangumiAid;
+    this.epId = req.epId;
+    this.bangumiAid = req.aid;
+    this.cid = req.cid;
+    this.mAid = req.aid;
     this.startAt = 0;
     this.progressValue = 0;
     this.currentTime = "00:00";
@@ -1326,13 +1401,14 @@ export struct PlayerView {
   }
 
   /**
-   * 页内切歌换源：Video.ets 更新 switchSeq 触发（与番剧切集 onBangumiEpChanged 同构）；
-   * 上报旧视频进度后接管 bvid/cid/aid/startAt/标题，逐项重置播放状态、
+   * 页内切歌换源：Video.ets 整体替换 switchRequest 快照触发（与番剧切集 onBangumiEpChanged 同构）；
+   * 上报旧视频进度后从快照接管 bvid/cid/aid/startAt/标题，逐项重置播放状态、
    * 释放旧视频 DASH 代理会话（先释放再走新链路，新视频将建新会话），
    * 最终走既有取流链路 getPlayUrl→tryDashPlay/fetchDurlPlay→initPlay/switchSource 起播
    */
   private onSwitchVideoChanged(): void {
-    if (this.mDestroyed || this.switchSeq <= 0) {
+    let req: SwitchRequest = this.switchRequest;
+    if (this.mDestroyed || req.bvid == '') {
       return;
     }
     // 关键事件：切歌前上报旧视频进度（cid/mAid 尚为旧值；aid 从未解析过则放弃本次，
@@ -1340,12 +1416,12 @@ export struct PlayerView {
     if (this.mCurSec >= HistoryProgressService.MIN_PLAY_SEC && this.mAid > 0) {
       this.reportProgress(this.mCurSec * 1000, this.player.getDuration());
     }
-    this.bvid = this.switchBvid;
-    this.cid = this.switchCid;
-    this.aid = this.switchAid;
+    this.bvid = req.bvid;
+    this.cid = req.cid;
+    this.aid = req.aid;
     this.mAid = 0;
-    this.startAt = this.switchStartAt;
-    this.videoTitle = this.switchTitle;
+    this.startAt = req.startAt;
+    this.videoTitle = req.title;
     this.mCurSec = 0;
     this.mLastReportSec = -1;
     this.progressValue = 0;
@@ -1589,7 +1665,12 @@ export struct PlayerView {
       if (this.mDestroyed) {
         return;
       }
-      this.getPlayUrl(this.bvid, this.cid);
+      if (this.localPath == '' && this.epId <= 0 && this.cid <= 0) {
+        // cid 未解析（getPageList 失败后重试）：重走分P解析，避免直接取流 cid=0 必败循环
+        this.getPageList(this.bvid);
+      } else {
+        this.getPlayUrl(this.bvid, this.cid);
+      }
     });
   }
 

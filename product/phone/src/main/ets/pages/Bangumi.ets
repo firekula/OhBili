@@ -15,6 +15,7 @@ import {
   ApiManager,
   ApiResponse,
   BangumiEpisode,
+  BangumiEpisodeRequest,
   BangumiSeason,
   BangumiSeasonBrief,
   BangumiSeasonResponse,
@@ -57,6 +58,10 @@ struct BangumiPage {
   @State mCurrentEpId: number = 0;
   @State mCurrentCid: number = 0;
   @State mAid: number = 0;
+  /** 番剧切集请求快照：applyEpisode 整体替换，经 @Prop @Watch 驱动 PlayerView 切集。
+   * 单对象原子同步：一次赋值携带 epId/cid/aid 全部字段，规避多 @Prop 分批同步时
+   * epId 的 @Watch 先于 cid/aid 同步、读到旧值的同构时序缺陷（首次切集弹幕丢集） */
+  @State mEpisodeRequest: BangumiEpisodeRequest = new BangumiEpisodeRequest(0, 0, 0);
   @State mIsFollow: boolean = false;
   @State mFollowLoading: boolean = false;
   /** 简介展开 */
@@ -217,12 +222,14 @@ struct BangumiPage {
   }
 
   /**
-   * 应用选中集：更新当前 epId/cid/aid（epId 变化经 @Prop @Watch 驱动 PlayerView 切集）
+   * 应用选中集：更新当前 epId/cid/aid 并整体替换切集快照
+   * （经 @Prop @Watch 驱动 PlayerView 切集；与当前集相同时 Player 侧守卫为无操作）
    */
   private applyEpisode(ep: BangumiEpisode): void {
     this.mCurrentEpId = ep.ep_id ?? 0;
     this.mCurrentCid = ep.cid ?? 0;
     this.mAid = ep.aid ?? 0;
+    this.mEpisodeRequest = new BangumiEpisodeRequest(this.mCurrentEpId, this.mCurrentCid, this.mAid);
   }
 
   /**
@@ -474,7 +481,7 @@ struct BangumiPage {
       if (this.state == LoadState.Content) {
         PlayerView({
           cid: this.mCurrentCid, bvid: '', pageState: $pageState, startAt: 0,
-          epId: this.mCurrentEpId, bangumiCid: this.mCurrentCid, bangumiAid: this.mAid
+          bangumiEpisode: this.mEpisodeRequest
         })
         if (this.isPortrait && !this.playerFullScreen) {
           this.detailPane()

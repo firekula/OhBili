@@ -121,7 +121,7 @@ export { VideoInfoView } from './src/main/ets/components/video/VideoRelated'
 export { VideoReply } from './src/main/ets/components/video/VideoReply'
 export { VideoTopBar } from './src/main/ets/components/video/VideoTopBar'
 export { FavFolderDialog, QualitySelectDialog } from './src/main/ets/components/video/VideoDialogs'
-export { PlayerView } from './src/main/ets/components/video/Player'
+export { PlayerView, SwitchRequest, BangumiEpisodeRequest } from './src/main/ets/components/video/Player'
 
 export { DashMpdBuilder, DashMpdOptions } from './src/main/ets/player/DashMpdBuilder'
 export { LocalDashServer } from './src/main/ets/player/LocalDashServer'
