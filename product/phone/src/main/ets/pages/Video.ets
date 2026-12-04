@@ -28,6 +28,9 @@ import { ArchiveStatResponse } from '@ohos/common';
 import { PlayerView } from '@ohos/common';
 import { SlideTabBar } from '@ohos/common';
 import { theme } from '@ohos/common';
+import { PlaylistController } from '@ohos/common';
+import { AdvanceResult, PlaylistEntry } from '@ohos/common';
+import { ViewData, UgcSeason } from '@ohos/common';
 
 @Entry
 @Component
@@ -41,7 +44,7 @@ struct VideoPlayer {
   @State currentIndex: number = 0;
   @StorageLink('replyCount') @Watch('onCountUpdated') replyCount: number = 0;
   @State tabTitle: ResourceStr[] = [$r('app.string.video_overview'), $r('app.string.video_reply', 0)];
-  @StorageLink('replyItem') @Watch('onReplyUpdated') replyItem: ReplyItem = null;
+  @StorageLink('replyItem') @Watch('onReplyUpdated') replyItem: ReplyItem | null = null;
   @StorageLink('playerFullScreen') playerFullScreen: boolean = false;
   @StorageLink('playerLocked') playerLocked: boolean = false;
   @State pageState: string = "";
@@ -59,6 +62,21 @@ struct VideoPlayer {
   private immersiveApplied: boolean = false;
   /** 延迟应用沉浸式的定时器 id（页面销毁时清理，防止快速返回后误触发） */
   private immersiveTimer: number = -1;
+  /** 本页是否绑定播放会话（aboutToAppear 一次性求值；相关视频叠新页不接管会话） */
+  private sessionActive: boolean = false;
+  /** 页内切歌序号：每次切歌 +1 经 @Prop @Watch 驱动 PlayerView 换源 */
+  @State switchSeq: number = 0;
+  @State switchBvid: string = '';
+  @State switchCid: number = 0;
+  @State switchStartAt: number = 0;
+  @State switchAid: number = 0;
+  @State switchTitle: string = '';
+  /** 切歌执行中（防重入，兼防 prev/next 连点叠加切歌请求） */
+  private switching: boolean = false;
+  /** 连续切歌解析失败计数（≥3 停止连播） */
+  private switchFailChain: number = 0;
+  /** 视频合集（view 响应 ugc_season，无合集为 null） */
+  @State season: UgcSeason | null = null;
 
   aboutToAppear() {
     // 全屏态推入的视频页（关联视频在横屏全屏下顶入）保持横屏窗口不回竖；
@@ -72,8 +90,21 @@ struct VideoPlayer {
     // 叠栈计数：仅最后一个视频页销毁时才退出沉浸式，避免上层视频页返回时破坏下层沉浸状态
     let cnt: number = AppStorage.get<number>('videoPageCount') ?? 0;
     AppStorage.setOrCreate('videoPageCount', cnt + 1);
+    // 会话绑定判定：进入时控制器当前条目即本页视频 → 本页接管连播
+    // （一次性求值：相关视频叠新页 currentBvid 不匹配，天然不接管原会话）
+    this.sessionActive = PlaylistController.getInstance().currentBvid() === this.vInfo.bvid;
+    this.pageState = "aboutToAppear";
     // 任意入口续播：异步合成 startAt（云端/本地），完成前置位 resumeChecked 再创建 PlayerView
     this.composeResumeStart();
+    this.loadVideoData();
+  }
+
+  /**
+   * 当前视频数据装载（aboutToAppear 与页内切歌共用，以 this.vInfo 为输入）：
+   * stat/desc 缺失补齐、reply/related 数据源重建与首拉、UP 主卡片、点赞投币态，
+   * 并请求视频完整详情（view 接口）取合集（ugc_season）与 stat/desc 兜底（不覆盖已有值）。
+   */
+  private loadVideoData(): void {
     this.replyItem = null;
     if (this.vInfo.stat.reply != undefined) {
       this.replyCount = this.vInfo.stat.reply;
@@ -93,7 +124,6 @@ struct VideoPlayer {
           this.vInfo.desc = desc;
         });
     }
-    this.pageState = "aboutToAppear";
     DataSourceManager.setReplyMapSource(this.vInfo.bvid);
     DataSourceManager.setRelatedMapSource(this.vInfo.bvid);
     DataSourceManager.getReplySource(this.vInfo.bvid).setData([]);
@@ -118,6 +148,22 @@ struct VideoPlayer {
         BLog.e("requestReply initial failed: " + err);
       });
     this.loadLikeCoinState();
+    // 视频完整详情：合集信息与 stat/desc 兜底（不覆盖已有值）
+    ApiManager.getInstance().requestVideoView(this.vInfo.bvid ?? '')
+      .then((data: ViewData | null) => {
+        if (data == null) {
+          return;
+        }
+        this.season = data.ugc_season ?? null;
+        let curStat: Stat | undefined = this.vInfo.stat;
+        if (curStat != null && curStat.reply == undefined && data.stat != null) {
+          this.vInfo.stat = data.stat;
+          this.replyCount = data.stat.reply ?? 0;
+        }
+        if (this.vInfo.desc == undefined && data.desc != undefined) {
+          this.vInfo.desc = data.desc;
+        }
+      });
   }
 
   /**
@@ -169,9 +215,7 @@ struct VideoPlayer {
 
   /**
    * 任意入口续播合成：历史页/离线跳入已带 startAt/localPath、cid 无效入口保守跳过，
-   * 以上情形直接放行创建播放器（行为与既往一致）；其余入口登录态查云端 last_play
-   * （x/player/wbi/v2），未登录或接口失败回落本地历史（HistoryLocalStore），
-   * 命中阈值时合成 startAt 并 toast「已从上次位置继续播放」。
+   * 以上情形直接放行创建播放器（行为与既往一致）；其余入口合成逻辑见 resolveResumeStart。
    * PlayerView 的 startAt 为构造时拷贝（异步更新不传播），故检查完成后置位
    * resumeChecked 再创建 PlayerView，而非先创建再改属性。
    */
@@ -182,6 +226,21 @@ struct VideoPlayer {
     }
     let bvid: string = this.vInfo.bvid ?? '';
     let cid: number = this.vInfo.cid;
+    let durationSec: number = this.parseDurationSec(this.vInfo.duration);
+    let startAt: number = await this.resolveResumeStart(bvid, cid, durationSec);
+    if (startAt > 0) {
+      this.startAt = startAt;
+    }
+    this.resumeChecked = true;
+  }
+
+  /**
+   * 续播进度合成（初始进入与页内切歌共用）：
+   * 登录态查云端 last_play（x/player/wbi/v2），未登录或接口失败回落本地历史
+   * （HistoryLocalStore）；进度 >5s 且未看完（片尾 30s 内）时返回进度秒数并
+   * toast「已从上次位置继续播放」，否则返回 0（从头播）；异常吞并为 0。
+   */
+  private async resolveResumeStart(bvid: string, cid: number, durationSec: number): Promise<number> {
     try {
       let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
       if (loggedIn) {
@@ -191,33 +250,24 @@ struct VideoPlayer {
           // 已看完（片尾 30s 内）跳过续播从头播、不 toast（实测 B 站不清空完播进度，
           // 直接续播会 seek 到片尾立即播完）
           if (info.lastPlayTime > 5 && (info.lastPlayCid == cid || info.lastPlayCid == 0)
-            && !this.isWatchedToEnd(info.lastPlayTime)) {
-            this.applyResume(info.lastPlayTime);
+            && !this.isWatchedToEnd(info.lastPlayTime, durationSec)) {
+            this.showToast('已从上次位置继续播放');
+            return info.lastPlayTime;
           }
-        } else {
-          // 接口失败：本地历史兜底
-          await this.composeFromLocalHistory(bvid, cid);
+          return 0;
         }
-      } else {
-        // 未登录：本地历史兜底
-        await this.composeFromLocalHistory(bvid, cid);
+        // 云端接口失败：本地历史兜底
+      }
+      let entry: LocalHistoryEntry | null = await HistoryLocalStore.get(bvid);
+      if (entry != null && entry.progress > 5 && entry.cid == cid
+        && !this.isWatchedToEnd(entry.progress, durationSec)) {
+        this.showToast('已从上次位置继续播放');
+        return entry.progress;
       }
     } catch (err) {
-      BLog.w("composeResumeStart err=" + err);
+      BLog.w("resolveResumeStart err=" + err);
     }
-    this.resumeChecked = true;
-  }
-
-  /**
-   * 本地历史续播兜底：未登录或云端接口失败时以本机观看记录合成续播进度；
-   * 已看完（片尾 30s 内）跳过续播从头播、不 toast
-   */
-  private async composeFromLocalHistory(bvid: string, cid: number): Promise<void> {
-    let entry: LocalHistoryEntry | null = await HistoryLocalStore.get(bvid);
-    if (entry != null && entry.progress > 5 && entry.cid == cid
-      && !this.isWatchedToEnd(entry.progress)) {
-      this.applyResume(entry.progress);
-    }
+    return 0;
   }
 
   /**
@@ -226,8 +276,7 @@ struct VideoPlayer {
    * 本地 HistoryLocalStore 亦保留片尾钳制值，直接续播会 seek 到片尾立即播完；
    * 时长不可得（0/无法解析）时不过滤，保持正常续播
    */
-  private isWatchedToEnd(startAt: number): boolean {
-    let durationSec: number = this.parseDurationSec(this.vInfo.duration);
+  private isWatchedToEnd(startAt: number, durationSec: number): boolean {
     if (durationSec <= 0) {
       return false;
     }
@@ -264,16 +313,90 @@ struct VideoPlayer {
     return total > 0 ? total : 0;
   }
 
-  /**
-   * 应用续播进度（合成 startAt 供 PlayerView prepared 后 seek）并提示
-   */
-  private applyResume(startAt: number): void {
-    this.startAt = startAt;
-    this.showToast('已从上次位置继续播放');
-  }
-
   private showToast(message: string): void {
     this.getUIContext().getPromptAction().showToast({ message: message });
+  }
+
+  /**
+   * 页内切歌：解析目标视频详情（view 接口）→ 续播合成 → 构造新 vInfo →
+   * 清理旧评论/相关数据源 → 重置互动状态并经 loadVideoData 重拉 →
+   * 经 switchSeq 驱动 PlayerView 换源（不换页面、栈不增长）。
+   * 失败链保护：单次解析失败 toast 后 advanceAuto 取下一条继续尝试，
+   * 连续 3 次失败停止连播（toast「连播已停止」+ endSession）。
+   * switching 防重入（快速连点/连播叠请求）。
+   */
+  private async switchToEntry(entry: PlaylistEntry): Promise<void> {
+    if (this.switching) {
+      return;
+    }
+    this.switching = true;
+    try {
+      let target: PlaylistEntry = entry;
+      let data: ViewData | null = await ApiManager.getInstance().requestVideoView(target.bvid);
+      while (data == null) {
+        this.switchFailChain++;
+        if (this.switchFailChain >= 3) {
+          this.showToast('连播已停止');
+          PlaylistController.getInstance().endSession();
+          return;
+        }
+        this.showToast('视频信息获取失败');
+        let next: AdvanceResult = PlaylistController.getInstance().advanceAuto();
+        if (next.skippedInvalid > 0) {
+          this.showToast(`已跳过 ${next.skippedInvalid} 个失效视频`);
+        }
+        if (next.entry == null) {
+          return;
+        }
+        target = next.entry;
+        data = await ApiManager.getInstance().requestVideoView(target.bvid);
+      }
+      this.switchFailChain = 0;
+      let bvid: string = target.bvid;
+      let cid: number = data.cid ?? 0;
+      let aid: number = data.aid ?? 0;
+      let durationSec: number = data.duration ?? 0;
+      // 切歌续播合成（云端/本地，已看完不续播）
+      let startAt: number = await this.resolveResumeStart(bvid, cid, durationSec);
+      // 构造新视频信息（view 响应字段照填，EmptyBaseVideo 起底）
+      let video: BaseVideo = EmptyBaseVideo(bvid);
+      video.title = data.title ?? '';
+      video.pic = data.pic ?? '';
+      video.desc = data.desc ?? '';
+      video.duration = durationSec;
+      video.cid = cid;
+      video.aid = aid;
+      if (data.owner != null) {
+        video.owner = data.owner;
+      }
+      if (data.stat != null) {
+        video.stat = data.stat;
+      }
+      // 清理旧视频评论/相关数据源（新源由 loadVideoData 重建）
+      DataSourceManager.deleteRelatedMapSource(this.vInfo.bvid ?? '');
+      DataSourceManager.deleteReplyMapSource(this.vInfo.bvid ?? '');
+      // 切换视频信息与合集
+      this.vInfo = video;
+      this.season = data.ugc_season ?? null;
+      // 评论列表数据源键跟随（VideoReply 经 AppStorage 'bvid' 绑定评论源）
+      AppStorage.setOrCreate('bvid', bvid);
+      // 重置互动状态与页内子页
+      this.isLiked = false;
+      this.isCoined = false;
+      this.replyItem = null;
+      this.currentIndex = 0;
+      // 重拉评论/相关/UP 主卡片/点赞投币态
+      this.loadVideoData();
+      // 驱动播放器页内换源
+      this.switchBvid = bvid;
+      this.switchCid = cid;
+      this.switchStartAt = startAt;
+      this.switchAid = aid;
+      this.switchTitle = data.title ?? '';
+      this.switchSeq++;
+    } finally {
+      this.switching = false;
+    }
   }
 
   /**
@@ -385,7 +508,48 @@ struct VideoPlayer {
       if (this.resumeChecked) {
         PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
           startAt: this.startAt, localPath: this.localPath, videoTitle: this.vInfo.title ?? '',
-          aid: this.vInfo.aid ?? 0 })
+          aid: this.vInfo.aid ?? 0,
+          playlistActive: this.sessionActive,
+          switchSeq: this.switchSeq, switchBvid: this.switchBvid, switchCid: this.switchCid,
+          switchStartAt: this.switchStartAt, switchAid: this.switchAid, switchTitle: this.switchTitle,
+          onPlayFinished: (): boolean => {
+            if (!this.sessionActive) {
+              return false;
+            }
+            let r: AdvanceResult = PlaylistController.getInstance().advanceAuto();
+            if (r.skippedInvalid > 0) {
+              this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
+            }
+            if (r.entry == null) {
+              return false;
+            }
+            this.switchToEntry(r.entry);
+            return true;
+          },
+          onPrevTrack: (): void => {
+            if (!this.sessionActive) {
+              return;
+            }
+            let r: AdvanceResult = PlaylistController.getInstance().advanceManual(-1);
+            if (r.skippedInvalid > 0) {
+              this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
+            }
+            if (r.entry != null) {
+              this.switchToEntry(r.entry);
+            }
+          },
+          onNextTrack: (): void => {
+            if (!this.sessionActive) {
+              return;
+            }
+            let r: AdvanceResult = PlaylistController.getInstance().advanceManual(1);
+            if (r.skippedInvalid > 0) {
+              this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
+            }
+            if (r.entry != null) {
+              this.switchToEntry(r.entry);
+            }
+          } })
       } else {
         // 续播检查期间占位：尺寸/底色与 PlayerView 根节点一致，避免检查完成后布局跳动
         Column() {
