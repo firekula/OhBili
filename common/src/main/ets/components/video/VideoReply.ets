@@ -23,95 +23,40 @@ import { theme } from '../../theme/ThemeManager';
 @Component
 export struct VideoReply {
   private scroller: Scroller = new Scroller();
-  /** @Link 绑定父页当前视频：页内切歌换 vInfo 后刷新/加载/发评论/点赞自动跟随新视频 */
-  @Link vInfo: BaseVideo;
+  /** @Link 绑定父页当前视频：页内切歌换 vInfo 后刷新/加载/发评论/点赞自动跟随新视频；
+   *  @Watch 在 vInfo 被整体替换时触发（@Link 同步驱动，与渲染依赖无关） */
+  @Link @Watch('onVideoChanged') vInfo: BaseVideo;
+  /** 评论列表代际：切歌换 vInfo 时 +1，翻转 build 的 if/else 分支强制销毁重建列表块 */
+  @State listEpoch: number = 0;
   private type: number = 1;
   private sort: number = 0;
   @State data: any[] = [];
   @State next: number = 0;
   @StorageLink('replyCount') replyCount: number = 0;
-  @StorageLink('replyItem') replyItem: ReplyItem = null;
+  @StorageLink('replyItem') replyItem: ReplyItem | null = null;
   private refreshOpt = new PullToRefreshOpt();
   @State isEnd: boolean = false;
   /** 评论输入内容 */
   @State inputText: string = '';
   /** 回复目标评论（null=发表顶级评论） */
-  @State replyTarget: ReplyItem = null;
+  @State replyTarget: ReplyItem | null = null;
   /** 评论发送中 */
   @State isSending: boolean = false;
 
   build() {
     Column() {
-      PullToRefresh({
-        // 必传项，列表组件所绑定的数据
-        data: $data,
-        // 必传项，需绑定传入主体布局内的列表或宫格组件
-        scroller: this.scroller,
-        refreshOpt: this.refreshOpt,
-        // 必传项，自定义主体布局，内部有列表或宫格组件
-        // 注意：@Builder 按引用传给子组件 @BuilderParam 后，构建器内 this 指向子组件，
-        // 直接引用会导致 this.onReplyAction 等实例方法 undefined 崩溃，
-        // 必须用箭头函数包裹转发，使构建器内 this 保持为本组件
-        customList: (onItemClick: (item: any, index: number) => void,
-                     onListStatus: (isListStart: boolean, isListEnd: boolean) => void): void => {
-          this.getListView(onItemClick, onListStatus);
-        },
-        onItemClick: (item: any, index: number) => {
-          BLog.i('IjkPlayer onItemClick index: ' + index);
-          this.replyItem = item;
-        },
-        // 可选项，下拉刷新回调
-        onRefresh: () => {
-          return new Promise<string>((resolve) => {
-            this.next = 0;
-            ApiManager.getInstance()
-              .requestReply(this.vInfo.bvid, 0, this.type, this.sort)
-              .then((cursor: ReplyCursor) => {
-                // 判空：接口失败/风控时 cursor 为 null，直接结束刷新（否则 loading 永不消失）
-                if (cursor != null) {
-                  this.replyCount = cursor.all_count;
-                  this.next = cursor.next;
-                  this.refreshOpt.enableLoadMore = !cursor.is_end;
-                  this.isEnd = cursor.is_end;
-                }
-                resolve('');
-              })
-              .catch((err: Error) => {
-                BLog.e("VideoReply onRefresh err: " + err);
-                resolve('');
-              });
-          });
-        },
-        // 可选项，上拉加载更多回调
-        onLoadMore: () => {
-          return new Promise<string>((resolve) => {
-            if (this.isEnd) {
-              resolve('');
-              return;
-            }
-            // 不预递增页码：失败时游标不前进，重试仍拉本页
-            ApiManager.getInstance()
-              .requestReply(this.vInfo.bvid, this.next, this.type, this.sort)
-              .then((cursor: ReplyCursor) => {
-                BLog.i("requestReply: next=" + this.next + ", cursor=" + JSON.stringify(cursor));
-                if (cursor != null) {
-                  this.replyCount = cursor.all_count;
-                  this.next = cursor.next;
-                  this.refreshOpt.enableLoadMore = !cursor.is_end;
-                  this.isEnd = cursor.is_end;
-                }
-                resolve('');
-              })
-              .catch((err: Error) => {
-                BLog.e("VideoReply onLoadMore err: " + err);
-                resolve('');
-              });
-          });
-        },
-        customLoad: null,
-        customRefresh: null,
-      })
-      .layoutWeight(1)
+      // 列表代际条件渲染：切歌时 onVideoChanged 翻转 listEpoch，if/else 分支切换将
+      // 整块销毁/重建 PullToRefresh 子树（条件渲染销毁/创建语义有保证），重建时
+      // customList builder 重新执行，LazyForEach 重新求值
+      // getReplySource(AppStorage.Get('bvid')) 换绑当前视频评论源。
+      // 不能仅靠 @Link 替换触发：vInfo 在本组件渲染树零引用、AppStorage.Get 非响应式，
+      // 且 PullToRefresh 与 LazyForEach 经 customList 在其 build 内一次性创建，
+      // 父组件重渲染不会重新执行 customList。
+      if (this.listEpoch % 2 === 0) {
+        this.replyListBlock()
+      } else {
+        this.replyListBlock()
+      }
       // 底部评论输入栏（发评论/回复评论）
       Row() {
         // 回复目标 chip：点击取消回复态，回到发表顶级评论
@@ -170,6 +115,97 @@ export struct VideoReply {
     }
     .height('100%')
     .backgroundColor(theme.surface)
+  }
+
+  /**
+   * 页内切歌：父页整体替换 vInfo 时经 @Link @Watch 触发（非渲染依赖驱动）。
+   * 翻转 listEpoch 使 build 的 if/else 分支切换，整块销毁重建 PullToRefresh 子树
+   * （含 LazyForEach），列表重建时重新求值 getReplySource(AppStorage.Get('bvid'))
+   * 换绑当前视频评论源；父页切歌流程先更新 'bvid' 键并经 loadVideoData 重建新源，
+   * 本回调的重建渲染在切歌同步代码完成后的下一帧执行，届时源已就绪。
+   * 同时重置分页/加载/回复目标，避免跨视频残留。
+   */
+  private onVideoChanged(): void {
+    this.next = 0;
+    this.isEnd = false;
+    this.replyTarget = null;
+    this.refreshOpt.enableLoadMore = true;
+    this.listEpoch += 1;
+  }
+
+  /** 评论列表块（PullToRefresh）：listEpoch 条件渲染分支翻转时整体销毁重建以换绑评论源 */
+  @Builder
+  private replyListBlock() {
+    PullToRefresh({
+      // 必传项，列表组件所绑定的数据
+      data: $data,
+      // 必传项，需绑定传入主体布局内的列表或宫格组件
+      scroller: this.scroller,
+      refreshOpt: this.refreshOpt,
+      // 必传项，自定义主体布局，内部有列表或宫格组件
+      // 注意：@Builder 按引用传给子组件 @BuilderParam 后，构建器内 this 指向子组件，
+      // 直接引用会导致 this.onReplyAction 等实例方法 undefined 崩溃，
+      // 必须用箭头函数包裹转发，使构建器内 this 保持为本组件
+      customList: (onItemClick: (item: any, index: number) => void,
+                   onListStatus: (isListStart: boolean, isListEnd: boolean) => void): void => {
+        this.getListView(onItemClick, onListStatus);
+      },
+      onItemClick: (item: any, index: number) => {
+        BLog.i('IjkPlayer onItemClick index: ' + index);
+        this.replyItem = item;
+      },
+      // 可选项，下拉刷新回调
+      onRefresh: () => {
+        return new Promise<string>((resolve) => {
+          this.next = 0;
+          ApiManager.getInstance()
+            .requestReply(this.vInfo.bvid, 0, this.type, this.sort)
+            .then((cursor: ReplyCursor) => {
+              // 判空：接口失败/风控时 cursor 为 null，直接结束刷新（否则 loading 永不消失）
+              if (cursor != null) {
+                this.replyCount = cursor.all_count;
+                this.next = cursor.next;
+                this.refreshOpt.enableLoadMore = !cursor.is_end;
+                this.isEnd = cursor.is_end;
+              }
+              resolve('');
+            })
+            .catch((err: Error) => {
+              BLog.e("VideoReply onRefresh err: " + err);
+              resolve('');
+            });
+        });
+      },
+      // 可选项，上拉加载更多回调
+      onLoadMore: () => {
+        return new Promise<string>((resolve) => {
+          if (this.isEnd) {
+            resolve('');
+            return;
+          }
+          // 不预递增页码：失败时游标不前进，重试仍拉本页
+          ApiManager.getInstance()
+            .requestReply(this.vInfo.bvid, this.next, this.type, this.sort)
+            .then((cursor: ReplyCursor) => {
+              BLog.i("requestReply: next=" + this.next + ", cursor=" + JSON.stringify(cursor));
+              if (cursor != null) {
+                this.replyCount = cursor.all_count;
+                this.next = cursor.next;
+                this.refreshOpt.enableLoadMore = !cursor.is_end;
+                this.isEnd = cursor.is_end;
+              }
+              resolve('');
+            })
+            .catch((err: Error) => {
+              BLog.e("VideoReply onLoadMore err: " + err);
+              resolve('');
+            });
+        });
+      },
+      customLoad: null,
+      customRefresh: null,
+    })
+    .layoutWeight(1)
   }
 
   /** 是否可发送：有内容、非发送中 */

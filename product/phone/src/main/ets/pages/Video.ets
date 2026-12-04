@@ -32,6 +32,12 @@ import { PlaylistController } from '@ohos/common';
 import { AdvanceResult, PlaylistEntry } from '@ohos/common';
 import { ViewData, UgcSeason } from '@ohos/common';
 
+/** 续播合成结果：resumed=命中续播进度；「已从上次位置继续播放」toast 由调用方确认提交后再提示 */
+interface ResumeDecision {
+  startAt: number;
+  resumed: boolean;
+}
+
 @Entry
 @Component
 struct VideoPlayer {
@@ -227,9 +233,10 @@ struct VideoPlayer {
     let bvid: string = this.vInfo.bvid ?? '';
     let cid: number = this.vInfo.cid;
     let durationSec: number = this.parseDurationSec(this.vInfo.duration);
-    let startAt: number = await this.resolveResumeStart(bvid, cid, durationSec);
-    if (startAt > 0) {
-      this.startAt = startAt;
+    let decision: ResumeDecision = await this.resolveResumeStart(bvid, cid, durationSec);
+    if (decision.resumed) {
+      this.showToast('已从上次位置继续播放');
+      this.startAt = decision.startAt;
     }
     this.resumeChecked = true;
   }
@@ -237,37 +244,43 @@ struct VideoPlayer {
   /**
    * 续播进度合成（初始进入与页内切歌共用）：
    * 登录态查云端 last_play（x/player/wbi/v2），未登录或接口失败回落本地历史
-   * （HistoryLocalStore）；进度 >5s 且未看完（片尾 30s 内）时返回进度秒数并
-   * toast「已从上次位置继续播放」，否则返回 0（从头播）；异常吞并为 0。
+   * （HistoryLocalStore）；进度 >5s 且未看完（片尾 30s 内）时返回进度秒数（resumed=true），
+   * 否则返回 0（从头播）。不在此处 toast：切歌路径需提交点校验通过后再提示，
+   * 避免被放弃的切歌遗留「已从上次位置继续播放」假提示。异常吞并为 0。
    */
-  private async resolveResumeStart(bvid: string, cid: number, durationSec: number): Promise<number> {
+  private async resolveResumeStart(bvid: string, cid: number, durationSec: number): Promise<ResumeDecision> {
     try {
       let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
       if (loggedIn) {
         let info: PlayerV2Info | null = await ApiManager.getInstance().requestLastPlay(bvid, cid);
         if (info != null) {
           // 云端成功：仅按云端阈值判定，不回落本地（登录态下云端 last_play 为权威进度）；
-          // 已看完（片尾 30s 内）跳过续播从头播、不 toast（实测 B 站不清空完播进度，
+          // 已看完（片尾 30s 内）跳过续播从头播、不提示（实测 B 站不清空完播进度，
           // 直接续播会 seek 到片尾立即播完）
           if (info.lastPlayTime > 5 && (info.lastPlayCid == cid || info.lastPlayCid == 0)
             && !this.isWatchedToEnd(info.lastPlayTime, durationSec)) {
-            this.showToast('已从上次位置继续播放');
-            return info.lastPlayTime;
+            let hit: ResumeDecision = { startAt: info.lastPlayTime, resumed: true };
+            return hit;
           }
-          return 0;
+          return this.buildNoResume();
         }
         // 云端接口失败：本地历史兜底
       }
       let entry: LocalHistoryEntry | null = await HistoryLocalStore.get(bvid);
       if (entry != null && entry.progress > 5 && entry.cid == cid
         && !this.isWatchedToEnd(entry.progress, durationSec)) {
-        this.showToast('已从上次位置继续播放');
-        return entry.progress;
+        let hit: ResumeDecision = { startAt: entry.progress, resumed: true };
+        return hit;
       }
     } catch (err) {
       BLog.w("resolveResumeStart err=" + err);
     }
-    return 0;
+    return this.buildNoResume();
+  }
+
+  private buildNoResume(): ResumeDecision {
+    let miss: ResumeDecision = { startAt: 0, resumed: false };
+    return miss;
   }
 
   /**
@@ -356,13 +369,18 @@ struct VideoPlayer {
       let cid: number = data.cid ?? 0;
       let aid: number = data.aid ?? 0;
       let durationSec: number = data.duration ?? 0;
-      // 切歌续播合成（云端/本地，已看完不续播）
-      let startAt: number = await this.resolveResumeStart(bvid, cid, durationSec);
+      // 切歌续播合成（云端/本地，已看完不续播）；续播 toast 延后到提交点校验通过后，
+      // 避免被放弃的切歌遗留「已从上次位置继续播放」假提示
+      let resume: ResumeDecision = await this.resolveResumeStart(bvid, cid, durationSec);
       // 提交点校验：await 期间控制器已指向其他条目（手动切歌被 switching 吞掉但 advanceManual
       // 已生效）或会话已结束时，放弃本次提交，避免"播放 A、控制器指向 B"的静默失步
       if (PlaylistController.getInstance().currentBvid() !== bvid) {
         return;
       }
+      if (resume.resumed) {
+        this.showToast('已从上次位置继续播放');
+      }
+      let startAt: number = resume.startAt;
       // 构造新视频信息（view 响应字段照填，EmptyBaseVideo 起底）
       let video: BaseVideo = EmptyBaseVideo(bvid);
       video.title = data.title ?? '';
@@ -434,7 +452,8 @@ struct VideoPlayer {
     // 沉浸式延迟到转场动画结束后应用（aboutToAppear 过早，首页会先重排）
     this.applyImmersiveLayout();
     // 多视频页叠栈时 replyCount 为全局共享键，回到本页时以本页数据恢复，
-    // 避免 A 页评论数显示成 B 页的（同时驱动 VideoReply 重建绑定本页弹幕/评论源）
+    // 避免 A 页评论数显示成 B 页的（仅恢复计数显示；评论列表换绑由 VideoReply 的
+    // vInfo @Watch 机制处理，replyCount 变化不驱动列表重建绑定）
     if (this.vInfo.stat.reply != undefined) {
       this.replyCount = this.vInfo.stat.reply;
     }
