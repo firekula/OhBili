@@ -24,6 +24,7 @@ import { BLog } from '../utils/BLog';
 import { ReplyCursor } from '../model/response/ReplyResponse';
 import { ReplyPage } from '../model/response/ReplyDetailResponse';
 import { ArchiveStatResponse } from '../model/response/ArchiveStatResponse';
+import { ViewData } from '../model/response/ViewResponse';
 import { ApiConstants } from './ApiConstants';
 import { CountryList, CountryListResponse } from '../model/response/GenericCountryListResponse';
 import { SmsLoginResponse } from '../model/response/SmsLoginResponse';
@@ -45,7 +46,7 @@ import { SeriesArchiveItem } from '../model/response/SeriesArchivesResponse';
 import { HistoryItem, HistoryResult } from '../model/response/HistoryResponse';
 import { PlayerV2Data, PlayerV2Info, PlayerV2Response } from '../model/response/PlayerV2Response';
 import { FavFolderData } from '../model/response/FavFolderResponse';
-import { FavMedia, FavResourceResult } from '../model/response/FavResourceResponse';
+import { FavMedia, FavPageData, FavResourceResult } from '../model/response/FavResourceResponse';
 import { WatchLaterResult } from '../model/response/WatchLaterResponse';
 import { RelationStatData } from '../model/response/RelationStatResponse';
 import { RelationListResponse } from '../model/response/RelationListResponse';
@@ -589,6 +590,22 @@ export class ApiManager {
       BLog.d("requestArchiveStat result: " + JSON.stringify(response.result));
     }
     return response.result;
+  }
+
+  /** 视频完整详情（含 cid/ugc_season），失败返回 null */
+  async requestVideoView(bvid: string): Promise<ViewData | null> {
+    BLog.d(`requestVideoView bvid: ${bvid}`);
+    let response = await TaskManager.getInstance().requestVideoView(bvid);
+    if (response.code == -1 || response.result == null) {
+      BLog.e("requestVideoView err, code=" + response.code + ", msg=" + response.message);
+      return null;
+    }
+    if (response.result.code != 0 || response.result.data == null) {
+      BLog.e("requestVideoView biz err, code=" + response.result.code);
+      return null;
+    }
+    BLog.d("requestVideoView result: " + JSON.stringify(response.result.data));
+    return response.result.data;
   }
 
   async requestArchiveDesc(bvid: string): Promise<string> {
@@ -1313,6 +1330,27 @@ export class ApiManager {
     }
     let hasMore: boolean = response.result.data.has_more ?? false;
     return new FavResourceResult(true, false, hasMore);
+  }
+
+  /** 收藏夹单页原始数据（不写 FavMediaDataSource），失败返回 null */
+  async fetchFavPage(mediaId: number, order: string, pn: number, ps: number): Promise<FavPageData | null> {
+    BLog.d("fetchFavPage mediaId=" + mediaId + ", order=" + order + ", pn=" + pn + ", ps=" + ps);
+    let cookie: string = LoginHelper.buildCookieHeader();
+    let response = await TaskManager.getInstance().requestFavResources(cookie, mediaId, pn, ps,
+      '', order, 0, 0, 'web');
+    if (response.code == -1 || response.result == null) {
+      BLog.e("fetchFavPage err, code=" + response.code + ", msg=" + response.message);
+      return null;
+    }
+    if (response.result.code != 0 || response.result.data == null) {
+      BLog.e("fetchFavPage biz err, code=" + response.result.code);
+      return null;
+    }
+    let pageData: FavPageData = new FavPageData();
+    pageData.medias = response.result.data.medias ?? [];
+    pageData.hasMore = response.result.data.has_more ?? false;
+    pageData.totalCount = response.result.data.info?.media_count ?? 0;
+    return pageData;
   }
 
   /**

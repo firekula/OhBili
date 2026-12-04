@@ -38,4 +38,39 @@ export interface ViewData {
     pubdate?: number
     owner?: Owner
     stat?: Stat
+    /** 合集信息（UP 主创建的合集 ugc_season，非番剧；无合集时不出现） */
+    ugc_season?: UgcSeason
+}
+
+/**
+ * 视频合集（ugc_season）：sections 为合集分节，节内 episodes 为合集视频列表。
+ */
+export interface UgcSeason {
+    id?: number
+    title?: string
+    cover?: string
+    sections?: UgcSeasonSection[]
+}
+
+/**
+ * 合集分节：一个合集可含多个小节（默认单节）。
+ */
+export interface UgcSeasonSection {
+    id?: number
+    title?: string
+    episodes?: UgcSeasonEpisode[]
+}
+
+/**
+ * 合集内单集（对应一个视频，含分P信息）。
+ */
+export interface UgcSeasonEpisode {
+    aid?: number
+    bvid?: string
+    cid?: number
+    title?: string
+    cover?: string
+    /** 时长（秒） */
+    duration?: number
+    page?: number
 }

@@ -172,6 +172,12 @@ export class TaskManager {
     return response;
   }
 
+  async requestVideoView(bvid: string): Promise<ApiResponse<ViewResponse>> {
+    var task = new taskPool.Task(requestVideoViewTask, bvid);
+    var response = await taskPool.execute(task) as ApiResponse<ViewResponse>;
+    return response;
+  }
+
   async requestArchiveDesc(bvid: string): Promise<ApiResponse<StringResponse>> {
     var task = new taskPool.Task(requestArchiveDescTask, bvid);
     var response = await taskPool.execute(task) as ApiResponse<StringResponse>;
@@ -972,6 +978,30 @@ async function requestArchiveStatTask(bvid: string): Promise<ApiResponse<Archive
       };
       result = wrapped;
     }
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+/**
+ * 视频完整详情（x/web-interface/view 响应体整体，含 data.cid 与 data.ugc_season）：
+ * 供收藏夹连播/合集切集解析 aid/cid/合集结构用。
+ */
+async function requestVideoViewTask(bvid: string): Promise<ApiResponse<ViewResponse>> {
+  "use concurrent"
+  let code: number = 0
+  let message: string = ""
+  let result: ViewResponse
+  try {
+    let dataService = new ServiceBuilder()
+      .setEndpoint(ApiConstants.apiBase)
+      .build(DataService);
+    let resp: Response<ViewResponse> = await dataService.getVideoView(bvid);
+    code = resp.code();
+    message = resp.message();
+    result = resp.result;
   } catch (err) {
     code = -1;
     message = err + "";

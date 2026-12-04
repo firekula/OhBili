@@ -106,3 +106,12 @@ export class FavResourceResult {
         this.hasMore = hasMore;
     }
 }
+
+/** 收藏夹单页原始数据（FavPager/PlaylistController 用，不写 UI 数据源） */
+export class FavPageData {
+    public medias: FavMedia[] = [];
+    /** 是否还有后续页（方向由 FavPager 语义决定） */
+    public hasMore: boolean = false;
+    /** 收藏夹总数（info.media_count） */
+    public totalCount: number = 0;
+}

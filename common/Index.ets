@@ -40,6 +40,7 @@ export { QrCodeGenerateResponse, QrCodeData } from './src/main/ets/model/respons
 export { QrPollResponse, QrPollData } from './src/main/ets/model/response/QrPollResponse'
 export { SearchResponse, SearchVideo, SearchVideoToBaseVideo } from './src/main/ets/model/response/SearchResponse'
 export { VideoPartsResponse } from './src/main/ets/model/response/VideoPartsResponse'
+export { ViewResponse, ViewData, UgcSeason, UgcSeasonSection, UgcSeasonEpisode } from './src/main/ets/model/response/ViewResponse'
 export { DynamicFeedResponse, DynamicFeedData, DynamicItem, DynamicModules, ModuleAuthor,
   ModuleDynamic, DynamicDesc, DynamicRichTextNode, DynamicMajor, MajorArchive, MajorArchiveStat,
   MajorDraw, MajorDrawItem, MajorOpus, OpusTitle, MajorArticle, MajorPgc, MajorUgcSeason,
@@ -56,7 +57,7 @@ export { HistoryResponse, HistoryItem, HistoryEntry, HistoryResult,
 export { PlayerV2Response, PlayerV2Data, PlayerV2Info } from './src/main/ets/model/response/PlayerV2Response'
 export { TagArchiveResponse, TagArchiveTag } from './src/main/ets/model/response/TagArchiveResponse'
 export { FavFolderResponse, FavFolderData, FavFolder } from './src/main/ets/model/response/FavFolderResponse'
-export { FavResourceResponse, FavResourceData, FavResourceInfo, FavMedia, FavUpper,
+export { FavResourceResponse, FavResourceData, FavResourceInfo, FavMedia, FavPageData, FavUpper,
   FavCntInfo, FavResourceResult, isFavMediaInvalid } from './src/main/ets/model/response/FavResourceResponse'
 export { WatchLaterResponse, WatchLaterData, WatchLaterItem, WatchLaterOwner,
   WatchLaterResult, isWatchLaterItemInvalid } from './src/main/ets/model/response/WatchLaterResponse'
