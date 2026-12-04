@@ -43,6 +43,8 @@ export class PlaylistController {
   private favMediaId: number = -1;
   /** 预取并发锁 */
   private prefetching: boolean = false;
+  /** 当前条目已被 removeEntry 移除：index 指向未播继任条目，前进须从 index 起扫 */
+  private currentPending: boolean = false;
 
   private constructor() {
   }
@@ -117,6 +119,7 @@ export class PlaylistController {
     this.favMediaId = mediaId;
     this.entries = entries;
     this.index = startIndex;
+    this.currentPending = false;
     this.pager = new FavPager(mediaId, sort, PlaylistController.FAV_PAGE_SIZE);
     this.pager.seed(loadedPn, hasMore, totalCount);
     AppStorage.setOrCreate(PlaylistController.KEY_PLAYLIST_ACTIVE, true);
@@ -159,6 +162,7 @@ export class PlaylistController {
     this.entries = flattened;
     this.index = start;
     this.pager = null;
+    this.currentPending = false;
     AppStorage.setOrCreate(PlaylistController.KEY_PLAYLIST_ACTIVE, true);
     BLog.i('PlaylistController startSeasonSession size=' + flattened.length
       + ', index=' + start);
@@ -171,6 +175,7 @@ export class PlaylistController {
     this.index = -1;
     this.pager = null;
     this.favMediaId = -1;
+    this.currentPending = false;
     AppStorage.setOrCreate(PlaylistController.KEY_PLAYLIST_ACTIVE, false);
   }
 
@@ -186,11 +191,14 @@ export class PlaylistController {
     }
     this.prefetchIfNeeded();
     let loop: boolean = mode === PlayMode.LOOP_LIST;
-    let target: number = this.scanNext(this.index, 1, loop, result);
+    // 当前条目已移除时 index 指向未播继任条目，前进从 index 起扫（落在继任条目上）
+    let startFrom: number = this.currentPending ? this.index - 1 : this.index;
+    let target: number = this.scanNext(startFrom, 1, loop, result);
     if (target < 0) {
       return result;
     }
     this.index = target;
+    this.currentPending = false;
     result.entry = this.entries[target];
     return result;
   }
@@ -203,11 +211,17 @@ export class PlaylistController {
     }
     this.prefetchIfNeeded();
     let loop: boolean = this.getMode() === PlayMode.LOOP_LIST;
-    let target: number = this.scanNext(this.index, delta, loop, result);
+    // 向前且当前条目已移除时从未播继任条目起扫；向后不受影响（上一曲语义）
+    let startFrom: number = this.index;
+    if (delta > 0 && this.currentPending) {
+      startFrom = this.index - 1;
+    }
+    let target: number = this.scanNext(startFrom, delta, loop, result);
     if (target < 0) {
       return result;
     }
     this.index = target;
+    this.currentPending = false;
     result.entry = this.entries[target];
     return result;
   }
@@ -234,8 +248,11 @@ export class PlaylistController {
     }
     if (found < this.index) {
       this.index--;
+    } else if (found === this.index) {
+      // 移除的是当前条目：index 顺延指向继任条目，标记其未播，
+      // 使下次前进从 index 起扫（落在继任条目上，不跳过它）
+      this.currentPending = true;
     }
-    // found === index：index 顺延指向原下一位（移除的是当前条目时播放页自行决定后续行为）
   }
 
   /**
