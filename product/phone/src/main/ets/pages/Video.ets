@@ -68,8 +68,9 @@ struct VideoPlayer {
   private immersiveApplied: boolean = false;
   /** 延迟应用沉浸式的定时器 id（页面销毁时清理，防止快速返回后误触发） */
   private immersiveTimer: number = -1;
-  /** 本页是否绑定播放会话（aboutToAppear 一次性求值；相关视频叠新页不接管会话） */
-  private sessionActive: boolean = false;
+  /** 本页是否绑定播放会话（aboutToAppear 判定 + 点选集建立会话后置位；@State 经 @Prop 链驱动
+   * prev/next 按钮显隐随会话建立更新；相关视频叠新页不接管会话） */
+  @State sessionActive: boolean = false;
   /** 页内切歌序号：每次切歌 +1 经 @Prop @Watch 驱动 PlayerView 换源 */
   @State switchSeq: number = 0;
   @State switchBvid: string = '';
@@ -426,10 +427,14 @@ struct VideoPlayer {
    * 合集选集点击（单会话设计）：目标集非当前播放集时以合集替换现有播放会话
    * （startSeasonSession，收藏夹会话被替换为合集会话——规格已定）并页内切集；
    * 已是当前集仅 toast 无操作（不切会话）。会话切换后同步置 sessionActive，
-   * 使后续 DONE 连播生效（onPlayFinished 以 sessionActive 为闸）；
-   * PlayerView.playlistActive 为构造时一次性求值不随动，仅影响 prev/next 按钮显隐（接受）。
+   * 使后续 DONE 连播生效（onPlayFinished 以 sessionActive 为闸），
+   * 并经 @State→@Prop 链驱动 prev/next 按钮显隐随会话建立而更新。
    */
   private onSeasonEpisodeTap(ep: UgcSeasonEpisode): void {
+    // 切歌执行中：忽略选集点击，避免控制器先被替换而在飞切歌提交点校验放弃（静默跳集/停播）
+    if (this.switching) {
+      return;
+    }
     let season: UgcSeason | null = this.season;
     if (season == null) {
       return;
@@ -573,6 +578,10 @@ struct VideoPlayer {
           switchSeq: this.switchSeq, switchBvid: this.switchBvid, switchCid: this.switchCid,
           switchStartAt: this.switchStartAt, switchAid: this.switchAid, switchTitle: this.switchTitle,
           onPlayFinished: (): boolean => {
+            if (this.switching) {
+              // 切歌执行中迟到的播完事件：由在飞切歌接管（保持长时任务），不再推进控制器
+              return true;
+            }
             if (!this.sessionActive) {
               return false;
             }
@@ -587,6 +596,9 @@ struct VideoPlayer {
             return true;
           },
           onPrevTrack: (): void => {
+            if (this.switching) {
+              return;
+            }
             if (!this.sessionActive) {
               return;
             }
@@ -599,6 +611,9 @@ struct VideoPlayer {
             }
           },
           onNextTrack: (): void => {
+            if (this.switching) {
+              return;
+            }
             if (!this.sessionActive) {
               return;
             }

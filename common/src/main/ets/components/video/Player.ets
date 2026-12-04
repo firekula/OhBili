@@ -97,8 +97,9 @@ export struct PlayerView {
   @Prop switchAid: number = 0;
   /** 切歌后的新标题（AVSession 元数据） */
   @Prop switchTitle: string = '';
-  /** 本页是否绑定播放会话（控制上一曲/下一曲按钮显隐；模式按钮恒显） */
-  playlistActive: boolean = false;
+  /** 本页是否绑定播放会话（控制上一曲/下一曲按钮显隐；模式按钮恒显；
+   * @Prop 随会话建立（无会话进入后点选集）同步更新） */
+  @Prop playlistActive: boolean = false;
   /** 播完回调：返回 true 表示已接管（切歌中），播放器不再显示重播遮罩 */
   onPlayFinished: () => boolean = (): boolean => false;
   onPrevTrack: () => void = (): void => {
@@ -481,13 +482,7 @@ export struct PlayerView {
           return;
         }
         this.mAVSession = session;
-        let metadata: avSession.AVMetadata = {
-          assetId: this.bvid + '_' + this.cid,
-          title: this.videoTitle != '' ? this.videoTitle : this.bvid
-        };
-        session.setAVMetadata(metadata).catch((err: BusinessError) => {
-          BLog.e('BiliPlayer setAVMetadata failed: ' + err.code);
-        });
+        this.updateAVSessionMetadata();
         session.on('play', () => {
           if (!this.mDestroyed) {
             this.player.play();
@@ -510,6 +505,20 @@ export struct PlayerView {
       .catch((err: BusinessError) => {
         BLog.e('BiliPlayer createAVSession failed: ' + err.code);
       });
+  }
+
+  /** 推送当前视频元数据到媒体播控中心（首次建会话与每次切歌后调用，标题随切歌更新） */
+  private updateAVSessionMetadata(): void {
+    if (this.mAVSession == null) {
+      return;
+    }
+    let metadata: avSession.AVMetadata = {
+      assetId: this.bvid + '_' + this.cid,
+      title: this.videoTitle != '' ? this.videoTitle : this.bvid
+    };
+    this.mAVSession.setAVMetadata(metadata).catch((err: BusinessError) => {
+      BLog.e('BiliPlayer setAVMetadata failed: ' + err.code);
+    });
   }
 
   /** 同步播放态到媒体播控中心 */
@@ -1352,6 +1361,8 @@ export struct PlayerView {
     this.mAcceptQuality = [];
     this.mAcceptDesc = [];
     this.mCurrentQn = 0;
+    // 媒体播控中心元数据随切歌更新（标题/assetId 指向新视频；会话未建时由 PLAY 分支建会话时兜底）
+    this.updateAVSessionMetadata();
     if (this.mDashSid != '') {
       // 释放旧视频代理会话（进程单例继续服务其他视频页；新视频将建新会话）
       LocalDashServer.getInstance().stopSession(this.mDashSid);
@@ -1858,6 +1869,8 @@ export struct PlayerView {
           thisClass.hideLoadIng();
           thisClass.resumeDanmakuAfterSourceSwitch();
           thisClass.ensureAVSession();
+          // 建会话竞态/首次 setAVMetadata 偶发失败兜底重推（幂等）
+          thisClass.updateAVSessionMetadata();
           thisClass.updateAVPlaybackState(true);
           thisClass.startBackgroundTaskIfBackground();
         } else if (status == IPlayStatus.PAUSE) {
@@ -1882,12 +1895,14 @@ export struct PlayerView {
           }
         } else if (status == IPlayStatus.DONE) {
           thisClass.updateAVPlaybackState(false);
-          thisClass.stopBackgroundTask();
           if (!thisClass.onPlayFinished()) {
-            // 未被切歌接管：显示重播遮罩（现状行为）；接管时遮罩由换源流程 replayVisible=false 复位
+            // 未被切歌接管：释放长时任务并显示重播遮罩（现状行为）；接管时遮罩由换源流程 replayVisible=false 复位
+            thisClass.stopBackgroundTask();
             thisClass.showRePlay();
             thisClass.slideEnable = false;
           }
+          // 已被切歌接管：长时任务不在此释放，保活穿越异步切歌窗口（弱网后台切歌防系统挂起）；
+          // 新视频 PLAY 时 startBackgroundTaskIfBackground 幂等续期，未接管路径行为不变
         }
       }
     });
@@ -2223,8 +2238,8 @@ struct PlayerControlView {
   /** 三点菜单/清晰度弹层开关同步：PlayerView 侧排除自动隐藏并联动倒计时 */
   onSheetVisibleChanged: (visible: boolean) => void = (visible: boolean) => {
   };
-  /** 本页是否绑定播放会话（上一曲/下一曲按钮显隐；模式按钮恒显；由 PlayerView 透传） */
-  playlistActive: boolean = false;
+  /** 本页是否绑定播放会话（上一曲/下一曲按钮显隐；模式按钮恒显；@Prop 由 PlayerView 透传） */
+  @Prop playlistActive: boolean = false;
   /** 上一曲（播放会话控制栏按钮，由 PlayerView 透传） */
   onPrevTrack: () => void = () => {
   };
