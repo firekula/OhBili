@@ -6,6 +6,7 @@ import { WindowManager } from '@ohos/common';
 import { DownloadManager } from '@ohos/common';
 import { ThemeUtil } from '@ohos/common';
 import { ThemeManager } from '@ohos/common';
+import { PlaylistController } from '@ohos/common';
 import { ImageKnife, ImageKnifeDrawFactory } from '@ohos/imageknife'
 import { CustomEngineKeyImpl } from './CustomEngineKeyImpl';
 import { BLog } from '@ohos/common';
@@ -39,6 +40,8 @@ export default class PhoneAbility extends UIAbility {
     BLog.init(this.context.filesDir);
     // 离线缓存：启动恢复 index.json（DOWNLOADING 中断残留降级 FAILED）
     DownloadManager.getInstance().init(this.context);
+    // 播放列表：启动恢复持久化播放模式（fire-and-forget）
+    PlaylistController.getInstance().loadMode();
     AppStorage.SetOrCreate("netIsAvailable", true);
     this.netConnRegister();
     this.getAppBundleInfo();
