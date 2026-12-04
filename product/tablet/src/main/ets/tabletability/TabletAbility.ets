@@ -5,6 +5,7 @@ import { Configuration, ConfigurationConstant } from '@kit.AbilityKit';
 import { WindowManager } from '@ohos/common';
 import { ThemeUtil } from '@ohos/common';
 import { ThemeManager } from '@ohos/common';
+import { PlaylistController } from '@ohos/common';
 import { ImageKnife, ImageKnifeDrawFactory } from '@ohos/imageknife'
 import { CustomEngineKeyImpl } from './CustomEngineKeyImpl';
 import { BLog } from '@ohos/common';
@@ -34,6 +35,8 @@ export default class TabletAbility extends UIAbility {
     globalThis.windowStage = windowStage;
     globalThis.filesDir = this.context.filesDir;
     BLog.init(this.context.filesDir);
+    // 播放列表：启动恢复持久化播放模式（fire-and-forget）
+    PlaylistController.getInstance().loadMode();
     AppStorage.SetOrCreate("netIsAvailable", true);
     this.netConnRegister();
     this.getAppBundleInfo();
