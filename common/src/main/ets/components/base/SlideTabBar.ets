@@ -12,8 +12,9 @@
 
 /**
  * 分栏滑动指示器标签栏：标题行 + 底部滑动下划线。
- * 下划线由 @Watch 监听 currentIndex 变化，经 animateTo({duration: 250, curve: Curve.Friction})
- * 平滑滑动到选中分栏下方；标题行宽度经 onAreaChange 缓存为 barWidth。
+ * 下划线统一经 updateIndicator 定位：跟手进度（swipeProgress）逐帧直接落位，
+ * 切换动画目标（pendingIndex）与选中变化（currentIndex）经 animateTo({duration: 250, curve: Curve.Friction})
+ * 平滑滑动；标题行宽度经 onAreaChange 缓存为 barWidth。
  */
 import { theme } from '../../theme/ThemeManager';
 
@@ -35,6 +36,10 @@ export struct SlideTabBar {
   @State indicatorX: number = 0;
   /** 标题行宽度（vp），onAreaChange 缓存 */
   @State barWidth: number = 0;
+  /** 跟手进度（槽位单位，+0.5=向下一分栏移半槽）：非 0 时下划线不经动画直接定位 */
+  @Prop @Watch('onSwipeProgressUpdated') swipeProgress: number = 0;
+  /** 切换动画（松手吸附/取消回弹）进行中的目标下标：>=0 时下划线动画前往该槽、标题高亮跟随；-1=无 */
+  @Prop @Watch('onPendingIndexUpdated') pendingIndex: number = -1;
 
   calcIndicatorX(): number {
     if (this.tabTitles.length <= 0 || this.barWidth <= 0) {
@@ -48,13 +53,48 @@ export struct SlideTabBar {
     return this.activeColor ?? theme.brandPrimary;
   }
 
+  /** 标题高亮下标：切换动画进行中跟随目标，否则当前分栏 */
+  private highlightIndex(): number {
+    return this.pendingIndex >= 0 ? this.pendingIndex : this.currentIndex;
+  }
+
+  /** 统一指示器定位：animated=true 经 animateTo（吸附/回弹），false 直接落位（跟手逐帧） */
+  private updateIndicator(animated: boolean): void {
+    if (this.tabTitles.length <= 0 || this.barWidth <= 0) {
+      this.indicatorX = 0;
+      return;
+    }
+    const slot: number = this.barWidth / this.tabTitles.length;
+    let targetX: number;
+    if (this.pendingIndex >= 0) {
+      targetX = this.pendingIndex * slot;
+    } else if (this.swipeProgress !== 0) {
+      targetX = (this.currentIndex + this.swipeProgress) * slot;
+    } else {
+      targetX = this.currentIndex * slot;
+    }
+    if (animated) {
+      this.getUIContext().animateTo({
+        duration: 250,
+        curve: Curve.Friction
+      }, () => {
+        this.indicatorX = targetX;
+      });
+    } else {
+      this.indicatorX = targetX;
+    }
+  }
+
+  onSwipeProgressUpdated(propName: string): void {
+    this.updateIndicator(false);
+  }
+
+  onPendingIndexUpdated(propName: string): void {
+    this.updateIndicator(true);
+  }
+
   onIndexChanged(propName: string): void {
-    this.getUIContext().animateTo({
-      duration: 250,
-      curve: Curve.Friction
-    }, () => {
-      this.indicatorX = this.calcIndicatorX();
-    });
+    this.updateIndicator(true);
   }
 
   build() {
@@ -65,7 +105,7 @@ export struct SlideTabBar {
             Column() {
               Text(title)
                 .fontSize(this.titleFontSize)
-                .fontColor(this.currentIndex === index ? this.resolvedActiveColor() : theme.tabInactive)
+                .fontColor(this.highlightIndex() === index ? this.resolvedActiveColor() : theme.tabInactive)
                 .maxLines(1)
             }
             .layoutWeight(1)

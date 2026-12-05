@@ -20,6 +20,12 @@ import { theme } from '@ohos/common';
 @Component
 export struct HomeView {
   @State currentIndex: number = 0;
+  /** 跟手进度（槽位单位）：Tabs onGestureSwipe 逐帧更新，透传给 SlideTabBar 下划线 */
+  @State swipeProgress: number = 0;
+  /** 切换动画目标下标：松手吸附/回弹期间透传给 SlideTabBar，-1=无 */
+  @State pendingIndex: number = -1;
+  /** Tabs 内容区宽度（vp），onAreaChange 缓存，用于归一化跟手进度 */
+  @State tabsWidth: number = 0;
   @StorageLink("isShowPage") isShowPage: boolean = true;
   @StorageLink("searchDefault") searchDefault: string = "";
   @StorageLink("searchBarPosY") @Watch('onPosYUpdated') searchBarPosY: number = 0;
@@ -65,6 +71,8 @@ export struct HomeView {
       SlideTabBar({
         tabTitles: [$r('app.string.home_recommend'), $r('app.string.home_hot'), $r('app.string.home_animation')],
         currentIndex: $currentIndex,
+        swipeProgress: this.swipeProgress,
+        pendingIndex: this.pendingIndex,
         barWidthPercent: '80%'
       })
       Tabs({ index: this.currentIndex }) {
@@ -82,6 +90,25 @@ export struct HomeView {
       }.onChange((index) => {
         this.currentIndex = index
       }).barHeight(0)
+      .onAreaChange((oldArea: Area, newArea: Area) => {
+        if (typeof newArea.width === 'number') {
+          this.tabsWidth = newArea.width;
+        }
+      })
+      .onGestureSwipe((index: number, event: TabsAnimationEvent) => {
+        if (this.tabsWidth > 0) {
+          this.swipeProgress = -event.currentOffset / this.tabsWidth;
+        }
+      })
+      .onAnimationStart((index: number, targetIndex: number, event: TabsAnimationEvent) => {
+        // 先设目标再清跟手：取消回弹时 targetIndex === index，下划线从拖拽位置动画返回
+        this.pendingIndex = targetIndex;
+        this.swipeProgress = 0;
+      })
+      .onAnimationEnd((index: number, event: TabsAnimationEvent) => {
+        this.pendingIndex = -1;
+        this.swipeProgress = 0;
+      })
     }
     .width('100%')
     .height('100%')
