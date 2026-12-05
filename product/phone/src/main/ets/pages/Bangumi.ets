@@ -104,6 +104,21 @@ struct BangumiPage {
     this.pageState = "onPageHide";
   }
 
+  /**
+   * 返回前恢复标准窗口布局：返回意图发生瞬间执行——归零避让 padding 抵消窗口
+   * 顶部/底部回弹位移，立即退出沉浸式；底层页面在本页尚覆盖屏幕时完成重排，
+   * 返回转场滑入时即为正常适配（仅最底层番剧页执行，叠栈返回保持下层沉浸态）
+   */
+  private prepareReturnToStandard(): void {
+    let cnt: number = AppStorage.get<number>('bangumiPageCount') ?? 1;
+    if (cnt > 1) {
+      return;
+    }
+    this.statusBarPad = 0;
+    this.navBarPad = 0;
+    ThemeUtil.applyThemeBars();
+  }
+
   onBackPress() {
     // 锁定态屏蔽返回键
     if (this.playerLocked) {
@@ -126,6 +141,8 @@ struct BangumiPage {
       }
       return true;
     }
+    // 真正离页路径：返回意图瞬间恢复标准布局，底层页面转场滑入即正常适配
+    this.prepareReturnToStandard();
     return false;
   }
 
@@ -481,7 +498,11 @@ struct BangumiPage {
       if (this.state == LoadState.Content) {
         PlayerView({
           cid: this.mCurrentCid, bvid: '', pageState: $pageState, startAt: 0,
-          bangumiEpisode: this.mEpisodeRequest
+          bangumiEpisode: this.mEpisodeRequest,
+          onBackNavigate: (): void => {
+            this.prepareReturnToStandard();
+            router.back();
+          }
         })
         if (this.isPortrait && !this.playerFullScreen) {
           this.detailPane()

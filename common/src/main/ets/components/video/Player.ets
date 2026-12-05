@@ -149,6 +149,10 @@ export struct PlayerView {
   };
   onNextTrack: () => void = (): void => {
   };
+  /** 页面返回回调：非全屏返回按钮触发；页面先恢复标准窗口布局再返回（缺省直接返回） */
+  onBackNavigate: () => void = (): void => {
+    router.back();
+  };
   @StorageLink('isPortrait') isPortrait: boolean = true
   @Link @Watch('onPageStateUpdated') pageState: string;
   private player: IPlayer = (playerType == "IjkPlayer" ? new IjkPlayer() : new AvPlayer());
@@ -850,6 +854,9 @@ export struct PlayerView {
         },
         requestExitFullScreen: (): void => {
           this.exitFullScreen();
+        },
+        onBackNavigate: (): void => {
+          this.onBackNavigate();
         },
         playlistActive: this.playlistActive,
         onPrevTrack: (): void => {
@@ -2297,6 +2304,10 @@ struct PlayerControlView {
   };
   requestExitFullScreen: () => void = () => {
   };
+  /** 页面返回回调：非全屏返回按钮触发；页面先恢复标准窗口布局再返回（缺省直接返回） */
+  onBackNavigate: () => void = (): void => {
+    router.back();
+  };
   /** 弹幕输入拉起请求（PlayerView 打开弹幕输入条） */
   onRequestDanmakuInput: () => void = () => {
   };
@@ -2421,7 +2432,7 @@ struct PlayerControlView {
               if (this.mIsFullScreen) {
                 this.requestExitFullScreen();
               } else {
-                router.back();
+                this.onBackNavigate();
               }
             })
 

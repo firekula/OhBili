@@ -541,6 +541,21 @@ struct VideoPlayer {
     this.pageState = "onPageHide";
   }
 
+  /**
+   * 返回前恢复标准窗口布局：返回意图发生瞬间执行——归零避让 padding 抵消窗口
+   * 顶部/底部回弹位移，立即退出沉浸式；底层页面在本页尚覆盖屏幕时完成重排，
+   * 返回转场滑入时即为正常适配（仅最底层视频页执行，叠栈返回保持下层沉浸态）
+   */
+  private prepareReturnToStandard(): void {
+    let cnt: number = AppStorage.get<number>('videoPageCount') ?? 1;
+    if (cnt > 1) {
+      return;
+    }
+    this.statusBarPad = 0;
+    this.navBarPad = 0;
+    ThemeUtil.applyThemeBars();
+  }
+
   onBackPress() {
     // 锁定态屏蔽返回键
     if (this.playerLocked) {
@@ -569,6 +584,8 @@ struct VideoPlayer {
       this.replyItem = null;
       return true;
     }
+    // 真正离页路径：返回意图瞬间恢复标准布局，底层页面转场滑入即正常适配
+    this.prepareReturnToStandard();
   }
 
   aboutToDisappear() {
@@ -661,6 +678,10 @@ struct VideoPlayer {
               if (r.entry != null) {
                 this.switchToEntry(r.entry);
               }
+            },
+            onBackNavigate: (): void => {
+              this.prepareReturnToStandard();
+              router.back();
             } })
         } else {
           // 续播检查期间占位：尺寸/底色与 PlayerView 根节点一致，避免检查完成后布局跳动
