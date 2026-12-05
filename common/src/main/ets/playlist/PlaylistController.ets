@@ -41,6 +41,8 @@ export class PlaylistController {
   private pager: FavPager | null = null;
   /** 收藏夹会话 mediaId（非收藏夹会话为 -1，供 FavDetail 取消收藏联动判断） */
   private favMediaId: number = -1;
+  /** 收藏夹会话收藏夹名（选集面板标题；非收藏夹会话为 ''，面板回退文案「收藏夹」） */
+  private folderTitle: string = '';
   /** 预取并发锁 */
   private prefetching: boolean = false;
   /** 当前条目已被 removeEntry 移除：index 指向未播继任条目，前进须从 index 起扫 */
@@ -107,8 +109,47 @@ export class PlaylistController {
     return this.favMediaId;
   }
 
+  /** 当前会话收藏夹名（非收藏夹会话为 ''，面板回退文案「收藏夹」） */
+  sessionFolderTitle(): string {
+    return this.folderTitle;
+  }
+
+  /** 选集面板用：当前已加载条目快照（浅拷贝数组，内部追加/移除不影响调用方持有引用） */
+  getEntriesSnapshot(): PlaylistEntry[] {
+    return this.entries.slice();
+  }
+
+  /** 选集面板用：当前播放条目下标 */
+  getCurrentIndex(): number {
+    return this.index;
+  }
+
+  /** 选集面板用：会话总条数（收藏夹会话取分页器总数，合集会话为扁平化条数） */
+  getTotalCount(): number {
+    let pager: FavPager | null = this.pager;
+    return pager != null ? pager.totalCount() : this.entries.length;
+  }
+
+  /** 选集面板用：是否还有更多页可加载（合集会话恒 false） */
+  hasMoreForPanel(): boolean {
+    let pager: FavPager | null = this.pager;
+    return pager != null && pager.morePages();
+  }
+
+  /** 选集面板用：追加加载下一页，完成后回调 onAppended（复用预取锁，失败静默仍回调） */
+  appendNextPageForPanel(onAppended: () => void): void {
+    let pager: FavPager | null = this.pager;
+    if (pager == null || this.prefetching || !pager.morePages()) {
+      return;
+    }
+    this.prefetching = true;
+    this.prefetchNextPage(pager).then(() => {
+      onAppended();
+    });
+  }
+
   /** 收藏夹会话：entries 由调用方（FavDetail）传入已加载页转换的 PlaylistEntry[] */
-  startFavSession(mediaId: number, sort: FavSort, entries: PlaylistEntry[],
+  startFavSession(folderTitle: string, mediaId: number, sort: FavSort, entries: PlaylistEntry[],
     startIndex: number, loadedPn: number, hasMore: boolean, totalCount: number): boolean {
     if (entries == null || entries.length === 0) {
       return false;
@@ -116,6 +157,7 @@ export class PlaylistController {
     if (startIndex < 0 || startIndex >= entries.length) {
       return false;
     }
+    this.folderTitle = folderTitle;
     this.favMediaId = mediaId;
     this.entries = entries;
     this.index = startIndex;
@@ -159,6 +201,7 @@ export class PlaylistController {
       return false;
     }
     this.favMediaId = -1;
+    this.folderTitle = '';
     this.entries = flattened;
     this.index = start;
     this.pager = null;
@@ -175,6 +218,7 @@ export class PlaylistController {
     this.index = -1;
     this.pager = null;
     this.favMediaId = -1;
+    this.folderTitle = '';
     this.currentPending = false;
     AppStorage.setOrCreate(PlaylistController.KEY_PLAYLIST_ACTIVE, false);
   }

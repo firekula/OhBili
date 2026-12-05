@@ -442,7 +442,7 @@ struct FavDetail {
     for (let i: number = 0; i < this.loadedMedias.length; i++) {
       entries.push(this.toPlaylistEntry(this.loadedMedias[i]));
     }
-    PlaylistController.getInstance().startFavSession(this.mediaId, this.sort, entries, startIndex,
+    PlaylistController.getInstance().startFavSession(this.title, this.mediaId, this.sort, entries, startIndex,
       pager.lastLoadedPn(), pager.morePages(), pager.totalCount());
     router.pushUrl({
       url: 'pages/Video',
