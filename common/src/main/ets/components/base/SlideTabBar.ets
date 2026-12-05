@@ -41,13 +41,6 @@ export struct SlideTabBar {
   /** 切换动画（松手吸附/取消回弹）进行中的目标下标：>=0 时下划线动画前往该槽、标题高亮跟随；-1=无 */
   @Prop @Watch('onPendingIndexUpdated') pendingIndex: number = -1;
 
-  calcIndicatorX(): number {
-    if (this.tabTitles.length <= 0 || this.barWidth <= 0) {
-      return 0;
-    }
-    return this.currentIndex * (this.barWidth / this.tabTitles.length);
-  }
-
   /** 选中色：调用方显式传入时用传入值，否则取主题 brandPrimary（跟随皮肤主色） */
   private resolvedActiveColor(): string {
     return this.activeColor ?? theme.brandPrimary;
@@ -72,6 +65,14 @@ export struct SlideTabBar {
       targetX = (this.currentIndex + this.swipeProgress) * slot;
     } else {
       targetX = this.currentIndex * slot;
+    }
+    // 边界钳制：Tabs 边缘默认弹簧回弹（EdgeEffect.Spring）时跟手进度越界
+    // （首分栏右滑为负/末分栏左滑超末槽），下划线不得越出首末标签槽位
+    const maxIndicatorX: number = (this.tabTitles.length - 1) * slot;
+    if (targetX < 0) {
+      targetX = 0;
+    } else if (targetX > maxIndicatorX) {
+      targetX = maxIndicatorX;
     }
     if (animated) {
       this.getUIContext().animateTo({
@@ -135,8 +136,8 @@ export struct SlideTabBar {
         const newWidth: Length = newArea.width;
         if (typeof newWidth === 'number') {
           this.barWidth = newWidth;
-          // 初次布局/尺寸变化时直接落位（不经 animateTo），避免下划线停留在错误位置
-          this.indicatorX = this.calcIndicatorX();
+          // 初次布局/尺寸变化时直接落位（不经 animateTo，统一走 updateIndicator 定位）
+          this.updateIndicator(false);
         }
       })
     }
