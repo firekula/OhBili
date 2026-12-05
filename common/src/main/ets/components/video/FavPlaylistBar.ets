@@ -25,7 +25,7 @@ import { theme } from '../../theme/ThemeManager';
 @Component
 export struct FavPlaylistBar {
   @Prop folderTitle: string = '';
-  @Prop currentBvid: string = '';
+  @Prop @Watch('onBvidChanged') currentBvid: string = '';
   onEntryTap: (entry: PlaylistEntry) => void = (entry: PlaylistEntry) => {
   };
   @State sheetVisible: boolean = false;
@@ -33,6 +33,11 @@ export struct FavPlaylistBar {
   @State currentIdx: number = -1;
   @State totalCount: number = 0;
   scroller: Scroller = new Scroller();
+
+  aboutToAppear(): void {
+    // 挂载即取真实快照：悬浮条首帧即显示正确位置（收藏夹会话由 FavDetail 先建立后进页）
+    this.refreshSnapshot();
+  }
 
   build() {
     Row() {
@@ -71,6 +76,14 @@ export struct FavPlaylistBar {
       height: '50%',
       dragBar: true,
       showClose: false,
+      onAppear: () => {
+        // 面板布局完成后滚动定位到当前条目（打开前 List 未布局，scrollToIndex 会被静默吞掉）
+        try {
+          this.scroller.scrollToIndex(Math.max(0, this.currentIdx), false);
+        } catch (error) {
+          // 索引越界等异常静默（面板自行从顶部展示）
+        }
+      },
       onDisappear: () => {
         this.refreshSnapshot();
       }
@@ -157,15 +170,10 @@ export struct FavPlaylistBar {
     return item.cover;
   }
 
-  /** 打开/收起面板：打开前刷新快照并尝试滚动定位到当前条目 */
+  /** 打开/收起面板：打开前刷新快照（滚动定位在 bindSheet onAppear 里做，见上） */
   private toggleSheet(): void {
     if (!this.sheetVisible) {
       this.refreshSnapshot();
-      try {
-        this.scroller.scrollToIndex(Math.max(0, this.currentIdx));
-      } catch (error) {
-        // 面板未布局/索引越界静默（面板自行从顶部展示）
-      }
     }
     this.sheetVisible = !this.sheetVisible;
   }
@@ -177,6 +185,11 @@ export struct FavPlaylistBar {
     }
     this.onEntryTap(item);
     this.sheetVisible = false;
+  }
+
+  /** 播放的 bvid 变化（面板点选/自动连播/上一首下一首切歌）即刷新快照，悬浮条位置实时跟随 */
+  private onBvidChanged(): void {
+    this.refreshSnapshot();
   }
 
   /** 从 PlaylistController 刷新面板快照（条目/当前下标/总数） */

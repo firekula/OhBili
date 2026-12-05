@@ -77,7 +77,8 @@ export interface FavCntInfo {
 }
 
 /**
- * 判断收藏视频是否已失效（审核下架/UP 删除）：attr bit9 置位或 bvid 缺失。
+ * 判断收藏视频是否已失效（审核下架/UP 删除）：
+ * attr bit9 置位、服务端失效占位标题（已失效视频）、bvid 缺失三者任一即失效。
  */
 export function isFavMediaInvalid(item: FavMedia): boolean {
     if (item == null) {
@@ -85,6 +86,9 @@ export function isFavMediaInvalid(item: FavMedia): boolean {
     }
     let attr: number = item.attr ?? 0;
     if ((attr & 0x200) != 0) {
+        return true;
+    }
+    if (item.title === '已失效视频') {
         return true;
     }
     return item.bvid == null || item.bvid === '';
