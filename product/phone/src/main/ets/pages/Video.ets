@@ -49,6 +49,12 @@ struct VideoPlayer {
   private localPath: string = router.getParams()['localPath'] ?? '';
   @StorageLink('isPortrait') isPortrait: boolean = true;
   @State currentIndex: number = 0;
+  /** 跟手进度（槽位单位）：Tabs onGestureSwipe 逐帧更新，透传给 SlideTabBar 下划线 */
+  @State swipeProgress: number = 0;
+  /** 切换动画目标下标：松手吸附/回弹期间透传给 SlideTabBar，-1=无 */
+  @State pendingIndex: number = -1;
+  /** Tabs 内容区宽度（vp），onAreaChange 缓存，用于归一化跟手进度 */
+  @State tabsWidth: number = 0;
   @StorageLink('replyCount') @Watch('onCountUpdated') replyCount: number = 0;
   @State tabTitle: ResourceStr[] = [$r('app.string.video_overview'), $r('app.string.video_reply', 0)];
   @StorageLink('replyItem') @Watch('onReplyUpdated') replyItem: ReplyItem | null = null;
@@ -674,6 +680,8 @@ struct VideoPlayer {
               SlideTabBar({
                 tabTitles: this.tabTitle,
                 currentIndex: $currentIndex,
+                swipeProgress: this.swipeProgress,
+                pendingIndex: this.pendingIndex,
                 titleFontSize: 14,
                 barHeightVp: 40
               })
@@ -696,6 +704,25 @@ struct VideoPlayer {
                   this.currentIndex = index
                 }
               }).layoutWeight(1)
+              .onAreaChange((oldArea: Area, newArea: Area) => {
+                if (typeof newArea.width === 'number') {
+                  this.tabsWidth = newArea.width;
+                }
+              })
+              .onGestureSwipe((index: number, event: TabsAnimationEvent) => {
+                if (this.tabsWidth > 0) {
+                  this.swipeProgress = -event.currentOffset / this.tabsWidth;
+                }
+              })
+              .onAnimationStart((index: number, targetIndex: number, event: TabsAnimationEvent) => {
+                // 先设目标再清跟手：取消回弹时 targetIndex === index，下划线从拖拽位置动画返回
+                this.pendingIndex = targetIndex;
+                this.swipeProgress = 0;
+              })
+              .onAnimationEnd((index: number, event: TabsAnimationEvent) => {
+                this.pendingIndex = -1;
+                this.swipeProgress = 0;
+              })
             }
             .width('100%')
             .layoutWeight(1)

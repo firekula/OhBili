@@ -56,6 +56,12 @@ struct UserSpace {
   private disposed: boolean = false;
   /** 当前分栏：0=投稿 1=动态（动态首屏随页面预载，切换即达） */
   @State spaceTab: number = 0;
+  /** 跟手进度（槽位单位）：Tabs onGestureSwipe 逐帧更新，透传给 SlideTabBar 下划线 */
+  @State swipeProgress: number = 0;
+  /** 切换动画目标下标：松手吸附/回弹期间透传给 SlideTabBar，-1=无 */
+  @State pendingIndex: number = -1;
+  /** Tabs 内容区宽度（vp），onAreaChange 缓存，用于归一化跟手进度 */
+  @State tabsWidth: number = 0;
   /** 动态分栏首屏加载中（含自动重试窗口） */
   @State dynLoading: boolean = true;
   /** 动态分栏首屏失败（自动重试已耗尽） */
@@ -131,7 +137,7 @@ struct UserSpace {
       } else {
         this.ProfileHeader()
         // 「投稿｜动态」分栏：SlideTabBar 蓝线滑动动画 + Tabs 内容联动（TabContent 常驻，切栏不销毁数据）
-        SlideTabBar({ tabTitles: ['投稿', '动态'], currentIndex: $spaceTab, titleFontSize: 14 })
+        SlideTabBar({ tabTitles: ['投稿', '动态'], currentIndex: $spaceTab, swipeProgress: this.swipeProgress, pendingIndex: this.pendingIndex, titleFontSize: 14 })
         Tabs({ index: this.spaceTab }) {
           TabContent() {
             // 投稿区：Refresh + List + LazyForEach 内联于 build()：this 绑定正确
@@ -305,6 +311,25 @@ struct UserSpace {
           if (index == 1 && !this.dynLoadedOnce) {
             this.loadFirstDynamics();
           }
+        })
+        .onAreaChange((oldArea: Area, newArea: Area) => {
+          if (typeof newArea.width === 'number') {
+            this.tabsWidth = newArea.width;
+          }
+        })
+        .onGestureSwipe((index: number, event: TabsAnimationEvent) => {
+          if (this.tabsWidth > 0) {
+            this.swipeProgress = -event.currentOffset / this.tabsWidth;
+          }
+        })
+        .onAnimationStart((index: number, targetIndex: number, event: TabsAnimationEvent) => {
+          // 先设目标再清跟手：取消回弹时 targetIndex === index，下划线从拖拽位置动画返回
+          this.pendingIndex = targetIndex;
+          this.swipeProgress = 0;
+        })
+        .onAnimationEnd((index: number, event: TabsAnimationEvent) => {
+          this.pendingIndex = -1;
+          this.swipeProgress = 0;
         })
       }
     }.width('100%').height('100%').backgroundColor(theme.pageBg)
