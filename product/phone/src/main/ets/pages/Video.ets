@@ -29,6 +29,7 @@ import { PlayerView, SwitchRequest } from '@ohos/common';
 import { SlideTabBar } from '@ohos/common';
 import { theme } from '@ohos/common';
 import { PlaylistController } from '@ohos/common';
+import { FavPlaylistBar } from '@ohos/common';
 import { AdvanceResult, PlaylistEntry } from '@ohos/common';
 import { ViewData, UgcSeason, UgcSeasonEpisode } from '@ohos/common';
 
@@ -69,8 +70,11 @@ struct VideoPlayer {
   /** 延迟应用沉浸式的定时器 id（页面销毁时清理，防止快速返回后误触发） */
   private immersiveTimer: number = -1;
   /** 本页是否绑定播放会话（aboutToAppear 判定 + 点选集建立会话后置位；@State 经 @Prop 链驱动
-   * prev/next 按钮显隐随会话建立更新；相关视频叠新页不接管会话） */
+    * prev/next 按钮显隐随会话建立更新；相关视频叠新页不接管会话） */
   @State sessionActive: boolean = false;
+  /** 收藏夹会话绑定（悬浮选集条显隐；aboutToAppear 判定：会话当前条目即本页视频且为收藏夹会话；
+    * 合集会话/无会话为 false，点合集选集替换会话后置 false——审查重点②悬浮条不得残留） */
+  @State favSession: boolean = false;
   /** 页内切歌请求快照：每次切歌整体替换，经 @Prop @Watch 驱动 PlayerView 换源。
    * 单对象原子同步：一次赋值携带全部切歌字段，规避多 @Prop 分批同步时
    * @Watch 读到未同步旧值导致 cid=0 走错链路的时序缺陷（P0 卡 loading） */
@@ -97,6 +101,8 @@ struct VideoPlayer {
     // 会话绑定判定：进入时控制器当前条目即本页视频 → 本页接管连播
     // （一次性求值：相关视频叠新页 currentBvid 不匹配，天然不接管原会话）
     this.sessionActive = PlaylistController.getInstance().currentBvid() === this.vInfo.bvid;
+    // 收藏夹会话判定：接管连播且会话来源为收藏夹时显示悬浮选集条（合集/无会话不显示）
+    this.favSession = this.sessionActive && PlaylistController.getInstance().sessionFavMediaId() >= 0;
     this.pageState = "aboutToAppear";
     // 任意入口续播：异步合成 startAt（云端/本地），完成前置位 resumeChecked 再创建 PlayerView
     this.composeResumeStart();
@@ -349,6 +355,8 @@ struct VideoPlayer {
         if (this.switchFailChain >= 3) {
           this.showToast('连播已停止');
           PlaylistController.getInstance().endSession();
+          // 会话终止：悬浮选集条随之隐藏（残留快照已无意义）
+          this.favSession = false;
           return;
         }
         this.showToast('视频信息获取失败');
@@ -444,6 +452,8 @@ struct VideoPlayer {
       return;
     }
     this.sessionActive = true;
+    // 合集会话替换收藏夹会话：悬浮选集条随之隐藏（不得残留可点——审查重点②）
+    this.favSession = false;
     let entry: PlaylistEntry = new PlaylistEntry();
     entry.bvid = targetBvid;
     entry.title = ep.title ?? '';
@@ -453,6 +463,35 @@ struct VideoPlayer {
     entry.durationSec = ep.arc?.duration ?? ep.duration ?? 0;
     entry.invalid = false;
     this.switchToEntry(entry);
+  }
+
+  /**
+   * 选集面板点选（收藏夹会话内页内切歌）：jumpToBvid 将会话游标移到目标条目
+   * （不重排条目、不动排序）后走既有 switchToEntry 单对象快照链路；
+   * 切歌执行中忽略；已是当前视频仅 toast 无操作；定位失败（条目已不在会话）toast 提示。
+   */
+  private onPanelEntryTap(entry: PlaylistEntry): void {
+    if (this.switching) {
+      return;
+    }
+    if (entry.bvid === (this.vInfo.bvid ?? '')) {
+      this.showToast('当前正在播放');
+      return;
+    }
+    if (!PlaylistController.getInstance().jumpToBvid(entry.bvid)) {
+      this.showToast('选集定位失败');
+      return;
+    }
+    // 不可变副本：面板快照引用与控制器共享，切歌异步期间隔离外部变更
+    let target: PlaylistEntry = new PlaylistEntry();
+    target.bvid = entry.bvid;
+    target.title = entry.title;
+    target.cover = entry.cover;
+    target.aid = entry.aid;
+    target.cid = entry.cid;
+    target.durationSec = entry.durationSec;
+    target.invalid = entry.invalid;
+    this.switchToEntry(target);
   }
 
   /**
@@ -561,112 +600,126 @@ struct VideoPlayer {
   }
 
   build() {
-    Column() {
-      if (this.resumeChecked) {
-        PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
-          startAt: this.startAt, localPath: this.localPath, videoTitle: this.vInfo.title ?? '',
-          aid: this.vInfo.aid ?? 0,
-          playlistActive: this.sessionActive,
-          switchRequest: this.switchRequest,
-          onPlayFinished: (): boolean => {
-            if (this.switching) {
-              // 切歌执行中迟到的播完事件：由在飞切歌接管（保持长时任务），不再推进控制器
+    Stack({ alignContent: Alignment.Bottom }) {
+      Column() {
+        if (this.resumeChecked) {
+          PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
+            startAt: this.startAt, localPath: this.localPath, videoTitle: this.vInfo.title ?? '',
+            aid: this.vInfo.aid ?? 0,
+            playlistActive: this.sessionActive,
+            switchRequest: this.switchRequest,
+            onPlayFinished: (): boolean => {
+              if (this.switching) {
+                // 切歌执行中迟到的播完事件：由在飞切歌接管（保持长时任务），不再推进控制器
+                return true;
+              }
+              if (!this.sessionActive) {
+                return false;
+              }
+              let r: AdvanceResult = PlaylistController.getInstance().advanceAuto();
+              if (r.skippedInvalid > 0) {
+                this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
+              }
+              if (r.entry == null) {
+                return false;
+              }
+              this.switchToEntry(r.entry);
               return true;
-            }
-            if (!this.sessionActive) {
-              return false;
-            }
-            let r: AdvanceResult = PlaylistController.getInstance().advanceAuto();
-            if (r.skippedInvalid > 0) {
-              this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
-            }
-            if (r.entry == null) {
-              return false;
-            }
-            this.switchToEntry(r.entry);
-            return true;
-          },
-          onPrevTrack: (): void => {
-            if (this.switching) {
-              return;
-            }
-            if (!this.sessionActive) {
-              return;
-            }
-            let r: AdvanceResult = PlaylistController.getInstance().advanceManual(-1);
-            if (r.skippedInvalid > 0) {
-              this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
-            }
-            if (r.entry != null) {
-              this.switchToEntry(r.entry);
-            }
-          },
-          onNextTrack: (): void => {
-            if (this.switching) {
-              return;
-            }
-            if (!this.sessionActive) {
-              return;
-            }
-            let r: AdvanceResult = PlaylistController.getInstance().advanceManual(1);
-            if (r.skippedInvalid > 0) {
-              this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
-            }
-            if (r.entry != null) {
-              this.switchToEntry(r.entry);
-            }
-          } })
-      } else {
-        // 续播检查期间占位：尺寸/底色与 PlayerView 根节点一致，避免检查完成后布局跳动
-        Column() {
-        }
-        .width('100%')
-        .aspectRatio(16 / 9)
-        .backgroundColor(theme.playerBg)
-      }
-      if (this.isPortrait && !this.playerFullScreen) {
-        if (this.replyItem != null) {
-          Column() {
-            ReplyDetailView({ vInfo: this.vInfo })
-          }.layoutWeight(1)
+            },
+            onPrevTrack: (): void => {
+              if (this.switching) {
+                return;
+              }
+              if (!this.sessionActive) {
+                return;
+              }
+              let r: AdvanceResult = PlaylistController.getInstance().advanceManual(-1);
+              if (r.skippedInvalid > 0) {
+                this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
+              }
+              if (r.entry != null) {
+                this.switchToEntry(r.entry);
+              }
+            },
+            onNextTrack: (): void => {
+              if (this.switching) {
+                return;
+              }
+              if (!this.sessionActive) {
+                return;
+              }
+              let r: AdvanceResult = PlaylistController.getInstance().advanceManual(1);
+              if (r.skippedInvalid > 0) {
+                this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
+              }
+              if (r.entry != null) {
+                this.switchToEntry(r.entry);
+              }
+            } })
         } else {
+          // 续播检查期间占位：尺寸/底色与 PlayerView 根节点一致，避免检查完成后布局跳动
           Column() {
-            SlideTabBar({
-              tabTitles: this.tabTitle,
-              currentIndex: $currentIndex,
-              titleFontSize: 14,
-              barHeightVp: 40
-            })
-            Tabs({ index: this.currentIndex }) {
-              TabContent() {
-                VideoOverview({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount,
-                  archiveCount: $archiveCount, isLiked: $isLiked, isCoined: $isCoined,
-                  season: this.season,
-                  onSeasonEpisodeTap: (ep: UgcSeasonEpisode) => {
-                    this.onSeasonEpisodeTap(ep);
-                  } })
-              }
-
-              TabContent() {
-                VideoReply({ vInfo: $vInfo })
-              }
-            }.barHeight(0).onChange((index) => {
-              if (this.replyItem == null) {
-                BLog.i("onChange: " + index);
-                this.currentIndex = index
-              }
-            }).layoutWeight(1)
           }
           .width('100%')
-          .layoutWeight(1)
+          .aspectRatio(16 / 9)
+          .backgroundColor(theme.playerBg)
         }
+        if (this.isPortrait && !this.playerFullScreen) {
+          if (this.replyItem != null) {
+            Column() {
+              ReplyDetailView({ vInfo: this.vInfo })
+            }.layoutWeight(1)
+          } else {
+            Column() {
+              SlideTabBar({
+                tabTitles: this.tabTitle,
+                currentIndex: $currentIndex,
+                titleFontSize: 14,
+                barHeightVp: 40
+              })
+              Tabs({ index: this.currentIndex }) {
+                TabContent() {
+                  VideoOverview({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount,
+                    archiveCount: $archiveCount, isLiked: $isLiked, isCoined: $isCoined,
+                    season: this.season,
+                    onSeasonEpisodeTap: (ep: UgcSeasonEpisode) => {
+                      this.onSeasonEpisodeTap(ep);
+                    } })
+                }
+
+                TabContent() {
+                  VideoReply({ vInfo: $vInfo })
+                }
+              }.barHeight(0).onChange((index) => {
+                if (this.replyItem == null) {
+                  BLog.i("onChange: " + index);
+                  this.currentIndex = index
+                }
+              }).layoutWeight(1)
+            }
+            .width('100%')
+            .layoutWeight(1)
+          }
+        }
+      }
+      .width('100%').height('100%')
+      // 沉浸式布局：非全屏时内容避让状态栏/导航条，全屏时铺满窗口
+      .padding({
+        top: this.playerFullScreen ? 0 : this.statusBarPad,
+        bottom: this.playerFullScreen ? 0 : this.navBarPad
+      })
+      // 收藏夹会话悬浮选集条：竖屏非全屏时悬浮于 Tabs 内容之上（Stack 底部对齐，
+      // 底部避让导航条；全屏/合集会话/无会话不渲染——审查重点②）
+      if (this.favSession && this.isPortrait && !this.playerFullScreen) {
+        FavPlaylistBar({
+          folderTitle: PlaylistController.getInstance().sessionFolderTitle(),
+          currentBvid: this.vInfo.bvid ?? '',
+          onEntryTap: (entry: PlaylistEntry) => {
+            this.onPanelEntryTap(entry);
+          }
+        }).margin({ left: 12, right: 12, bottom: this.navBarPad })
       }
     }
     .width('100%').height('100%')
-    // 沉浸式布局：非全屏时内容避让状态栏/导航条，全屏时铺满窗口
-    .padding({
-      top: this.playerFullScreen ? 0 : this.statusBarPad,
-      bottom: this.playerFullScreen ? 0 : this.navBarPad
-    })
   }
 }

@@ -148,6 +148,21 @@ export class PlaylistController {
     });
   }
 
+  /** 选集面板点选用：按 bvid 定位已加载条目置当前下标（不重排条目），未命中返回 false */
+  jumpToBvid(bvid: string): boolean {
+    if (bvid === '') {
+      return false;
+    }
+    for (let i: number = 0; i < this.entries.length; i++) {
+      if (this.entries[i].bvid === bvid) {
+        this.index = i;
+        this.currentPending = false;
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** 收藏夹会话：entries 由调用方（FavDetail）传入已加载页转换的 PlaylistEntry[] */
   startFavSession(folderTitle: string, mediaId: number, sort: FavSort, entries: PlaylistEntry[],
     startIndex: number, loadedPn: number, hasMore: boolean, totalCount: number): boolean {
