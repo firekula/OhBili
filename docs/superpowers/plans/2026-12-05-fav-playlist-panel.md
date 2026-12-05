@@ -35,7 +35,7 @@
 - 修改：`common/src/main/ets/components/video/SeasonCard.ets`（展开列表行）
 - 修改：`common/src/main/ets/playlist/PlaylistController.ets`（entryFromEpisode）
 
-- [ ] **步骤 1.1：ViewResponse.ts 增加 SeasonArc 嵌套接口**
+- [X] **步骤 1.1：ViewResponse.ts 增加 SeasonArc 嵌套接口**
 
 ```ts
 /** 合集内单集的 arc 嵌套（B 站 view 接口封面/时长实际所在；顶层 cover/duration 恒缺失，保留兜底） */
@@ -46,7 +46,7 @@ export interface SeasonArc {
 ```
 `UgcSeasonEpisode` 增加 `arc?: SeasonArc` 字段（带注释：真实接口封面在 arc.pic、时长在 arc.duration）。
 
-- [ ] **步骤 1.2：SeasonCard 展开列表行改为「封面 + 标题 + 时长」**
+- [X] **步骤 1.2：SeasonCard 展开列表行改为「封面 + 标题 + 时长」**
 
 替换原「序号 + 标题 + 时长」行内布局为：
 - `Image(this.episodeCover(ep))`：宽 112、高 63（16:9）、borderRadius 8、objectFit Cover、margin right 10
@@ -56,16 +56,16 @@ export interface SeasonArc {
   - `episodeDuration(ep: UgcSeasonEpisode): number` — `ep.arc?.duration ?? ep.duration ?? 0`
 - 序号列删除（位置信息由卡片头「第 x/共 n 集」承载）。
 
-- [ ] **步骤 1.3：PlaylistController.entryFromEpisode 同步修正**
+- [X] **步骤 1.3：PlaylistController.entryFromEpisode 同步修正**
 
 `entry.cover = ep.arc?.pic ?? ep.cover ?? ''`；`entry.durationSec = ep.arc?.duration ?? ep.duration ?? 0`（合集会话切歌条目数据补全）。
 
-- [ ] **步骤 1.4：check arkts 验证**
+- [X] **步骤 1.4：check arkts 验证**
 
 运行：`devecocli check arkts common/src/main/ets/model/response/ViewResponse.ts common/src/main/ets/components/video/SeasonCard.ets common/src/main/ets/playlist/PlaylistController.ets`
 预期：error 总数 = 242（与基线一致，零新增）。
 
-- [ ] **步骤 1.5：Commit**
+- [X] **步骤 1.5：Commit**
 
 ```bash
 git add common/src/main/ets/model/response/ViewResponse.ts common/src/main/ets/components/video/SeasonCard.ets common/src/main/ets/playlist/PlaylistController.ets
@@ -78,7 +78,7 @@ git commit -m "fix(video): 合集选集列表封面与时长改读 arc 嵌套—
 - 修改：`common/src/main/ets/playlist/PlaylistController.ets`
 - 修改：`product/phone/src/main/ets/pages/FavDetail.ets`（startFavSession 调用点）
 
-- [ ] **步骤 2.1：PlaylistController 增加会话标题与新只读 API**
+- [X] **步骤 2.1：PlaylistController 增加会话标题与新只读 API**
 
 - 新私有字段 `private folderTitle: string = '';`
 - `startFavSession` 签名增加首参 `folderTitle: string`（现有调用点仅 FavDetail L445），方法体内 `this.folderTitle = folderTitle;`
@@ -92,16 +92,16 @@ git commit -m "fix(video): 合集选集列表封面与时长改读 arc 嵌套—
   - `appendNextPageForPanel(onAppended: () => void): void` — pager 为 null/无更多/`prefetching` 锁持有时直接返回；否则置锁复用 `prefetchNextPage(pager)` 后 `.then(() => onAppended())`（追加完成回调驱动面板刷新快照；失败静默）。注意：`prefetchNextPage` 现返回 `Promise<void>`，锁释放在其 finally，回调在其后触发即可。
 - 方法均加中文注释（用途一句话）。
 
-- [ ] **步骤 2.2：FavDetail 调用点传入收藏夹名**
+- [X] **步骤 2.2：FavDetail 调用点传入收藏夹名**
 
 `FavDetail.ets` L445 调用改为首参传 `this.title`（L45 路由参数收藏夹名，空串允许——面板回退文案「收藏夹」）。
 
-- [ ] **步骤 2.3：check arkts 验证**
+- [X] **步骤 2.3：check arkts 验证**
 
 运行：`devecocli check arkts common/src/main/ets/playlist/PlaylistController.ets product/phone/src/main/ets/pages/FavDetail.ets`
 预期：error 总数 = 242（零新增）。
 
-- [ ] **步骤 2.4：Commit**
+- [X] **步骤 2.4：Commit**
 
 ```bash
 git add common/src/main/ets/playlist/PlaylistController.ets product/phone/src/main/ets/pages/FavDetail.ets
@@ -114,7 +114,7 @@ git commit -m "feat(playlist): 会话收藏夹名存取与选集面板分页/快
 - 创建：`common/src/main/ets/components/video/FavPlaylistBar.ets`
 - 修改：`common/src/main/ets/Index.ets`（桶导出）
 
-- [ ] **步骤 3.1：创建 FavPlaylistBar 组件**
+- [X] **步骤 3.1：创建 FavPlaylistBar 组件**
 
 `@Component export struct FavPlaylistBar`，V1 装饰器，props/回调签名：
 - `folderTitle: string = ''`（空串渲染「收藏夹」）
@@ -144,17 +144,17 @@ bindSheet（`$$this.sheetVisible`，builder 为私有 @Builder `panelList()`）�
 
 导入：`PlaylistController`、`PlaylistEntry`（相对 `../../playlist/...`）、`StringUtil`、`theme`、UgcSeasonEpisode 不需要。组件顶部 Mulan PSL 版权头照抄 SeasonCard.ets。
 
-- [ ] **步骤 3.2：Index.ets 桶导出**
+- [X] **步骤 3.2：Index.ets 桶导出**
 
 在 `common/src/main/ets/Index.ets` 组件导出区（PlayerView 等同级）增加：
 `export { FavPlaylistBar } from './components/video/FavPlaylistBar'`
 
-- [ ] **步骤 3.3：check arkts 验证**
+- [X] **步骤 3.3：check arkts 验证**
 
 运行：`devecocli check arkts common/src/main/ets/components/video/FavPlaylistBar.ets common/src/main/ets/Index.ets`
 预期：error 总数 = 242（零新增）。
 
-- [ ] **步骤 3.4：Commit**
+- [X] **步骤 3.4：Commit**
 
 ```bash
 git add common/src/main/ets/components/video/FavPlaylistBar.ets common/src/main/ets/Index.ets
@@ -166,13 +166,13 @@ git commit -m "feat(video): 收藏夹选集悬浮条与上拉面板组件"
 **文件：**
 - 修改：`product/phone/src/main/ets/pages/Video.ets`
 
-- [ ] **步骤 4.1：favSession 会话判定**
+- [X] **步骤 4.1：favSession 会话判定**
 
 - 新增 `@State favSession: boolean = false;`（注释：收藏夹会话绑定，悬浮选集条显隐；合集会话/无会话为 false）
 - `aboutToAppear` L99 `this.sessionActive = ...` 之后：`this.favSession = this.sessionActive && PlaylistController.getInstance().sessionFavMediaId() >= 0;`
 - `onSeasonEpisodeTap` 内 `startSeasonSession` 成功后（`this.sessionActive = true;` 旁）：`this.favSession = false;`
 
-- [ ] **步骤 4.2：根布局包 Stack 渲染悬浮条**
+- [X] **步骤 4.2：根布局包 Stack 渲染悬浮条**
 
 - `build()` 根节点由 Column 改为 `Stack({ alignContent: Alignment.Bottom })`：原 Column（保留全部子节点与 .padding）为第一个子节点；第二个子节点：
 ```
@@ -186,12 +186,12 @@ if (this.favSession && this.isPortrait && !this.playerFullScreen) {
 ```
 - 新增私有方法 `onPanelEntryTap(entry: PlaylistEntry): void`：`switching` 时 return；`entry.bvid === (this.vInfo.bvid ?? '')` 时 toast「当前正在播放」return；否则构造 `PlaylistEntry` 不可变副本后调既有 `this.switchToEntry(entry)`（复用 P0 修复后的单对象快照链路；面板点选不改排序/不动控制器 index——与合集选集「替换会话」不同，收藏夹会话内点选仅页内切歌）。注意：若 switchToEntry 签名要求特定入参形态，以现文件内实现为准适配，不改 switchToEntry 本体。
 
-- [ ] **步骤 4.3：check arkts 验证**
+- [X] **步骤 4.3：check arkts 验证**
 
 运行：`devecocli check arkts product/phone/src/main/ets/pages/Video.ets`
 预期：error 总数 = 242（零新增；Video.ets 既有 18 个 error 保持不变）。
 
-- [ ] **步骤 4.4：Commit**
+- [X] **步骤 4.4：Commit**
 
 ```bash
 git add product/phone/src/main/ets/pages/Video.ets
@@ -200,17 +200,17 @@ git commit -m "feat(video): 收藏夹会话底部悬浮选集条集成与页内�
 
 ### 任务 5：构建部署与真机走查
 
-- [ ] **步骤 5.1：双模块构建**
+- [X] **步骤 5.1：双模块构建**
 
 运行：`devecocli build --modules phone tablet`
 预期：BUILD SUCCESSFUL。
 
-- [ ] **步骤 5.2：真机部署**
+- [X] **步骤 5.2：真机部署**
 
 运行：`devecocli run --skip-build --module phone --device "54RUT25529005845"`
 预期：安装启动成功。
 
-- [ ] **步骤 5.3：真机走查（hilog 清缓冲 + ui layout 转储取证）**
+- [X] **步骤 5.3：真机走查（hilog 清缓冲 + ui layout 转储取证）**
 
 场景清单（对照 ui layout 文本转储验证，截图存 walkthrough-tmp/）：
 1. 收藏夹「喜欢的歌」播放全部 → 视频页底部出现悬浮条（名称/第 x/共 n 个/进度/箭头）
@@ -224,7 +224,7 @@ git commit -m "feat(video): 收藏夹会话底部悬浮选集条集成与页内�
 9. 非收藏夹入口（首页推荐点入）→ 无悬浮条
 10. 全屏播放 → 悬浮条隐藏；退出全屏恢复
 
-- [ ] **步骤 5.4：走查通过后 Commit（如走查产生修复）**
+- [X] **步骤 5.4：走查通过后 Commit（如走查产生修复）**
 
 修复提交信息按 `fix(video): ...` 风格。
 
@@ -235,3 +235,15 @@ git commit -m "feat(video): 收藏夹会话底部悬浮选集条集成与页内�
 - 规格覆盖：设计文档目标 1（任务 3/4）、2（任务 3/4/5 场景 1-6）、3（任务 1）、4（任务 1 步骤 1.3）——全覆盖。
 - 类型一致性：`SeasonArc`/`arc` 字段名任务 1 定义、任务 1.3 消费；`getEntriesSnapshot`/`getCurrentIndex`/`getTotalCount`/`hasMoreForPanel`/`appendNextPageForPanel`/`sessionFolderTitle` 任务 2 定义、任务 3.1/4.2 消费——一致。
 - 审查重点映射：①任务 1.2 兜底链 ②任务 4.1 ③任务 2.1 锁+回调 ④任务 3.1 快照 ForEach ⑤任务 3.1 invalid 行——均有实现点，走查场景 4/6/8 钉住。
+
+---
+
+## 走查结果（2026-12-05，真机 nova 14 Ultra，API 26）
+
+10 个场景全部通过。走查产生 3 类修复，已随 `ea722fd` 提交（每处均过 check 门禁 244=244 + phone/tablet 双模块构建）：
+
+1. **失效判定漏判（严重）**：实测失效视频带 bvid 且 attr 无 0x200、仅 title='已失效视频'，原 `isFavMediaInvalid` 判定不生效，导致失效视频被「播放全部」当起播项。补占位标题兜底后，列表灰显/点击拦截/连播跳过/面板置灰/播放全部跳过五处同步恢复。
+2. **悬浮条快照时机**：原「仅面板开/关时刷新」导致首帧「共 0 个」且切歌/自动连播位置不更新。改为挂载时（aboutToAppear）+ `@Prop @Watch('onBvidChanged') currentBvid` 双时机刷新。
+3. **面板滚动定位**：sheet 未布局时 `scrollToIndex` 被吞。移入 bindSheet `onAppear` 回调（sheet 布局完成后执行），当前条目可靠置顶。
+
+验证方式备注：封面类断言用截图像素采样（ui layout 转储不含非 clickable Image 节点）；toast 用行为证据（不切歌/面板收起/位置不变）+ 代码路径判定；置灰用 top 2% 亮度对比。证据截图存 `walkthrough-tmp/`（未跟踪）。
