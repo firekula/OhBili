@@ -102,11 +102,11 @@ export struct RecommendItemView {
         // 保住卡片 onClick 导航与 bindContextMenu 长按菜单（Transparent 会吞掉父级长按手势）
         Row() {
           Blank()
-          Text('⋮')
-            .fontSize(18)
-            .fontColor('#FFFFFF')
+          // 用 SVG 图标替代「⋮」文字，避免字符基线偏高导致三点不居中
+          Image($r('app.media.ic_more_vert_white'))
             .width(24)
             .height(24)
+            .padding(4)
             .borderRadius(12)
             .backgroundColor(theme.playerControlBg)
             .bindMenu(this.DislikeMenuBuilder())
