@@ -447,10 +447,10 @@ struct VideoPlayer {
     let entry: PlaylistEntry = new PlaylistEntry();
     entry.bvid = targetBvid;
     entry.title = ep.title ?? '';
-    entry.cover = ep.cover ?? '';
+    entry.cover = ep.arc?.pic ?? ep.cover ?? '';
     entry.aid = ep.aid ?? 0;
     entry.cid = ep.cid ?? 0;
-    entry.durationSec = ep.duration ?? 0;
+    entry.durationSec = ep.arc?.duration ?? ep.duration ?? 0;
     entry.invalid = false;
     this.switchToEntry(entry);
   }

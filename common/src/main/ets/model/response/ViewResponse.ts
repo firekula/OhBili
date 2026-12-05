@@ -62,6 +62,15 @@ export interface UgcSeasonSection {
 }
 
 /**
+ * 合集内单集的 arc 嵌套（B 站 view 接口封面/时长实际所在；顶层 cover/duration 恒缺失，保留兜底）。
+ */
+export interface SeasonArc {
+    pic?: string
+    /** 时长（秒） */
+    duration?: number
+}
+
+/**
  * 合集内单集（对应一个视频，含分P信息）。
  */
 export interface UgcSeasonEpisode {
@@ -73,4 +82,6 @@ export interface UgcSeasonEpisode {
     /** 时长（秒） */
     duration?: number
     page?: number
+    /** arc 嵌套（真实接口封面在 arc.pic、时长在 arc.duration） */
+    arc?: SeasonArc
 }

@@ -19,7 +19,7 @@ import { theme } from '../../theme/ThemeManager';
 /**
  * 合集卡片（播放页简介区，插在操作栏与相关视频之间，对照 B 站官方/BiliPai 风格）：
  * 收起态显示合集封面（叠加「合集」角标）/合集标题/「第 x/共 n 集」位置指示 Progress 条，
- * 点击整行展开选集列表；展开态列出全部选集（序号+标题+时长，当前集高亮），
+ * 点击整行展开选集列表；展开态列出全部选集（封面+标题+时长，当前集高亮），
  * 行点击回调 onEpisodeTap 后收起；season 为 null 时由调用方 if 控制不渲染。
  * 位置指示为当前第 x 集/共 n 集，不做逐集观看进度整合。
  */
@@ -103,17 +103,19 @@ export struct SeasonCard {
           ForEach(this.episodes(), (ep: UgcSeasonEpisode, idx: number) => {
             ListItem() {
               Row() {
-                Text(`${idx + 1}`)
-                  .fontSize(12)
-                  .fontColor(this.isCurrentEpisode(ep) ? theme.brandPrimary : theme.textTertiary)
-                  .width(28)
+                Image(this.episodeCover(ep))
+                  .width(112)
+                  .height(63)
+                  .borderRadius(8)
+                  .objectFit(ImageFit.Cover)
+                  .margin({ right: 10 })
                 Text(ep.title ?? '')
                   .fontSize(13)
                   .fontColor(this.isCurrentEpisode(ep) ? theme.brandPrimary : theme.textPrimary)
-                  .maxLines(1)
+                  .maxLines(2)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .layoutWeight(1)
-                Text(StringUtil.parseSecondToVideoDuration(ep.duration ?? 0))
+                Text(StringUtil.parseSecondToVideoDuration(this.episodeDuration(ep)))
                   .fontSize(11)
                   .fontColor(this.isCurrentEpisode(ep) ? theme.brandPrimary : theme.textFaint)
                   .margin({ left: 8 })
@@ -210,6 +212,20 @@ export struct SeasonCard {
   /** 是否当前播放集（按 bvid 匹配） */
   private isCurrentEpisode(ep: UgcSeasonEpisode): boolean {
     return (ep.bvid ?? '') === (this.vInfo.bvid ?? '');
+  }
+
+  /** 单集封面（arc.pic 优先，缺失回落顶层 cover，再回落占位图） */
+  private episodeCover(ep: UgcSeasonEpisode): ResourceStr {
+    let cover: string = ep.arc?.pic ?? ep.cover ?? '';
+    if (cover === '') {
+      return $r('app.media.bg_default_show');
+    }
+    return cover;
+  }
+
+  /** 单集时长秒（arc.duration 优先，缺失回落顶层 duration，再回落 0） */
+  private episodeDuration(ep: UgcSeasonEpisode): number {
+    return ep.arc?.duration ?? ep.duration ?? 0;
   }
 
   /** 展开/收起切换（箭头旋转 180° 随动画过渡） */
