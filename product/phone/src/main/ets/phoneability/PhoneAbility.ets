@@ -15,6 +15,8 @@ import bundleManager from '@ohos.bundle.bundleManager';
 
 export default class PhoneAbility extends UIAbility {
   private netConn: connection.NetConnection;
+  /** avoidAreaChange 监听回调（onWindowStageDestroy 注销用） */
+  private avoidAreaCallback: ((options: window.AvoidAreaOptions) => void) | null = null;
 
   onCreate(want, launchParam) {
     hilog.info(0x0000, 'testTag', '%{public}s', 'Ability onCreate');
@@ -45,6 +47,8 @@ export default class PhoneAbility extends UIAbility {
     AppStorage.SetOrCreate("netIsAvailable", true);
     this.netConnRegister();
     this.getAppBundleInfo();
+    // 沉浸式避让供给：先于 loadContent 写入，首帧即可正确避让
+    this.setupImmersivePads();
 
     ThemeManager.load().then(() => {
       ThemeUtil.applyThemeBars();
@@ -59,9 +63,50 @@ export default class PhoneAbility extends UIAbility {
     });
   }
 
+  /**
+   * 沉浸式避让供给：把状态栏与系统栏底部避让高度（vp）写入 AppStorage，
+   * 页面以 @StorageProp 读取做 padding；监听 avoidAreaChange 实时更新
+   * （零值保护：播放器全屏隐藏系统栏时避让区报 0，保留旧值防退出全屏闪跳）
+   */
+  private setupImmersivePads(): void {
+    AppStorage.SetOrCreate('ohBiliStatusBarPad', px2vp(WindowManager.getStatusBarAvoidHeight()));
+    AppStorage.SetOrCreate('ohBiliNavBarPad', px2vp(WindowManager.getSystemBottomAvoidHeight()));
+    let win: window.Window | null = WindowManager.getMainWindow();
+    if (win == null) {
+      return;
+    }
+    this.avoidAreaCallback = (options: window.AvoidAreaOptions): void => {
+      let top: number = px2vp(WindowManager.getStatusBarAvoidHeight());
+      let bottom: number = px2vp(WindowManager.getSystemBottomAvoidHeight());
+      let oldTop: number = AppStorage.get<number>('ohBiliStatusBarPad') ?? 0;
+      let oldBottom: number = AppStorage.get<number>('ohBiliNavBarPad') ?? 0;
+      // 零值保护：新值 0 且旧值 > 0（系统栏被播放器全屏隐藏）不写回
+      if (top !== oldTop && (top > 0 || oldTop <= 0)) {
+        AppStorage.SetOrCreate('ohBiliStatusBarPad', top);
+      }
+      if (bottom !== oldBottom && (bottom > 0 || oldBottom <= 0)) {
+        AppStorage.SetOrCreate('ohBiliNavBarPad', bottom);
+      }
+    };
+    try {
+      win.on('avoidAreaChange', this.avoidAreaCallback);
+    } catch (err) {
+      BLog.e('PhoneAbility setupImmersivePads on failed: ' + JSON.stringify(err));
+    }
+  }
+
   onWindowStageDestroy() {
     // Main window is destroyed, release UI related resources
     hilog.info(0x0000, 'testTag', '%{public}s', 'Ability onWindowStageDestroy');
+    let win: window.Window | null = WindowManager.getMainWindow();
+    if (win != null && this.avoidAreaCallback != null) {
+      try {
+        win.off('avoidAreaChange', this.avoidAreaCallback);
+      } catch (err) {
+        BLog.e('PhoneAbility setupImmersivePads off failed: ' + JSON.stringify(err));
+      }
+      this.avoidAreaCallback = null;
+    }
   }
 
   onConfigurationUpdate(newConfig: Configuration): void {

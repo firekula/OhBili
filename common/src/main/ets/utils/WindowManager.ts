@@ -153,6 +153,24 @@ export class WindowManager {
     }
 
     /**
+     * 系统栏底部避让高度（px）：三键导航时导航栏归属 TYPE_SYSTEM、手势导航时
+     * 指示条归属 TYPE_NAVIGATION_INDICATOR，取两者底部较大值保证两种模式都正确避让
+     */
+    static getSystemBottomAvoidHeight(): number {
+        let win = WindowManager.getMainWindow();
+        if (win != null) {
+            try {
+                let sys = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+                let indicator = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+                return Math.max(sys.bottomRect.height, indicator.bottomRect.height);
+            } catch (err) {
+                console.error('WindowManager getSystemBottomAvoidHeight failed: ' + JSON.stringify(err));
+            }
+        }
+        return 0;
+    }
+
+    /**
      * 挖孔/刘海左右避让宽度（px）：横屏时挖孔位于左右长边，取两侧避让区较大值；
      * 全屏交互元素（锁定按钮/控制栏）避让挖孔用
      */
