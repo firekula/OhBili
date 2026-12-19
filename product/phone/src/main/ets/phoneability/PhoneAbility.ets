@@ -50,6 +50,9 @@ export default class PhoneAbility extends UIAbility {
     // 沉浸式避让供给：先于 loadContent 写入，首帧即可正确避让
     this.setupImmersivePads();
 
+    // phone 端全局常驻沉浸式：窗口布局全程 immersive，页面自避让（tablet 不开启）
+    ThemeManager.setImmersiveEnabled(true);
+
     ThemeManager.load().then(() => {
       ThemeUtil.applyThemeBars();
 

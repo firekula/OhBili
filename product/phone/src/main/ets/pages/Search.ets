@@ -19,6 +19,10 @@ import { theme } from '@ohos/common';
 @Entry
 @Component
 struct SearchPage {
+  /** 沉浸式避让：状态栏高度（vp），PhoneAbility 启动写入并随 avoidAreaChange 更新 */
+  @StorageProp('ohBiliStatusBarPad') statusBarPad: number = 0;
+  /** 沉浸式避让：导航条/三键栏高度（vp） */
+  @StorageProp('ohBiliNavBarPad') navBarPad: number = 0;
 
   @State rankings: Array<RankingItem> = []
   private defaultKeyword = router.getParams()["defaultKeyword"]
@@ -63,5 +67,6 @@ struct SearchPage {
       .width('100%')
 
     }.width('100%').alignItems(HorizontalAlign.Start)
+    .padding({ top: this.statusBarPad, bottom: this.navBarPad })
   }
 }

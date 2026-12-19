@@ -12,14 +12,16 @@
 
 import { HomeView } from './Home';
 import { MineView } from './Mine';
-import { WindowManager } from '@ohos/common';
-import { ThemeUtil } from '@ohos/common';
 import { theme } from '@ohos/common';
 import { MomentsView } from './Moments';
 
 @Entry
 @Component
 struct Index {
+  /** 沉浸式避让：状态栏高度（vp），PhoneAbility 启动写入并随 avoidAreaChange 更新 */
+  @StorageProp('ohBiliStatusBarPad') statusBarPad: number = 0;
+  /** 沉浸式避让：导航条/三键栏高度（vp） */
+  @StorageProp('ohBiliNavBarPad') navBarPad: number = 0;
   private tabsController: TabsController = new TabsController()
   @State currentIndex: number = 0;
   @StorageLink("isShowPage") isShowPage: boolean = true;
@@ -43,14 +45,6 @@ struct Index {
 
   onPageShow() {
     this.isShowPage = true;
-    // 延迟恢复系统栏布局：等返回转场动画（约 400ms）结束后再改窗口布局，
-    // 避免转场期间窗口尺寸变化导致首页列表可见跳动；期间若已进入视频页则跳过
-    setTimeout(() => {
-      let cnt: number = AppStorage.get<number>('videoPageCount') ?? 0;
-      if (cnt <= 0) {
-        ThemeUtil.applyThemeBars();
-      }
-    }, 450);
   }
 
   onPageHide() {
@@ -83,5 +77,6 @@ struct Index {
     .onChange((index) => {
       this.currentIndex = index
     })
+    .padding({ top: this.statusBarPad, bottom: this.navBarPad })
   }
 }
