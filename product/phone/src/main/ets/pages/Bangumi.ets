@@ -72,12 +72,12 @@ struct BangumiPage {
   @StorageLink('isPortrait') isPortrait: boolean = true;
   @StorageLink('playerFullScreen') playerFullScreen: boolean = false;
   @StorageLink('playerLocked') playerLocked: boolean = false;
-  /** 沉浸式布局下状态栏/导航条避让高度（vp） */
-  @State statusBarPad: number = 0;
-  @State navBarPad: number = 0;
-  /** 沉浸式布局是否已应用（防 onPageShow 重复触发） */
+  /** 状态栏/导航条避让高度（vp）：全局沉浸式下由 PhoneAbility 供给 */
+  @StorageProp('ohBiliStatusBarPad') statusBarPad: number = 0;
+  @StorageProp('ohBiliNavBarPad') navBarPad: number = 0;
+  /** 透明系统栏是否已应用（防 onPageShow 重复触发） */
   private immersiveApplied: boolean = false;
-  /** 延迟应用沉浸式的定时器 id */
+  /** 延迟切换系统栏颜色的定时器 id */
   private immersiveTimer: number = -1;
 
   aboutToAppear() {
@@ -97,7 +97,7 @@ struct BangumiPage {
 
   onPageShow() {
     this.pageState = "onPageShow";
-    this.applyImmersiveLayout();
+    this.applyImmersiveBars();
   }
 
   onPageHide() {
@@ -105,17 +105,15 @@ struct BangumiPage {
   }
 
   /**
-   * 返回前恢复标准窗口布局：返回意图发生瞬间执行——归零避让 padding 抵消窗口
-   * 顶部/底部回弹位移，立即退出沉浸式；底层页面在本页尚覆盖屏幕时完成重排，
-   * 返回转场滑入时即为正常适配（仅最底层番剧页执行，叠栈返回保持下层沉浸态）
+   * 返回前恢复实色系统栏：返回意图发生瞬间执行——把本页的透明栏恢复为主题实色，
+   * 底层页面转场滑入时系统栏即正常配色（仅最底层番剧页执行，叠栈返回保持下层沉浸态；
+   * 窗口布局恒为沉浸式，无重排）
    */
   private prepareReturnToStandard(): void {
     let cnt: number = AppStorage.get<number>('bangumiPageCount') ?? 1;
     if (cnt > 1) {
       return;
     }
-    this.statusBarPad = 0;
-    this.navBarPad = 0;
     ThemeUtil.applyThemeBars();
   }
 
@@ -166,9 +164,10 @@ struct BangumiPage {
   }
 
   /**
-   * 延迟应用沉浸式布局（等待路由转场动画结束），与 Video 页同款
+   * 延迟切换透明系统栏（等待路由转场动画结束），与 Video 页同款：
+   * 窗口布局已全局常驻沉浸式，此处仅改栏色不改布局
    */
-  private applyImmersiveLayout() {
+  private applyImmersiveBars() {
     if (this.immersiveApplied || this.immersiveTimer >= 0) {
       return;
     }
@@ -180,8 +179,6 @@ struct BangumiPage {
       this.immersiveApplied = true;
       WindowManager.setLayoutFullScreen(true, WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE,
         WindowManager.COLOR_TRANSPARENT, theme.textPrimary);
-      this.statusBarPad = px2vp(WindowManager.getStatusBarAvoidHeight());
-      this.navBarPad = px2vp(WindowManager.getNavBarAvoidHeight());
     }, 450);
   }
 

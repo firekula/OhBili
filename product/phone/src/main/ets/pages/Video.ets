@@ -68,12 +68,12 @@ struct VideoPlayer {
   @State isFollowing: Boolean = false;
   @State isLiked: boolean = false;
   @State isCoined: boolean = false;
-  /** 沉浸式布局下状态栏/导航条避让高度（vp），非全屏时以 padding 避让 */
-  @State statusBarPad: number = 0;
-  @State navBarPad: number = 0;
-  /** 沉浸式布局是否已应用（每页仅一次，防 onPageShow 重复触发） */
+  /** 状态栏/导航条避让高度（vp）：全局沉浸式下由 PhoneAbility 供给，非全屏时以 padding 避让 */
+  @StorageProp('ohBiliStatusBarPad') statusBarPad: number = 0;
+  @StorageProp('ohBiliNavBarPad') navBarPad: number = 0;
+  /** 透明系统栏是否已应用（每页仅一次，防 onPageShow 重复触发） */
   private immersiveApplied: boolean = false;
-  /** 延迟应用沉浸式的定时器 id（页面销毁时清理，防止快速返回后误触发） */
+  /** 延迟切换系统栏颜色的定时器 id（页面销毁时清理，防止快速返回后误触发） */
   private immersiveTimer: number = -1;
   /** 本页是否绑定播放会话（aboutToAppear 判定 + 点选集建立会话后置位；@State 经 @Prop 链驱动
     * prev/next 按钮显隐随会话建立更新；相关视频叠新页不接管会话） */
@@ -99,9 +99,7 @@ struct VideoPlayer {
     if (!this.playerFullScreen) {
       WindowManager.enableAutoRotation();
     }
-    // 视频页沉浸式改为延迟应用（onPageShow + 转场动画时长后）：
-    // aboutToAppear 立即改窗口布局会让底部首页在转场开始前重排（列表跳回顶部）
-    // 叠栈计数：仅最后一个视频页销毁时才退出沉浸式，避免上层视频页返回时破坏下层沉浸状态
+    // 叠栈计数：仅最后一个视频页销毁时才恢复系统栏，避免上层视频页返回时破坏下层播放状态
     let cnt: number = AppStorage.get<number>('videoPageCount') ?? 0;
     AppStorage.setOrCreate('videoPageCount', cnt + 1);
     // 会话绑定判定：进入时控制器当前条目即本页视频 → 本页接管连播
@@ -501,12 +499,10 @@ struct VideoPlayer {
   }
 
   /**
-   * 延迟应用沉浸式布局：等待路由转场动画（约 400ms）结束后再改窗口布局，
-   * 避免转场期间窗口尺寸变化导致下层页面（首页列表）可见跳动；
-   * padding 初始为 0（普通窗口布局下内容本就从状态栏下方开始），
-   * 沉浸式生效后再设为避让高度，视频画面在屏幕上的位置保持不变。
+   * 延迟切换透明系统栏：等待路由转场动画（约 400ms）结束后再把系统栏切为透明，
+   * 避免转场期间状态栏透出滑动内容（窗口布局已全局常驻沉浸式，此处仅改栏色不改布局）。
    */
-  private applyImmersiveLayout() {
+  private applyImmersiveBars() {
     if (this.immersiveApplied || this.immersiveTimer >= 0) {
       return;
     }
@@ -516,19 +512,17 @@ struct VideoPlayer {
         return;
       }
       this.immersiveApplied = true;
-      // 视频页沉浸式：窗口全屏布局 + 透明系统栏，系统栏显示/隐藏不再引起窗口尺寸跳变
+      // 视频页透明系统栏：仅切栏色（窗口布局恒为沉浸式，无重排）
       WindowManager.setLayoutFullScreen(true, WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE,
         WindowManager.COLOR_TRANSPARENT, theme.textPrimary);
-      this.statusBarPad = px2vp(WindowManager.getStatusBarAvoidHeight());
-      this.navBarPad = px2vp(WindowManager.getNavBarAvoidHeight());
     }, 450);
   }
 
   onPageShow() {
     this.pageState = "onPageShow";
     AppStorage.SetOrCreate('bvid', this.vInfo.bvid);
-    // 沉浸式延迟到转场动画结束后应用（aboutToAppear 过早，首页会先重排）
-    this.applyImmersiveLayout();
+    // 透明系统栏延迟到转场动画结束后切换（仅栏色，无布局变化）
+    this.applyImmersiveBars();
     // 多视频页叠栈时 replyCount 为全局共享键，回到本页时以本页数据恢复，
     // 避免 A 页评论数显示成 B 页的（仅恢复计数显示；评论列表换绑由 VideoReply 的
     // vInfo @Watch 机制处理，replyCount 变化不驱动列表重建绑定）
@@ -542,17 +536,15 @@ struct VideoPlayer {
   }
 
   /**
-   * 返回前恢复标准窗口布局：返回意图发生瞬间执行——归零避让 padding 抵消窗口
-   * 顶部/底部回弹位移，立即退出沉浸式；底层页面在本页尚覆盖屏幕时完成重排，
-   * 返回转场滑入时即为正常适配（仅最底层视频页执行，叠栈返回保持下层沉浸态）
+   * 返回前恢复实色系统栏：返回意图发生瞬间执行——把本页的透明栏恢复为主题实色，
+   * 底层页面转场滑入时系统栏即正常配色（仅最底层视频页执行，叠栈返回保持下层沉浸态；
+   * 窗口布局恒为沉浸式，无重排）
    */
   private prepareReturnToStandard(): void {
     let cnt: number = AppStorage.get<number>('videoPageCount') ?? 1;
     if (cnt > 1) {
       return;
     }
-    this.statusBarPad = 0;
-    this.navBarPad = 0;
     ThemeUtil.applyThemeBars();
   }
 
