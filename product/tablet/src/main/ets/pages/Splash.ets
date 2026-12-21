@@ -72,8 +72,15 @@ function storageInit() {
   // 旧字号倍率键：仅保留声明供一次性迁移读取，解析/设置链路已改用 danmuFontPx
   PersistentStorage.PersistProp('danmuFontSize', '1.0X');
   PersistentStorage.PersistProp('danmuOpacity', '100%');
-  // 弹幕绝对字号（vp，15-40），与解析/设置链路共用
+  // 弹幕绝对字号（vp，1-500），与解析/设置链路共用
   PersistentStorage.PersistProp('danmuFontPx', '25');
+  PersistentStorage.PersistProp('danmuRenderStyle', '描边');
+  PersistentStorage.PersistProp('danmuDisplayArea', '1/2屏');
+  // 弹幕描边/投影的粗细（vp）与颜色（预设色名）
+  PersistentStorage.PersistProp('danmuStrokeWidth', '2');
+  PersistentStorage.PersistProp('danmuShadowRadius', '3');
+  PersistentStorage.PersistProp('danmuStrokeColor', '自动');
+  PersistentStorage.PersistProp('danmuShadowColor', '自动');
   // 弹幕字号倍率→绝对字号一次性迁移完成标志（防重复迁移）
   PersistentStorage.PersistProp('ohBiliDanmuMigrated', false);
 

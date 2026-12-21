@@ -12,6 +12,7 @@
 
 import { SettingSwitchItem } from '@ohos/common';
 import { SettingTextItem } from '@ohos/common';
+import { DANMAKU_COLOR_OPTIONS } from '@ohos/common';
 import { OhNavBar } from '@ohos/common'
 import { ThemeUtil } from '@ohos/common'
 import { theme, ThemeManager } from '@ohos/common'
@@ -32,6 +33,10 @@ struct Setting {
   @StorageLink('danmuOpacity') danmuOpacity: string = '100%';
   @StorageLink('danmuRenderStyle') danmuRenderStyle: string = '描边';
   @StorageLink('danmuDisplayArea') danmuDisplayArea: string = '1/2屏';
+  @StorageLink('danmuStrokeWidth') danmuStrokeWidth: string = '2';
+  @StorageLink('danmuShadowRadius') danmuShadowRadius: string = '3';
+  @StorageLink('danmuStrokeColor') danmuStrokeColor: string = '自动';
+  @StorageLink('danmuShadowColor') danmuShadowColor: string = '自动';
   @StorageLink('pagePlayOver') pagePlayOver: string = '1';
   @StorageLink('videoQuality') videoQuality: string = '1080P';
   @StorageLink('playSpeed') playSpeed: string = '1.0X';
@@ -41,6 +46,7 @@ struct Setting {
   private danmuOpacityArr: string[] = ['50%', '60%', '70%', '80%', '90%', '100%']
   private danmuRenderStyleArr: string[] = ['描边', '投影']
   private danmuDisplayAreaArr: string[] = ['1/4屏', '1/2屏', '3/4屏']
+  private danmuColorArr: string[] = DANMAKU_COLOR_OPTIONS;
   private videoQualityArr: string[] = ['4K超清', '1080P高码率', '1080P', '720P', '480P', '360P']
   // 播放速度：系统 AvPlayer 仅支持 0.75/1.0/1.25/1.75/2.0 五档
   private playSpeedArr: string[] = ['2.0X', '1.75X', '1.25X', '1.0X', '0.75X']
@@ -117,7 +123,7 @@ struct Setting {
         .margin({ top: 24, bottom: 8 })
       SettingSwitchItem({ title: "默认打开弹幕", value: $openDanmu })
       this.ItemDivider()
-      // 弹幕字体大小：绝对字号滑条（15-40vp，样式同播放器弹幕设置弹层）
+      // 弹幕字体大小：绝对字号滑条（1-500vp，样式同播放器弹幕设置弹层）
       Row() {
         Text("弹幕字体大小")
           .fontSize(15)
@@ -131,8 +137,8 @@ struct Setting {
       .height(40)
       Slider({
         value: this.fontPxSliderValue(),
-        min: 15,
-        max: 40,
+        min: 1,
+        max: 500,
         step: 1,
         style: SliderStyle.InSet
       })
@@ -148,6 +154,64 @@ struct Setting {
       this.ItemDivider()
       SettingTextItem({ title: "弹幕渲染", value: $danmuRenderStyle, arr: this.danmuRenderStyleArr })
       this.ItemDivider()
+      // 描边粗细（0 关闭）
+      Row() {
+        Text("描边粗细")
+          .fontSize(15)
+          .fontColor(theme.textPrimary)
+        Blank()
+        Text(this.danmuStrokeWidth + 'vp')
+          .fontSize(13)
+          .fontColor(theme.brandPrimary)
+      }
+      .width('100%')
+      .height(40)
+      Slider({
+        value: this.strokeWidthSliderValue(),
+        min: 0,
+        max: 30,
+        step: 0.5,
+        style: SliderStyle.InSet
+      })
+        .width('100%')
+        .blockColor(theme.brandPrimary)
+        .trackColor(theme.surfaceSoft)
+        .selectedColor(theme.brandPrimary)
+        .onChange((value: number, mode: SliderChangeMode) => {
+          this.danmuStrokeWidth = String(value);
+        })
+      this.ItemDivider()
+      SettingTextItem({ title: "描边颜色", value: $danmuStrokeColor, arr: this.danmuColorArr })
+      this.ItemDivider()
+      // 投影大小（0 关闭）
+      Row() {
+        Text("投影大小")
+          .fontSize(15)
+          .fontColor(theme.textPrimary)
+        Blank()
+        Text(this.danmuShadowRadius + 'vp')
+          .fontSize(13)
+          .fontColor(theme.brandPrimary)
+      }
+      .width('100%')
+      .height(40)
+      Slider({
+        value: this.shadowRadiusSliderValue(),
+        min: 0,
+        max: 30,
+        step: 0.5,
+        style: SliderStyle.InSet
+      })
+        .width('100%')
+        .blockColor(theme.brandPrimary)
+        .trackColor(theme.surfaceSoft)
+        .selectedColor(theme.brandPrimary)
+        .onChange((value: number, mode: SliderChangeMode) => {
+          this.danmuShadowRadius = String(value);
+        })
+      this.ItemDivider()
+      SettingTextItem({ title: "投影颜色", value: $danmuShadowColor, arr: this.danmuColorArr })
+      this.ItemDivider()
       SettingTextItem({ title: "弹幕显示区域", value: $danmuDisplayArea, arr: this.danmuDisplayAreaArr })
     }.borderRadius(18)
     .padding({ left: 16, right: 16 })
@@ -155,13 +219,31 @@ struct Setting {
     .backgroundColor(theme.surface)
   }
 
-  /** 弹幕字号滑条当前值（'25' → 25，异常兜底 25，越界钳制 15-40） */
+  /** 弹幕字号滑条当前值（'25' → 25，异常兜底 25，越界钳制 1-500） */
   private fontPxSliderValue(): number {
     let v: number = parseFloat(this.danmuFontPx);
     if (isNaN(v) || v <= 0) {
       return 25;
     }
-    return Math.min(Math.max(v, 15), 40);
+    return Math.min(Math.max(v, 1), 500);
+  }
+
+  /** 描边宽度滑条当前值（异常兜底 2，钳制 0-30） */
+  private strokeWidthSliderValue(): number {
+    let v: number = parseFloat(this.danmuStrokeWidth);
+    if (isNaN(v) || v < 0) {
+      return 2;
+    }
+    return Math.min(v, 30);
+  }
+
+  /** 投影半径滑条当前值（异常兜底 3，钳制 0-30） */
+  private shadowRadiusSliderValue(): number {
+    let v: number = parseFloat(this.danmuShadowRadius);
+    if (isNaN(v) || v < 0) {
+      return 3;
+    }
+    return Math.min(v, 30);
   }
 
   @Builder
