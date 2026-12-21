@@ -1,3 +1,7 @@
+export const DANMAKU_COLOR_OPTIONS: string[] = [
+  '自动', '白色', '黑色', '红色', '橙色', '黄色', '绿色', '青色', '蓝色', '紫色'
+];
+
 export class ResUtils {
   static getLevel(level: number): Resource {
     switch (level) {
@@ -33,6 +37,36 @@ export class ResUtils {
       return 0xFF000000;
     } else {
       return 0xFFFFFFFF;
+    }
+  }
+
+  /**
+   * 弹幕描边/投影颜色：预设色名 → ARGB；'自动' 与未知值返回 -1。
+   * 必须返回带 alpha 的 ARGB 值——库内以 0 作为 textShadowColor "未设置"哨兵，
+   * 黑色用 0xFF000000 而非 0x000000。
+   */
+  static danmakuColorValue(name: string): number {
+    switch (name) {
+      case '白色':
+        return 0xFFFFFFFF;
+      case '黑色':
+        return 0xFF000000;
+      case '红色':
+        return 0xFFFF3B30;
+      case '橙色':
+        return 0xFFFF9500;
+      case '黄色':
+        return 0xFFFFCC00;
+      case '绿色':
+        return 0xFF34C759;
+      case '青色':
+        return 0xFF32ADE6;
+      case '蓝色':
+        return 0xFF007AFF;
+      case '紫色':
+        return 0xFFAF52DE;
+      default:
+        return -1;
     }
   }
 }

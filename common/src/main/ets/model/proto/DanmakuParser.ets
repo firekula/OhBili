@@ -22,6 +22,7 @@ import { BaseDanmakuParser } from '@ohos/danmakuflamemaster';
 import { DanmakuFactory } from '@ohos/danmakuflamemaster';
 import { DanmakuUtils } from '@ohos/danmakuflamemaster';
 import { IDanmakus, ST_BY_TIME } from '@ohos/danmakuflamemaster';
+import { ResUtils } from '../../utils/ResUtils';
 
 export class DanmakuParser extends BaseDanmakuParser {
   protected mDispScaleX: number;
@@ -29,12 +30,22 @@ export class DanmakuParser extends BaseDanmakuParser {
 
   parse(): IDanmakus {
 
-    // 弹幕绝对字号（vp）：danmuFontPx 直接作为字号基准值（标准弹幕 25 → danmuFontPx）
-    let danmuFontPx: string = AppStorage.Get("danmuFontPx") == undefined ? "25" : AppStorage.Get("danmuFontPx");
-    let fontPx: number = Number.parseFloat(danmuFontPx);
-    if (isNaN(fontPx) || fontPx <= 0) {
-      fontPx = 25;
+    // 弹幕绝对字号（vp）：设置值为 vp，库内 font 按物理 px 绘制，这里换算成 px 烘焙
+    let rawFontVp: string | undefined = AppStorage.get<string>("danmuFontPx");
+    let danmuFontVp: string = rawFontVp ?? "25";
+    let fontVp: number = Number.parseFloat(danmuFontVp);
+    if (isNaN(fontVp) || fontVp <= 0) {
+      fontVp = 25;
     }
+    fontVp = Math.min(Math.max(fontVp, 1), 500);
+    let fontPx: number = vp2px(fontVp);
+
+    // 按当前渲染模式取颜色偏好：描边色/投影色，'-1' 表示按文字亮度自动黑白
+    let renderStyle: string = AppStorage.get<string>('danmuRenderStyle') ?? '描边';
+    let colorPref: string = renderStyle === '投影'
+      ? (AppStorage.get<string>('danmuShadowColor') ?? '自动')
+      : (AppStorage.get<string>('danmuStrokeColor') ?? '自动');
+    let fixedColor: number = ResUtils.danmakuColorValue(colorPref);
 
     if (this.mDataSource != null) {
       let result: Danmakus = new Danmakus({
@@ -47,10 +58,10 @@ export class DanmakuParser extends BaseDanmakuParser {
         let item = this.mContext.mDanmakuFactory.createDanmakuByContext(Number(sourceItem.DanmakuType), this.mContext)
         if (item != null) {
           item.setTime(Number.parseFloat(sourceItem.time));
-          // 源字号按基准 25 等比换算到 danmuFontPx（保留小/标准弹幕相对差异）
+          // 源字号按基准 25 等比换算到当前 px 字号（保留小/标准弹幕相对差异）
           item.textSize = Number.parseFloat(sourceItem.textSize) * fontPx / 25;
           item.textColor = Number(sourceItem.textColor);
-          item.textShadowColor = Number(sourceItem.textShadowColor);
+          item.textShadowColor = fixedColor >= 0 ? fixedColor : Number(sourceItem.textShadowColor);
 
 
           item.text = sourceItem.text;
