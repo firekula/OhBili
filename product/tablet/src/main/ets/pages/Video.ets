@@ -14,6 +14,7 @@ import router from '@ohos.router';
 import { VideoReply } from '@ohos/common';
 import { VideoOverview } from '@ohos/common';
 import { WindowManager } from '@ohos/common';
+import { theme } from '@ohos/common';
 import { BaseVideo, EmptyBaseVideo, EmptyStat, Stat } from '@ohos/common';
 import { StringUtil } from '@ohos/common';
 import { ReplyCursor, ReplyItem } from '@ohos/common';
@@ -146,6 +147,7 @@ struct VideoPlayer {
 
   aboutToDisappear() {
     this.pageState = "aboutToDisappear";
+    this.stopHeaderPoll();
     DataSourceManager.deleteRelatedMapSource(this.vInfo.bvid);
     DataSourceManager.deleteReplyMapSource(this.vInfo.bvid);
   }
@@ -153,6 +155,74 @@ struct VideoPlayer {
   onPortraitUpdated(propName: string): void {
     BLog.i('IjkPlayer onPortraitUpdated isPortrait:' + this.isPortrait);
     WindowManager.setFullScreen(this.isPortrait);
+    this.resetCollapseState();
+  }
+
+  /** 视频原始比例变化：折叠范围变化，回到展开态 */
+  onVideoRatioChanged(): void {
+    this.resetCollapseState();
+  }
+
+  private collapsedPlayerH(): number {
+    if (this.pageW <= 0 || this.videoRatio <= 0) {
+      return 0;
+    }
+    return this.pageW / Math.max(this.videoRatio, 16 / 9);
+  }
+
+  private expandedPlayerH(): number {
+    if (this.pageW <= 0 || this.pageH <= 0 || this.videoRatio <= 0) {
+      return 0;
+    }
+    let naturalH: number = this.pageW / this.videoRatio;
+    let collapsedH: number = this.collapsedPlayerH();
+    let capH: number = Math.max(collapsedH, this.pageH - 96);
+    return Math.min(naturalH, capH);
+  }
+
+  private playerScrollRange(): number {
+    return Math.max(0, this.expandedPlayerH() - this.collapsedPlayerH());
+  }
+
+  private tabsBlockH(): number {
+    return Math.max(0, this.pageH - this.collapsedPlayerH());
+  }
+
+  private currentPlayerH(): number {
+    return Math.max(this.collapsedPlayerH(), this.expandedPlayerH() - this.headerOffset);
+  }
+
+  private resetCollapseState(): void {
+    this.headerOffset = 0;
+    try {
+      this.pageScroller.scrollTo({ xOffset: 0, yOffset: 0 });
+    } catch (err) {
+    }
+  }
+
+  private startHeaderPoll(): void {
+    if (this.headerPollTimer >= 0) {
+      return;
+    }
+    this.headerPollTimer = setInterval(() => {
+      try {
+        let off = this.pageScroller.currentOffset();
+        if (off != null) {
+          let v: number = Math.min(Math.max(off.yOffset, 0), this.playerScrollRange());
+          if (v !== this.headerOffset) {
+            this.headerOffset = v;
+          }
+        }
+      } catch (err) {
+      }
+    }, 16);
+  }
+
+  private stopHeaderPoll(): void {
+    if (this.headerPollTimer >= 0) {
+      clearInterval(this.headerPollTimer);
+      this.headerPollTimer = -1;
+    }
   }
 
   onCountUpdated(propName: string): void {

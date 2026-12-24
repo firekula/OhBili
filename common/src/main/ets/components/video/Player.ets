@@ -809,6 +809,29 @@ export struct PlayerView {
     return (this.aspRatio / containerRatio) * 100 + '%';
   }
 
+  /** 当前容器比例：全屏取窗口比例，否则取视频原始比例 */
+  private effectiveRatio(): number {
+    if (this.mIsFullScreen && this.mWinW > 0 && this.mWinH > 0) {
+      return this.mWinW / this.mWinH;
+    }
+    return this.aspRatio > 0 ? this.aspRatio : 16 / 9;
+  }
+
+  /** XComponent 宽度：容器高度确定后，按视频比例居中留黑 */
+  private xcWidth(): Length {
+    if (this.mIsFullScreen) {
+      return this.fsXcWidth();
+    }
+    if (this.displayHeight <= 0 || this.mWinW <= 0 || this.aspRatio <= 0) {
+      return '100%';
+    }
+    let videoW: number = this.displayHeight * this.aspRatio;
+    if (videoW >= this.mWinW) {
+      return '100%';
+    }
+    return (videoW / this.mWinW * 100) + '%';
+  }
+
   build() {
     Stack({ alignContent: Alignment.Center }) {
       XComponent({
@@ -842,7 +865,7 @@ export struct PlayerView {
             }
           });
         })
-        .width(this.mIsFullScreen ? this.fsXcWidth() : '100%')
+        .width(this.xcWidth())
         .aspectRatio(this.aspRatio)
 
       if (!this.mIsShowCtl) {
@@ -1124,7 +1147,9 @@ export struct PlayerView {
       }
 
     }.width('100%')
-    .aspectRatio(this.mIsFullScreen && this.mWinW > 0 && this.mWinH > 0 ? this.mWinW / this.mWinH : this.aspRatio)
+    .height(this.displayHeight > 0 && !this.mIsFullScreen
+      ? this.displayHeight
+      : (this.mWinW > 0 ? this.mWinW / this.effectiveRatio() : 0))
     .backgroundColor(theme.playerBg)
   }
 

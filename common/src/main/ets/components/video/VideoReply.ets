@@ -26,6 +26,8 @@ export struct VideoReply {
   /** @Link 绑定父页当前视频：页内切歌换 vInfo 后刷新/加载/发评论/点赞自动跟随新视频；
    *  @Watch 在 vInfo 被整体替换时触发（@Link 同步驱动，与渲染依赖无关） */
   @Link @Watch('onVideoChanged') vInfo: BaseVideo;
+  /** 视频是否完全展开：false 时本次下拉手势只用于展开视频，不触发刷新 */
+  @Prop headerExpanded: boolean = true;
   /** 评论列表代际：切歌换 vInfo 时 +1，翻转 build 的 if/else 分支强制销毁重建列表块 */
   @State listEpoch: number = 0;
   private type: number = 1;
@@ -42,6 +44,10 @@ export struct VideoReply {
   @State replyTarget: ReplyItem | null = null;
   /** 评论发送中 */
   @State isSending: boolean = false;
+
+  aboutToAppear() {
+    this.refreshOpt.enableRefresh = this.headerExpanded;
+  }
 
   build() {
     Column() {
@@ -113,8 +119,15 @@ export struct VideoReply {
       .alignItems(VerticalAlign.Center)
       .backgroundColor(theme.surface)
     }
+    .width('100%')
     .height('100%')
     .backgroundColor(theme.surface)
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) {
+        // 锁存本次手势的刷新资格：视频未完全展开时只展开，不刷新
+        this.refreshOpt.enableRefresh = this.headerExpanded;
+      }
+    })
   }
 
   /**
@@ -415,6 +428,10 @@ export struct VideoReply {
     }
     .width('100%')
     .height('100%')
+    .nestedScroll({
+      scrollForward: NestedScrollMode.PARENT_FIRST,
+      scrollBackward: NestedScrollMode.SELF_FIRST
+    })
     .padding({ left: 16, right: 16 })
     .divider({ strokeWidth: 1, color: theme.divider })
     .edgeEffect(EdgeEffect.None)

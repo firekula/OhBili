@@ -93,8 +93,9 @@ export struct HomePullToRefresh {
           let offsetY = (event.touches[0].y - this.startPosY) / 2;
           if (this.startBarPosY == 0 && offsetY < -10) {
             this.searchBarPosY = offsetY;
-          } else if (this.startBarPosY < 0 && offsetY > 10 && this.mScrollerAtTop) {
-            // 仅列表顶部允许下拉拉出搜索栏；列表中部/底部下拉只滚动列表
+          } else if (this.startBarPosY < 0 && offsetY > 10) {
+            // 列表中部/底部下拉也拉出搜索栏：不再要求先滚回顶部；
+            // 阈值约定与顶部下拉一致，超过后按拖动距离跟手
             this.searchBarPosY = this.startBarPosY + offsetY;
           }
           break;

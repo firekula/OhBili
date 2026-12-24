@@ -91,6 +91,16 @@ struct VideoPlayer {
   private switchFailChain: number = 0;
   /** 视频合集（view 响应 ugc_season，无合集为 null） */
   @State season: UgcSeason | null = null;
+  /** 视频原始宽高比：PlayerView 尺寸回调更新，用于计算折叠范围 */
+  @State @Watch('onVideoRatioChanged') videoRatio: number = 16 / 9;
+  /** 父级 Scroll 当前偏移（0=展开，playerScrollRange=收满） */
+  @State headerOffset: number = 0;
+  /** 页面内容区宽高（vp） */
+  @State pageW: number = 0;
+  @State pageH: number = 0;
+  private pageScroller: Scroller = new Scroller();
+  /** 父 Scroll 的 onScroll/onDidScroll 在子列表 nestedScroll 驱动时不触发，用 16ms 轮询兜底 */
+  private headerPollTimer: number = -1;
 
   aboutToAppear() {
     // 全屏态推入的视频页（关联视频在横屏全屏下顶入）保持横屏窗口不回竖；
@@ -108,9 +118,77 @@ struct VideoPlayer {
     // 收藏夹会话判定：接管连播且会话来源为收藏夹时显示悬浮选集条（合集/无会话不显示）
     this.favSession = this.sessionActive && PlaylistController.getInstance().sessionFavMediaId() >= 0;
     this.pageState = "aboutToAppear";
+    this.startHeaderPoll();
     // 任意入口续播：异步合成 startAt（云端/本地），完成前置位 resumeChecked 再创建 PlayerView
     this.composeResumeStart();
     this.loadVideoData();
+  }
+
+  /** 视频原始比例变化：折叠范围变化，回到展开态 */
+  onVideoRatioChanged(): void {
+    this.resetCollapseState();
+  }
+
+  private collapsedPlayerH(): number {
+    if (this.pageW <= 0 || this.videoRatio <= 0) {
+      return 0;
+    }
+    return this.pageW / Math.max(this.videoRatio, 16 / 9);
+  }
+
+  private expandedPlayerH(): number {
+    if (this.pageW <= 0 || this.pageH <= 0 || this.videoRatio <= 0) {
+      return 0;
+    }
+    let naturalH: number = this.pageW / this.videoRatio;
+    let collapsedH: number = this.collapsedPlayerH();
+    let capH: number = Math.max(collapsedH, this.pageH - 96);
+    return Math.min(naturalH, capH);
+  }
+
+  private playerScrollRange(): number {
+    return Math.max(0, this.expandedPlayerH() - this.collapsedPlayerH());
+  }
+
+  private tabsBlockH(): number {
+    return Math.max(0, this.pageH - this.collapsedPlayerH());
+  }
+
+  private currentPlayerH(): number {
+    return Math.max(this.collapsedPlayerH(), this.expandedPlayerH() - this.headerOffset);
+  }
+
+  private resetCollapseState(): void {
+    this.headerOffset = 0;
+    try {
+      this.pageScroller.scrollTo({ xOffset: 0, yOffset: 0 });
+    } catch (err) {
+    }
+  }
+
+  private startHeaderPoll(): void {
+    if (this.headerPollTimer >= 0) {
+      return;
+    }
+    this.headerPollTimer = setInterval(() => {
+      try {
+        let off = this.pageScroller.currentOffset();
+        if (off != null) {
+          let v: number = Math.min(Math.max(off.yOffset, 0), this.playerScrollRange());
+          if (v !== this.headerOffset) {
+            this.headerOffset = v;
+          }
+        }
+      } catch (err) {
+      }
+    }, 16);
+  }
+
+  private stopHeaderPoll(): void {
+    if (this.headerPollTimer >= 0) {
+      clearInterval(this.headerPollTimer);
+      this.headerPollTimer = -1;
+    }
   }
 
   /**
@@ -411,6 +489,7 @@ struct VideoPlayer {
       // 切换视频信息与合集
       this.vInfo = video;
       this.season = data.ugc_season ?? null;
+      this.resetCollapseState();
       // 评论列表数据源键跟随（VideoReply 经 AppStorage 'bvid' 绑定评论源）
       AppStorage.setOrCreate('bvid', bvid);
       // 重置互动状态与页内子页
@@ -533,6 +612,8 @@ struct VideoPlayer {
 
   onPageHide() {
     this.pageState = "onPageHide";
+    // 被叠栈页面仍常驻：停掉 16ms 轮询，避免隐藏页持续 setState 与耗电
+    this.stopHeaderPoll();
   }
 
   /**
@@ -582,6 +663,7 @@ struct VideoPlayer {
 
   aboutToDisappear() {
     this.pageState = "aboutToDisappear";
+    this.stopHeaderPoll();
     // 清理未触发的沉浸式延迟定时器（快速进出页面场景）
     if (this.immersiveTimer >= 0) {
       clearTimeout(this.immersiveTimer);
