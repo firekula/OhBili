@@ -13,6 +13,7 @@
 import router from '@ohos.router';
 import promptAction from '@ohos.promptAction'
 import { BLog } from '../../utils/BLog';
+import { SearchHistoryStore } from '../../utils/SearchHistoryStore';
 import { theme } from '../../theme/ThemeManager';
 
 @Component
@@ -120,8 +121,10 @@ export struct SearchBar {
     }
     BLog.i("SearchBar searchKeyword: " + keywordText);
     if (keywordText != "") {
+      this.recordHistory(keywordText);
       router.pushUrl({ url: "pages/SearchResult", params: { keyword: keywordText } })
     } else if (this.placeholder != null && this.placeholder as string && this.placeholder != $r("app.string.hint_text")) {
+      this.recordHistory(this.placeholder as string);
       router.pushUrl({ url: "pages/SearchResult", params: { keyword: this.placeholder }})
     } else {
       promptAction.showToast({
@@ -129,5 +132,11 @@ export struct SearchBar {
         duration: 2000
       })
     }
+  }
+
+  /** 本地搜索历史落库（失败静默，不阻塞搜索跳转） */
+  private recordHistory(keyword: string): void {
+    SearchHistoryStore.add(keyword).catch(() => {
+    });
   }
 }

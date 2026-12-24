@@ -9,6 +9,7 @@ export { ThemeUtil } from './src/main/ets/utils/ThemeUtil'
 export { theme, ThemeManager, ThemePalette } from './src/main/ets/theme/ThemeManager'
 export { SkinDef, SkinValues, SKINS, DEFAULT_SKIN_ID } from './src/main/ets/theme/SkinDefs'
 export { HistoryLocalStore, LocalHistoryEntry } from './src/main/ets/utils/HistoryLocalStore'
+export { SearchHistoryStore } from './src/main/ets/utils/SearchHistoryStore'
 export { HistoryProgressService } from './src/main/ets/utils/HistoryProgressService'
 export { PlayMode, FavSort, PlaylistEntry, AdvanceResult, playModeLabel, favSortLabel,
   favSortOrderValue } from './src/main/ets/playlist/PlaylistTypes'

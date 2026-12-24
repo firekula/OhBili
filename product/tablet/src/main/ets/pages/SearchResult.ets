@@ -82,7 +82,8 @@ struct SearchResultPage {
   }
 
   @Builder
-  private getListView() {
+  private getListView(onItemClick: (item: Object, index: number) => void,
+                      onListStatus: (isListStart: boolean, isListEnd: boolean) => void) {
     List({ scroller: this.scroller }) {
       LazyForEach(DataSourceManager.getSearchSource(), (item: SearchVideo, index: number) => {
         ListItem() {
@@ -95,6 +96,13 @@ struct SearchResultPage {
     .padding({ left: 16, right: 16 })
     .divider({ strokeWidth: 1, color: $r('app.color.divider') })
     .edgeEffect(EdgeEffect.None)
+    .scrollBar(BarState.Off)
+    // 列表首尾状态回传 HomePullToRefresh：缺失时其内部 isListEnd 恒为 true，
+    // 慢速滑动两帧偏移相同即误判触底触发加载更多并 scrollEdge(Bottom) 跳到列表底部
+    .onScrollIndex((start: number, end: number) => {
+      onListStatus(start == 0,
+        end == DataSourceManager.getSearchSource().totalCount() - 1)
+    })
   }
 
 }

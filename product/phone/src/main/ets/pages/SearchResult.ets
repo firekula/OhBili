@@ -76,8 +76,9 @@ struct SearchResultPage {
           // 必传项，自定义主体布局，内部有列表或宫格组件
           // 注意：@Builder 按引用传给子组件 @BuilderParam 后，构建器内 this 指向子组件，
           // this.isRateLimited 会读到 undefined；用箭头函数包裹转发使 this 保持为本组件
-          customList: (): void => {
-            this.getListView();
+          customList: (onItemClick: (item: Object, index: number) => void,
+                       onListStatus: (isListStart: boolean, isListEnd: boolean) => void): void => {
+            this.getListView(onListStatus);
           },
           // 可选项，下拉刷新回调
           onRefresh: () => {
@@ -116,7 +117,7 @@ struct SearchResultPage {
   }
 
   @Builder
-  private getListView() {
+  private getListView(onListStatus: (isListStart: boolean, isListEnd: boolean) => void) {
     List({ scroller: this.scroller }) {
       if (DataSourceManager.getSearchSource().totalCount() == 0) {
         // 空态/风控区分提示，替代空白列表（保留下拉刷新可重试）
@@ -145,6 +146,13 @@ struct SearchResultPage {
     .padding({ left: 16, right: 16 })
     .divider({ strokeWidth: 1, color: theme.divider })
     .edgeEffect(EdgeEffect.None)
+    .scrollBar(BarState.Off)
+    // 列表首尾状态回传 HomePullToRefresh：缺失时其内部 isListEnd 恒为 true，
+    // 慢速滑动两帧偏移相同即误判触底触发加载更多并 scrollEdge(Bottom) 跳到列表底部
+    .onScrollIndex((start: number, end: number) => {
+      onListStatus(start == 0,
+        end == DataSourceManager.getSearchSource().totalCount() - 1)
+    })
   }
 
 }

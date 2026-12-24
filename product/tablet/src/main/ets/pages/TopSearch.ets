@@ -12,6 +12,7 @@
 
 import router from '@ohos.router';
 import { RankingItem } from '@ohos/common';
+import { SearchHistoryStore } from '@ohos/common';
 
 @Entry
 @Component
@@ -68,6 +69,8 @@ struct TopSearchPage {
                 .margin({ left: 16 })
             }.width('100%').padding({ top: 12, bottom: 12 })
           }.onClick(() => {
+            SearchHistoryStore.add(item.keyword).catch(() => {
+            });
             router.pushUrl({ url: "pages/SearchResult", params: { keyword: item.keyword } })
           })
         }, (item: RankingItem) => item.keyword)
