@@ -15,6 +15,7 @@ import { RecommendItem, BaseVideo } from '@ohos/common';
 import { DataSourceManager } from '@ohos/common';
 import { RecommendItemView } from '@ohos/common';
 import { HomePullToRefresh } from '@ohos/common';
+import { HomeQuickActionBridge } from '@ohos/common';
 import { StringUtil } from '@ohos/common';
 import { theme } from '@ohos/common';
 import promptAction from '@ohos.promptAction';
@@ -69,6 +70,14 @@ export struct RecommendView {
   @State freshIdx: number = 1;
   @State data: any[] = [];
 
+  aboutToAppear(): void {
+    // 登记首页右下角快捷操作：返回顶部 / 首屏刷新（点击时经桥取用）
+    HomeQuickActionBridge.get().registerRecommend(this.scroller, () => {
+      this.refreshFirstPage(() => {
+      });
+    });
+  }
+
   build() {
     Column() {
       HomePullToRefresh({
@@ -81,8 +90,7 @@ export struct RecommendView {
         // 可选项，下拉刷新回调
         onRefresh: () => {
           return new Promise<string>((resolve, reject) => {
-            this.freshIdx++;
-            ApiManager.getInstance().requestRecommend(this.freshIdx, true).then((resp: boolean) => {
+            this.refreshFirstPage(() => {
               resolve('');
             });
           });
@@ -99,7 +107,36 @@ export struct RecommendView {
         customLoad: null,
         customRefresh: null,
       })
-    }.backgroundColor(theme.pageBg)
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(theme.pageBg)
+  }
+
+  /** 首屏刷新：推荐流按 fresh_idx 换一批（isFresh=true 覆盖数据源），完成后回顶并回调收尾 */
+  private refreshFirstPage(done: () => void): void {
+    this.freshIdx++;
+    ApiManager.getInstance().requestRecommend(this.freshIdx, true).then((resp: boolean) => {
+      this.scrollToTopAfterRefresh();
+      done();
+    }).catch(() => {
+      done();
+    });
+  }
+
+  /** 刷新/换一批后数据源整体替换，列表需同步回到顶部（与手势刷新位置一致） */
+  private scrollToTopAfterRefresh(): void {
+    // 等 LazyForEach 按新数据完成一轮布局再回顶，避免被旧偏移覆盖
+    setTimeout(() => {
+      try {
+        this.scroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false });
+      } catch (err) {
+        try {
+          this.scroller.scrollEdge(Edge.Top);
+        } catch (inner) {
+        }
+      }
+    }, 50);
   }
 
   @Builder
@@ -157,8 +194,9 @@ export struct RecommendView {
       })
     }
     .width('100%')
-    .padding({ top: 8, left: 16, right: 16 })
+    .padding({ top: 8, left: 16, right: 16, bottom: 16 })
     .edgeEffect(EdgeEffect.None)
+    .scrollBar(BarState.Off)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getRecommendSource().totalCount() - 1)

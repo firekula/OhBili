@@ -14,6 +14,7 @@ import { RecommendView } from './Recommend'
 import { PopularView } from './Popular'
 import { BingeWatchView } from './BingeWatch';
 import { HomeSearchBar, SlideTabBar } from '@ohos/common'
+import { HomeQuickActions, HomeQuickActionBridge } from '@ohos/common'
 import { ApiManager } from '@ohos/common';
 import { theme } from '@ohos/common';
 
@@ -53,65 +54,86 @@ export struct HomeView {
   }
 
   build() {
-    Column() {
-      HomeSearchBar().padding({ top: 16 })
-        .margin({left: 16, right: 16, bottom: 8})
-        .onAreaChange((oldValue: Area, newValue: Area) => {
-          if (newValue.height as number) {
-            this.searchBarHeight = newValue.height as number
+    // 外层 Stack：右下角快捷按钮不随搜索栏隐藏位移漂移，始终贴住可视区底部
+    Stack({ alignContent: Alignment.BottomEnd }) {
+      Column() {
+        HomeSearchBar().padding({ top: 16 })
+          .margin({left: 16, right: 16, bottom: 8})
+          .onAreaChange((oldValue: Area, newValue: Area) => {
+            if (newValue.height as number) {
+              this.searchBarHeight = newValue.height as number
+            }
+          })
+        if (!this.netIsAvailable) {
+          Text('网络不给力，请检查网络设置。')
+            .width('100%')
+            .fontSize(14).textAlign(TextAlign.Center)
+            .padding({ top: 16, bottom: 16 })
+            .backgroundColor(theme.brandPrimarySoft)
+        }
+        SlideTabBar({
+          tabTitles: [$r('app.string.home_recommend'), $r('app.string.home_hot'), $r('app.string.home_animation')],
+          currentIndex: $currentIndex,
+          swipeProgress: this.swipeProgress,
+          pendingIndex: this.pendingIndex,
+          barWidthPercent: '80%'
+        })
+        Tabs({ index: this.currentIndex }) {
+          TabContent() {
+            RecommendView()
+          }
+
+          TabContent() {
+            PopularView()
+          }
+
+          TabContent() {
+            BingeWatchView()
+          }
+        }.onChange((index) => {
+          this.currentIndex = index
+        }).barHeight(0)
+        // 占满搜索栏/页签之外的剩余高度：缺省时 Tabs 可能按内容撑高越过 Column 底部，
+        // 列表尾部被首页底部导航按钮遮挡
+        .layoutWeight(1)
+        .onAreaChange((oldArea: Area, newArea: Area) => {
+          if (typeof newArea.width === 'number') {
+            this.tabsWidth = newArea.width;
           }
         })
-      if (!this.netIsAvailable) {
-        Text('网络不给力，请检查网络设置。')
-          .width('100%')
-          .fontSize(14).textAlign(TextAlign.Center)
-          .padding({ top: 16, bottom: 16 })
-          .backgroundColor(theme.brandPrimarySoft)
+        .onGestureSwipe((index: number, event: TabsAnimationEvent) => {
+          if (this.tabsWidth > 0) {
+            this.swipeProgress = -event.currentOffset / this.tabsWidth;
+          }
+        })
+        .onAnimationStart((index: number, targetIndex: number, event: TabsAnimationEvent) => {
+          // 先设目标再清跟手：取消回弹时 targetIndex === index，下划线从拖拽位置动画返回
+          this.pendingIndex = targetIndex;
+          this.swipeProgress = 0;
+        })
+        .onAnimationEnd((index: number, event: TabsAnimationEvent) => {
+          this.pendingIndex = -1;
+          this.swipeProgress = 0;
+        })
       }
-      SlideTabBar({
-        tabTitles: [$r('app.string.home_recommend'), $r('app.string.home_hot'), $r('app.string.home_animation')],
-        currentIndex: $currentIndex,
-        swipeProgress: this.swipeProgress,
-        pendingIndex: this.pendingIndex,
-        barWidthPercent: '80%'
-      })
-      Tabs({ index: this.currentIndex }) {
-        TabContent() {
-          RecommendView()
-        }
+      .width('100%')
+      .height('100%')
+      .offset({ y: this.offsetY })
 
-        TabContent() {
-          PopularView()
-        }
-
-        TabContent() {
-          BingeWatchView()
-        }
-      }.onChange((index) => {
-        this.currentIndex = index
-      }).barHeight(0)
-      .onAreaChange((oldArea: Area, newArea: Area) => {
-        if (typeof newArea.width === 'number') {
-          this.tabsWidth = newArea.width;
-        }
-      })
-      .onGestureSwipe((index: number, event: TabsAnimationEvent) => {
-        if (this.tabsWidth > 0) {
-          this.swipeProgress = -event.currentOffset / this.tabsWidth;
-        }
-      })
-      .onAnimationStart((index: number, targetIndex: number, event: TabsAnimationEvent) => {
-        // 先设目标再清跟手：取消回弹时 targetIndex === index，下划线从拖拽位置动画返回
-        this.pendingIndex = targetIndex;
-        this.swipeProgress = 0;
-      })
-      .onAnimationEnd((index: number, event: TabsAnimationEvent) => {
-        this.pendingIndex = -1;
-        this.swipeProgress = 0;
-      })
+      // 右下角快捷角标（仅推荐/热门）：拉出「刷新 / 返回顶部」
+      if (this.currentIndex == 0 || this.currentIndex == 1) {
+        HomeQuickActions({
+          onScrollTop: () => {
+            HomeQuickActionBridge.get().scrollToTop(this.currentIndex);
+          },
+          onRefresh: () => {
+            HomeQuickActionBridge.get().refresh(this.currentIndex);
+          }
+        })
+          .margin({ right: 16, bottom: 16 })
+      }
     }
     .width('100%')
     .height('100%')
-    .offset({ y: this.offsetY })
   }
 }

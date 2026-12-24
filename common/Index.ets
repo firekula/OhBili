@@ -106,6 +106,7 @@ export { UserHeadView } from './src/main/ets/components/mine/UserHead'
 export { UserStateView } from './src/main/ets/components/mine/UserState'
 
 export { HomePullToRefresh } from './src/main/ets/components/home/HomePullToRefresh'
+export { HomeQuickActions, HomeQuickActionBridge } from './src/main/ets/components/home/HomeQuickActions'
 export { PopularItemView } from './src/main/ets/components/home/PopularItem'
 export { RecommendItemView } from './src/main/ets/components/home/RecommendItem'
 export { SearchBar, HomeSearchBar } from './src/main/ets/components/home/SearchBar'

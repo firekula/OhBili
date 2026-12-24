@@ -13,6 +13,7 @@
 import { ApiManager } from '@ohos/common';
 import { PopularItem } from '@ohos/common';
 import { HomePullToRefresh } from '@ohos/common';
+import { HomeQuickActionBridge } from '@ohos/common';
 import { DataSourceManager } from '@ohos/common';
 import { PopularItemView } from '@ohos/common';
 import { theme } from '@ohos/common';
@@ -22,6 +23,14 @@ export struct PopularView {
   private scroller: Scroller = new Scroller();
   @State data: any[] = [];
   @State pn: number = 1;
+
+  aboutToAppear(): void {
+    // 登记首页右下角快捷操作：返回顶部 / 首屏刷新（点击时经桥取用）
+    HomeQuickActionBridge.get().registerPopular(this.scroller, () => {
+      this.refreshFirstPage(() => {
+      });
+    });
+  }
 
   build() {
     Column() {
@@ -35,8 +44,7 @@ export struct PopularView {
         // 可选项，下拉刷新回调
         onRefresh: () => {
           return new Promise<string>((resolve, reject) => {
-            this.pn = 1;
-            ApiManager.getInstance().requestPopular(this.pn).then((resp: boolean) => {
+            this.refreshFirstPage(() => {
               resolve('');
             });
           });
@@ -53,7 +61,35 @@ export struct PopularView {
         customLoad: null,
         customRefresh: null,
       })
-    }.backgroundColor(theme.surface)
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(theme.surface)
+  }
+
+  /** 首屏刷新：热门回到第 1 页，完成后回顶 */
+  private refreshFirstPage(done: () => void): void {
+    this.pn = 1;
+    ApiManager.getInstance().requestPopular(this.pn).then((resp: boolean) => {
+      this.scrollToTopAfterRefresh();
+      done();
+    }).catch(() => {
+      done();
+    });
+  }
+
+  /** 刷新后列表回到顶部（与手势刷新位置一致） */
+  private scrollToTopAfterRefresh(): void {
+    setTimeout(() => {
+      try {
+        this.scroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false });
+      } catch (err) {
+        try {
+          this.scroller.scrollEdge(Edge.Top);
+        } catch (inner) {
+        }
+      }
+    }, 50);
   }
 
   @Builder
@@ -66,9 +102,10 @@ export struct PopularView {
       }, item => item.bvid)
     }
     .width('100%')
-    .padding({ left: 16, right: 16, bottom: 4 })
+    .padding({ left: 16, right: 16, bottom: 16 })
     .divider({ strokeWidth: 1, color: theme.divider })
     .edgeEffect(EdgeEffect.None)
+    .scrollBar(BarState.Off)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getPopularSource().totalCount() - 1)
