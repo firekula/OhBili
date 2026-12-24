@@ -48,9 +48,49 @@ export struct BingeWatchView {
   @State mFollowRefreshing: boolean = false;
   @State mFollowLoadingMore: boolean = false;
   @State mFollowLoaded: boolean = false;
+  // ---- 首页搜索栏下拉联动（与 HomePullToRefresh 同一套手势协议）----
+  @StorageLink("searchBarPosY") searchBarPosY: number = 0;
+  @StorageLink("searchBarHeight") searchBarHeight: number = 0;
+  private startPosY: number = 0;
+  private startBarPosY: number = 0;
+  /** 手势起始时搜索栏是否已隐藏：隐藏态下拉只负责拉出搜索栏，本次手势抑制刷新 */
+  private mBarHiddenAtDown: boolean = false;
 
   aboutToAppear() {
     this.loadTimeline();
+  }
+
+  /** 手势起始锁存：搜索栏位置与是否已隐藏 */
+  private latchSearchBarTouch(y: number): void {
+    this.startPosY = y;
+    this.startBarPosY = this.searchBarPosY;
+    this.mBarHiddenAtDown = this.searchBarPosY < 0;
+  }
+
+  /** 拖动跟手：上滑隐藏搜索栏，隐藏态下滑拉出搜索栏（与 HomePullToRefresh 一致） */
+  private moveSearchBar(y: number): void {
+    let offsetY: number = (y - this.startPosY) / 2;
+    if (this.startBarPosY == 0 && offsetY < -10) {
+      this.searchBarPosY = offsetY;
+    } else if (this.startBarPosY < 0 && offsetY > 10) {
+      this.searchBarPosY = this.startBarPosY + offsetY;
+    }
+  }
+
+  /** 松手吸附：过半隐藏则收起，否则回弹显示 */
+  private settleSearchBar(): void {
+    if (this.searchBarPosY < -(this.searchBarHeight / 2)) {
+      this.searchBarPosY = -this.searchBarHeight;
+    } else {
+      this.searchBarPosY = 0;
+    }
+  }
+
+  /** 本次手势是否应抑制刷新（搜索栏隐藏态下拉专职拉出搜索栏，二者互斥） */
+  private shouldSkipRefresh(): boolean {
+    let skip: boolean = this.mBarHiddenAtDown;
+    this.mBarHiddenAtDown = false;
+    return skip;
   }
 
   private switchTab(index: number): void {
@@ -240,8 +280,13 @@ export struct BingeWatchView {
         .width('100%')
         .divider({ strokeWidth: 0.5, color: theme.divider, startMargin: 16, endMargin: 16 })
         .edgeEffect(EdgeEffect.None)
+        .scrollBar(BarState.Off)
       }
       .onRefreshing(() => {
+        if (this.shouldSkipRefresh()) {
+          this.mTimelineRefreshing = false;
+          return;
+        }
         this.loadTimeline();
       })
       .layoutWeight(1)
@@ -325,11 +370,16 @@ export struct BingeWatchView {
         .rowsGap(12)
         .padding({ left: 16, right: 16, top: 12, bottom: 12 })
         .edgeEffect(EdgeEffect.None)
+        .scrollBar(BarState.Off)
         .onReachEnd(() => {
           this.loadFollowMore();
         })
       }
       .onRefreshing(() => {
+        if (this.shouldSkipRefresh()) {
+          this.mFollowRefreshing = false;
+          return;
+        }
         this.refreshFollow();
       })
       .layoutWeight(1)
@@ -355,5 +405,21 @@ export struct BingeWatchView {
     .width('100%')
     .height('100%')
     .backgroundColor(theme.surface)
+    .onTouch((event: TouchEvent) => {
+      // 追番页未接入 HomePullToRefresh：在此复用同一套搜索栏下拉手势，
+      // 修复首页搜索栏隐藏后切到追番页无法下滑拉出的问题
+      switch (event.type) {
+        case TouchType.Down:
+          this.latchSearchBarTouch(event.touches[0].y);
+          break;
+        case TouchType.Move:
+          this.moveSearchBar(event.touches[0].y);
+          break;
+        case TouchType.Up:
+        case TouchType.Cancel:
+          this.settleSearchBar();
+          break;
+      }
+    })
   }
 }
