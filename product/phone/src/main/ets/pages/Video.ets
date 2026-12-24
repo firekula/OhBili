@@ -210,10 +210,16 @@ struct VideoPlayer {
           }
         });
     }
-    if (this.vInfo.desc == undefined) {
-      ApiManager.getInstance().requestArchiveDesc(this.vInfo.bvid)
+    // 简介缺失（undefined 或空串）时补齐：历史/稍后再看/收藏等入口经 EmptyBaseVideo
+    // 构造，desc 为 ''（非 undefined），仅判 undefined 会漏请求导致简介整块不渲染
+    if (this.isDescMissing()) {
+      let descBvid: string = this.vInfo.bvid ?? '';
+      ApiManager.getInstance().requestArchiveDesc(descBvid)
         .then((desc: string) => {
-          this.vInfo.desc = desc;
+          // 切歌/异步竞态防护：仅当当前视频仍是发起请求的视频且返回非空时落库
+          if (desc != null && desc !== '' && (this.vInfo.bvid ?? '') === descBvid) {
+            this.vInfo.desc = desc;
+          }
         });
     }
     DataSourceManager.setReplyMapSource(this.vInfo.bvid);
@@ -242,9 +248,11 @@ struct VideoPlayer {
       });
     this.loadLikeCoinState();
     // 视频完整详情：合集信息与 stat/desc 兜底（不覆盖已有值）
-    ApiManager.getInstance().requestVideoView(this.vInfo.bvid ?? '')
+    let viewBvid: string = this.vInfo.bvid ?? '';
+    ApiManager.getInstance().requestVideoView(viewBvid)
       .then((data: ViewData | null) => {
-        if (data == null) {
+        if (data == null || (this.vInfo.bvid ?? '') !== viewBvid) {
+          // 切歌竞态：响应回来时当前视频已切换，丢弃旧响应避免合集/简介串台
           return;
         }
         this.season = data.ugc_season ?? null;
@@ -253,10 +261,16 @@ struct VideoPlayer {
           this.vInfo.stat = data.stat;
           this.replyCount = data.stat.reply ?? 0;
         }
-        if (this.vInfo.desc == undefined && data.desc != undefined) {
+        if (this.isDescMissing() && data.desc != undefined && data.desc !== '') {
           this.vInfo.desc = data.desc;
         }
       });
+  }
+
+  /** 简介缺失判定：undefined 与空串均视为缺失（部分入口以 '' 起底） */
+  private isDescMissing(): boolean {
+    let desc: string = this.vInfo.desc ?? '';
+    return desc.trim() === '';
   }
 
   /**

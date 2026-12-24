@@ -68,10 +68,14 @@ struct VideoPlayer {
           }
         });
     }
-    if (this.vInfo.desc == undefined) {
+    // 简介缺失（undefined 或空串）时补齐：历史/稍后再看/收藏等入口经 EmptyBaseVideo
+    // 构造，desc 为 ''（非 undefined），仅判 undefined 会漏请求导致简介整块不渲染
+    if ((this.vInfo.desc ?? '').trim() === '') {
       ApiManager.getInstance().requestArchiveDesc(this.vInfo.bvid)
         .then((desc: string) => {
-          this.vInfo.desc = desc;
+          if (desc != null && desc !== '') {
+            this.vInfo.desc = desc;
+          }
         });
     }
     this.pageState = "aboutToAppear";
