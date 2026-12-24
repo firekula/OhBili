@@ -197,6 +197,7 @@ export struct RecommendView {
     .width('100%')
     .padding({ top: 18, left: 18, right: 18 })
     .edgeEffect(EdgeEffect.None)
+    .scrollBar(BarState.Off)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getRecommendSource().totalCount() - 1)

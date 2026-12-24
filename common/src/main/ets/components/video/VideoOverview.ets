@@ -71,6 +71,7 @@ export struct VideoOverview {
         scrollForward: NestedScrollMode.PARENT_FIRST,
         scrollBackward: NestedScrollMode.SELF_FIRST
       })
+      .scrollBar(BarState.Off)
     }.width('100%').height('100%')
   }
 }

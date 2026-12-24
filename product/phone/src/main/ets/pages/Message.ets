@@ -539,6 +539,7 @@ struct MessagePage {
       .height('100%')
       .divider({ strokeWidth: 0.5, color: theme.divider, startMargin: 66, endMargin: 16 })
       .edgeEffect(EdgeEffect.Spring)
+      .scrollBar(BarState.Off)
       .onReachEnd(() => {
         this.loadMoreCurrent();
       })
@@ -592,6 +593,7 @@ struct MessagePage {
       .height('100%')
       .divider({ strokeWidth: 0.5, color: theme.divider, startMargin: 66, endMargin: 16 })
       .edgeEffect(EdgeEffect.Spring)
+      .scrollBar(BarState.Off)
     }
   }
 

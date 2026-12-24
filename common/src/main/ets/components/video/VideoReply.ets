@@ -442,6 +442,7 @@ export struct VideoReply {
     .padding({ left: 16, right: 16 })
     .divider({ strokeWidth: 1, color: theme.divider })
     .edgeEffect(EdgeEffect.None)
+    .scrollBar(BarState.Off)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getReplySource(AppStorage.Get('bvid')).totalCount() - 1)

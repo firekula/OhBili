@@ -215,6 +215,7 @@ struct UserSpace {
                 .height('100%')
                 .padding({ top: 8, bottom: 8, left: 16, right: 16 })
                 .edgeEffect(EdgeEffect.None)
+                .scrollBar(BarState.Off)
                 .onReachEnd(() => {
                   this.loadMoreArchives();
                 })
@@ -293,6 +294,7 @@ struct UserSpace {
                 .height('100%')
                 .padding({ top: 8, bottom: 8, left: 12, right: 12 })
                 .edgeEffect(EdgeEffect.None)
+                .scrollBar(BarState.Off)
                 .onReachEnd(() => {
                   this.loadMoreDynamics();
                 })

@@ -326,6 +326,7 @@ struct ChatPage {
           .height('100%')
           .padding({ top: 8, bottom: 8 })
           .edgeEffect(EdgeEffect.None)
+          .scrollBar(BarState.Off)
           .onScrollIndex((first: number, last: number) => {
             this.isNearBottom = last >= this.msgs.length - 2;
           })

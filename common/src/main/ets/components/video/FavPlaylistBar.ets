@@ -134,6 +134,7 @@ export struct FavPlaylistBar {
       .width('100%')
       .layoutWeight(1)
       .divider({ strokeWidth: 0.5, color: theme.divider, startMargin: 4, endMargin: 4 })
+      .scrollBar(BarState.Off)
       .onReachEnd(() => {
         PlaylistController.getInstance().appendNextPageForPanel(() => {
           this.refreshSnapshot();

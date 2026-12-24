@@ -133,6 +133,7 @@ export struct SeasonCard {
         .constraintSize({ maxHeight: this.maxListHeightVp })
         .margin({ top: 4 })
         .divider({ strokeWidth: 0.5, color: theme.divider, startMargin: 4, endMargin: 4 })
+        .scrollBar(BarState.Off)
       }
     }
     .width('100%')

@@ -475,6 +475,7 @@ export struct ReplyDetailView {
     .height('100%')
     .divider({ strokeWidth: 1, color: theme.divider })
     .edgeEffect(EdgeEffect.None)
+    .scrollBar(BarState.Off)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getReplyDetailSource().totalCount() - 1)

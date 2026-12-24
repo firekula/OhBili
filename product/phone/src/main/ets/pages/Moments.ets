@@ -371,6 +371,7 @@ export struct MomentsView {
     .width('100%')
     .padding({ top: 8, bottom: 8, left: 12, right: 12 })
     .edgeEffect(EdgeEffect.None)
+    .scrollBar(BarState.Off)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getDynamicSource().totalCount() - 1)
@@ -392,6 +393,7 @@ export struct MomentsView {
     .width('100%')
     .padding({ top: 8, bottom: 8, left: 12, right: 12 })
     .edgeEffect(EdgeEffect.None)
+    .scrollBar(BarState.Off)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getDynamicVideoSource().totalCount() - 1)

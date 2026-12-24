@@ -92,6 +92,7 @@ export struct PopularView {
     .padding({ left: 16, right: 16, bottom: 4 })
     //.divider({ strokeWidth: 1, color: $r('app.color.divider') })
     .edgeEffect(EdgeEffect.None)
+    .scrollBar(BarState.Off)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getPopularSource().totalCount() - 1)

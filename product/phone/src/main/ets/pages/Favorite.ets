@@ -119,6 +119,7 @@ struct Favorite {
         .height('100%')
         .padding({ top: 8, bottom: 8, left: 12, right: 12 })
         .edgeEffect(EdgeEffect.None)
+        .scrollBar(BarState.Off)
       }
     }.width('100%').height('100%').backgroundColor(theme.pageBg)
     .padding({ top: this.statusBarPad, bottom: this.navBarPad })

@@ -107,6 +107,7 @@ struct OfflineCache {
         .layoutWeight(1)
         .padding({ left: 12, right: 12, bottom: 8 })
         .edgeEffect(EdgeEffect.None)
+        .scrollBar(BarState.Off)
       }
     }.width('100%').height('100%').backgroundColor(theme.pageBg)
     .padding({ top: this.statusBarPad, bottom: this.navBarPad })
