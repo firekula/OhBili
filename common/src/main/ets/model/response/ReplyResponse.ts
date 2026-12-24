@@ -28,7 +28,8 @@ export interface ReplyCursor {
     is_end: boolean
     mode: number
     mode_text: string
-    all_count: number
+    /** 评论总数（精选评论等模式下接口不返回该字段，使用方需判空） */
+    all_count?: number
 }
 
 export interface ReplyItem {

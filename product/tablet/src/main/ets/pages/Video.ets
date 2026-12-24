@@ -64,7 +64,7 @@ struct VideoPlayer {
           if (response.data != null) {
             BLog.i("requestArchiveStat stat: " + JSON.stringify(response.data));
             this.vInfo.stat = response.data;
-            this.replyCount = response.data.reply;
+            this.replyCount = response.data.reply ?? 0;
           }
         });
     }
@@ -90,7 +90,10 @@ struct VideoPlayer {
     ApiManager.getInstance()
       .requestReply(this.vInfo.bvid, 0, 1, 0)
       .then((cursor: ReplyCursor) => {
-        this.replyCount = cursor.all_count;
+        // 失败/风控时 cursor 为 null；精选评论等模式无 all_count，缺失时保留 stat 兜底值
+        if (cursor != null && cursor.all_count != undefined) {
+          this.replyCount = cursor.all_count;
+        }
       });
     this.loadLikeCoinState();
   }

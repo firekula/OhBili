@@ -174,9 +174,12 @@ export struct VideoReply {
           ApiManager.getInstance()
             .requestReply(this.vInfo.bvid, 0, this.type, this.sort)
             .then((cursor: ReplyCursor) => {
-              // 判空：接口失败/风控时 cursor 为 null，直接结束刷新（否则 loading 永不消失）
+              // 判空：接口失败/风控时 cursor 为 null，直接结束刷新（否则 loading 永不消失）；
+              // 精选评论等模式无 all_count，缺失时保留原计数
               if (cursor != null) {
-                this.replyCount = cursor.all_count;
+                if (cursor.all_count != undefined) {
+                  this.replyCount = cursor.all_count;
+                }
                 this.next = cursor.next;
                 this.refreshOpt.enableLoadMore = !cursor.is_end;
                 this.isEnd = cursor.is_end;
@@ -202,7 +205,9 @@ export struct VideoReply {
             .then((cursor: ReplyCursor) => {
               BLog.i("requestReply: next=" + this.next + ", cursor=" + JSON.stringify(cursor));
               if (cursor != null) {
-                this.replyCount = cursor.all_count;
+                if (cursor.all_count != undefined) {
+                  this.replyCount = cursor.all_count;
+                }
                 this.next = cursor.next;
                 this.refreshOpt.enableLoadMore = !cursor.is_end;
                 this.isEnd = cursor.is_end;
@@ -288,7 +293,9 @@ export struct VideoReply {
       .requestReply(this.vInfo.bvid, 0, this.type, this.sort)
       .then((cursor: ReplyCursor) => {
         if (cursor != null) {
-          this.replyCount = cursor.all_count;
+          if (cursor.all_count != undefined) {
+            this.replyCount = cursor.all_count;
+          }
           this.next = cursor.next;
           this.refreshOpt.enableLoadMore = !cursor.is_end;
           this.isEnd = cursor.is_end;

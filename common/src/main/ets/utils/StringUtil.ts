@@ -45,7 +45,12 @@ export class StringUtil {
         }
     }
 
-    public static generateCN(numVal: number): string {
+    public static generateCN(numVal?: number): string {
+        // 接口字段可能缺失（如精选评论模式 cursor 无 all_count）或为 null，
+        // 直接参与运算会渲染成 "NaN万"，统一归零兜底
+        if (numVal == null || !isFinite(numVal) || numVal < 0) {
+            return '0';
+        }
         if (numVal < 10000) {
             return numVal + "";
         } else if (numVal >= 100000000) {
