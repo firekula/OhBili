@@ -40,9 +40,22 @@ struct VideoPlayer {
   @State isFollowing: Boolean = false;
   @State isLiked: boolean = false;
   @State isCoined: boolean = false;
+  /** 视频原始宽高比：PlayerView 尺寸回调更新，用于计算折叠范围 */
+  @State @Watch('onVideoRatioChanged') videoRatio: number = 16 / 9;
+  /** 父级 Scroll 当前偏移（0=展开，playerScrollRange=收满） */
+  @State headerOffset: number = 0;
+  /** 页面内容区宽高（vp） */
+  @State pageW: number = 0;
+  @State pageH: number = 0;
+  /** 播放器全屏态（Player 全局键）：全屏时不做折叠高度约束，交给播放器铺满窗口 */
+  @StorageLink('playerFullScreen') playerFullScreen: boolean = false;
+  private pageScroller: Scroller = new Scroller();
+  /** 父 Scroll 的 onScroll/onDidScroll 在子列表 nestedScroll 驱动时不触发，用 16ms 轮询兜底 */
+  private headerPollTimer: number = -1;
 
   aboutToAppear() {
     this.replyItem = null;
+    this.startHeaderPoll();
     if (this.vInfo.stat.reply != undefined) {
       this.replyCount = this.vInfo.stat.reply;
     } else {
@@ -131,11 +144,15 @@ struct VideoPlayer {
 
   onPageShow() {
     this.pageState = "onPageShow";
+    // 叠栈返回恢复本页：重启头部偏移轮询（onPageHide 已停，隐藏页不再空转）
+    this.startHeaderPoll();
     AppStorage.SetOrCreate('bvid', this.vInfo.bvid);
   }
 
   onPageHide() {
     this.pageState = "onPageHide";
+    // 被叠栈页面仍常驻：停掉 16ms 轮询，避免隐藏页持续 setState 与耗电
+    this.stopHeaderPoll();
   }
 
   onBackPress() {
@@ -253,31 +270,85 @@ struct VideoPlayer {
 
   build() {
     Column() {
-      PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
-        aid: this.vInfo.aid ?? 0 })
       if (this.isPortrait) {
-        if (this.replyItem != null) {
-          Column() {
-            ReplyDetailView({ vInfo: this.vInfo })
-          }.layoutWeight(1)
-        } else {
-          Tabs({ index: this.currentIndex }) {
-            TabContent() {
-              VideoOverview({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount, archiveCount: $archiveCount, isLiked: $isLiked, isCoined: $isCoined })
-            }
-            .tabBar(this.TabBuilder(0))
+        Stack({ alignContent: Alignment.TopStart }) {
+          // 父级 Scroll：占位 + Tabs；视频覆盖层高度由 Scroll 偏移连续驱动
+          Scroll(this.pageScroller) {
+            Column() {
+              Blank()
+                .width('100%')
+                .height(this.expandedPlayerH())
+              Column() {
+                Tabs({ index: this.currentIndex }) {
+                  TabContent() {
+                    VideoOverview({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount, archiveCount: $archiveCount, isLiked: $isLiked, isCoined: $isCoined })
+                  }
+                  .tabBar(this.TabBuilder(0))
 
-            TabContent() {
-              VideoReply({ vInfo: $vInfo })
+                  TabContent() {
+                    VideoReply({ vInfo: $vInfo, headerExpanded: this.headerOffset <= 0 })
+                  }
+                  .tabBar(this.TabBuilder(1))
+                }.barHeight(40).onChange((index) => {
+                  if (this.replyItem == null) {
+                    BLog.i("onChange: " + index);
+                    this.currentIndex = index
+                  }
+                })
+                .width('100%')
+                .height('100%')
+              }
+              .width('100%')
+              .height(this.tabsBlockH())
             }
-            .tabBar(this.TabBuilder(1))
-          }.barHeight(40).onChange((index) => {
-            if (this.replyItem == null) {
-              BLog.i("onChange: " + index);
-              this.currentIndex = index
+            .width('100%')
+          }
+          .width('100%')
+          .height('100%')
+          .scrollBar(BarState.Off)
+          .enableScrollInteraction(this.replyItem == null)
+
+          // 评论详情覆盖在 Tabs 之上：Tabs/VideoReply 始终挂载，
+          // 返回评论区时 LazyForEach 与 Scroller 位置不丢失（不再回到顶部）
+          if (this.replyItem != null) {
+            Column() {
+              Blank().height(this.currentPlayerH())
+              Column() {
+                ReplyDetailView({ vInfo: this.vInfo })
+              }
+              .width('100%')
+              .layoutWeight(1)
             }
-          }).layoutWeight(1)
+            .width('100%')
+            .height('100%')
+            .backgroundColor(theme.pageBg)
+          }
+
+          PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
+            aid: this.vInfo.aid ?? 0,
+            displayHeight: this.currentPlayerH(),
+            onVideoRatioChange: (ratio: number) => {
+              if (ratio > 0) {
+                this.videoRatio = ratio;
+              }
+            } })
+            .width('100%')
+            // 全屏（竖屏视频免旋转全屏）时解除折叠高度约束：否则播放器被裁到视频高度
+            .height(this.playerFullScreen ? '100%' : this.currentPlayerH())
         }
+        .width('100%')
+        .height('100%')
+        .onAreaChange((oldArea: Area, newArea: Area) => {
+          if (typeof newArea.width === 'number') {
+            this.pageW = newArea.width;
+          }
+          if (typeof newArea.height === 'number') {
+            this.pageH = newArea.height;
+          }
+        })
+      } else {
+        PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
+          aid: this.vInfo.aid ?? 0 })
       }
     }
     .width('100%').height('100%')

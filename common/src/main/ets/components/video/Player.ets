@@ -44,6 +44,9 @@ import display from '@ohos.display';
 import { ProtoSource } from '../../model/proto/ProtoSource';
 import { DanmakuParser } from '../../model/proto/DanmakuParser';
 import { DanmakuCacheStuffer } from './DanmakuCacheStuffer';
+import { PlayerEndPanel } from './PlayerEndPanel';
+import { DataSourceManager } from '../../model/DataSourceManager';
+import { BaseVideo } from '../../model/response/Response';
 import { BLog } from '../../utils/BLog';
 import { WindowManager } from '../../utils/WindowManager';
 import { ApiManager, PlayUrlRequestResult } from '../../network/ApiManager';
@@ -198,13 +201,22 @@ export struct PlayerView {
   @State totalTime: string = "00:00";
   @State loadingVisible: boolean = false;
   @State replayVisible: boolean = false;
+  /** 播完端屏相关推荐（当前视频 bvid 的相关源，已过滤内部占位项） */
+  @State private mReplayRelated: BaseVideo[] = [];
   @State slideEnable: boolean = false;
   @State aspRatio: number = 16 / 9;
   @State mFirst: boolean = true;
   @State @Watch('onPlayStateChanged') mState: IPlayStatus = IPlayStatus.INIT;
   @State @Watch('onCtlShown') mIsShowCtl: boolean = false;
-  @StorageLink('playerFullScreen') mIsFullScreen: boolean = false;
+  @StorageLink('playerFullScreen') @Watch('onFullscreenChanged') mIsFullScreen: boolean = false;
   @StorageLink('playerLocked') mIsLocked: boolean = false;
+  /** 外部指定视频容器高度（vp，0=按视频比例自然高度；仅非全屏生效） */
+  @Prop @Watch('onDisplayHeightChanged') displayHeight: number = 0;
+  /** 弹幕比例缩放合并调度定时器（连续折叠时约 80ms 合并一次应用） */
+  private mDanmakuScaleTimer: number = -1;
+  /** 视频宽高比变化回调（页面用于计算折叠范围） */
+  onVideoRatioChange: (ratio: number) => void = (ratio: number) => {
+  };
   /** 窗口尺寸（vp）：窗口旋转后由 windowSizeChange 更新，全屏布局跟随窗口实际尺寸 */
   @State mWinW: number = 0;
   @State mWinH: number = 0;
@@ -406,7 +418,13 @@ export struct PlayerView {
     }
     this.mDestroyed = true;
     this.mActive = false;
+    // 复位全局锁定态：页面销毁时若仍处于锁定，不把 playerLocked=true 泄漏给下一个视频页
+    this.mIsLocked = false;
     BLog.i('BiliPlayer releasePlayer bvid:' + this.bvid);
+    if (this.mDanmakuScaleTimer >= 0) {
+      clearTimeout(this.mDanmakuScaleTimer);
+      this.mDanmakuScaleTimer = -1;
+    }
     // 关键事件：页面销毁前立即上报当前进度（同步快照后 fire-and-forget，不阻塞释放）
     this.reportProgress(this.mCurSec * 1000, this.player.getDuration());
     if (this.mHideCheckTimer >= 0) {
@@ -724,6 +742,7 @@ export struct PlayerView {
           WindowManager.COLOR_TRANSPARENT, theme.textPrimary);
       }
     }
+    this.scheduleDanmakuScaleRefresh();
   }
 
   /**
@@ -959,23 +978,27 @@ export struct PlayerView {
         }
       })
 
-      if (this.replayVisible){
-        Column() {
-          Image($r('app.media.icon_replay'))
-            .objectFit(ImageFit.Auto)
-            .width(48)
-            .height(48)
-            .border({ width: 0 })
-            .borderStyle(BorderStyle.Dashed)
-            .onClick(() => {
-              this.showLoadIng();
-              this.player.play();
-            })
-        }.width('100%').height('100%')
-        .backgroundColor(theme.playerControlBg)
-        .justifyContent(FlexAlign.Center)
-        // 透传模式：重播按钮自身可点，遮罩其余区域不拦截下层控制视图的触摸
-        .hitTestBehavior(HitTestMode.Transparent)
+      if (this.replayVisible) {
+        // 端屏：左侧固定重播 + 右侧相关推荐横向列表（横屏 1 行 / 竖屏 2 行），
+        // 面板空白区域透传触摸，重播与卡片自身可点
+        PlayerEndPanel({
+          related: this.mReplayRelated,
+          aspRatio: this.aspRatio,
+          cutoutPad: this.mCutoutSidePad,
+          onReplay: (): void => {
+            this.showLoadIng();
+            this.player.play();
+          },
+          onSelect: (video: BaseVideo): void => {
+            router.pushUrl({ url: 'pages/Video', params: { vInfo: video } });
+          },
+          onToggleControls: (): void => {
+            this.mIsShowCtl = !this.mIsShowCtl;
+            if (this.mIsShowCtl) {
+              this.resetCtlHideTimer();
+            }
+          }
+        })
       }
 
       if (this.mErrorRetryVisible && !this.mElecExclusiveVisible) {
@@ -1053,7 +1076,8 @@ export struct PlayerView {
         .hitTestBehavior(HitTestMode.Transparent)
       }
 
-      if (this.mIsFullScreen && !this.mIsLocked) {
+      if (this.mIsFullScreen && !this.mIsLocked && !this.replayVisible) {
+        // 锁定按钮：端屏显示期间隐藏，避免其悬浮于端屏之上遮挡/劫持左侧重播点击
         Row() {
           Image($r('app.media.ic_player_unlock'))
             .width(24)
@@ -1509,6 +1533,7 @@ export struct PlayerView {
     this.mElecExclusiveVisible = false;
     this.mErrorRetryVisible = false;
     this.replayVisible = false;
+    this.mReplayRelated = [];
     this.mAcceptQuality = [];
     this.mAcceptDesc = [];
     this.mCurrentQn = 0;
@@ -1879,6 +1904,87 @@ export struct PlayerView {
     return this.mDanmakuParsedFontPx > 0 ? this.mDanmakuParsedFontPx : 25;
   }
 
+  /** 当前视频渲染高度（vp）：非全屏取 displayHeight（钳制到页宽/比例），全屏取窗口 */
+  private currentVideoHeight(): number {
+    if (this.aspRatio <= 0 || this.mWinW <= 0 || this.mWinH <= 0) {
+      return 0;
+    }
+    if (this.mIsFullScreen) {
+      return Math.min(this.mWinH, this.mWinW / this.aspRatio);
+    }
+    let natural: number = this.mWinW / this.aspRatio;
+    if (this.displayHeight > 0) {
+      return Math.min(this.displayHeight, natural);
+    }
+    return Math.min(natural, this.mWinH);
+  }
+
+  /** 同视频全屏时的渲染高度基准（方向跟随视频：横屏视频进横窗，竖屏视频进竖窗） */
+  private fullscreenVideoHeight(): number {
+    if (this.aspRatio <= 0 || this.mWinW <= 0 || this.mWinH <= 0) {
+      return 0;
+    }
+    let portraitVideo: boolean = this.aspRatio < 1;
+    let fsW: number = portraitVideo ? Math.min(this.mWinW, this.mWinH) : Math.max(this.mWinW, this.mWinH);
+    let fsH: number = portraitVideo ? Math.max(this.mWinW, this.mWinH) : Math.min(this.mWinW, this.mWinH);
+    return Math.min(fsH, fsW / this.aspRatio);
+  }
+
+  /** 弹幕缩放系数：当前/同视频全屏渲染高度比，只缩小不放大，下限 0.15 */
+  private danmakuSizeFactor(): number {
+    let cur: number = this.currentVideoHeight();
+    let fs: number = this.fullscreenVideoHeight();
+    if (cur <= 0 || fs <= 0) {
+      return 1;
+    }
+    let factor: number = cur / fs;
+    if (factor > 1) {
+      factor = 1;
+    }
+    if (factor < 0.15) {
+      factor = 0.15;
+    }
+    return factor;
+  }
+
+  /** 运行期弹幕缩放 = 用户设置字号/解析基准 × 播放器尺寸系数 */
+  private danmakuRuntimeScale(): number {
+    return this.danmakuFontPxNum() / this.danmakuParsedFontPxBase() * this.danmakuSizeFactor();
+  }
+
+  /** displayHeight 变化（折叠/展开）时合并调度弹幕缩放刷新 */
+  onDisplayHeightChanged(): void {
+    this.scheduleDanmakuScaleRefresh();
+  }
+
+  /** 全屏切换时合并调度弹幕缩放刷新 */
+  onFullscreenChanged(): void {
+    this.scheduleDanmakuScaleRefresh();
+  }
+
+  /** 弹幕缩放合并调度：连续折叠事件在 80ms 窗口内只应用一次 */
+  private scheduleDanmakuScaleRefresh(): void {
+    if (this.mDanmakuScaleTimer >= 0) {
+      return;
+    }
+    this.mDanmakuScaleTimer = setTimeout(() => {
+      this.mDanmakuScaleTimer = -1;
+      this.applyDanmakuScaleNow();
+    }, 80);
+  }
+
+  private applyDanmakuScaleNow(): void {
+    if (this.mDanmakuContext == null || this.mDestroyed) {
+      return;
+    }
+    let scale: number = this.danmakuRuntimeScale();
+    this.mDanmakuStuffer.textScale = scale;
+    this.mDanmakuContext.setScaleTextSize(scale);
+    if (this.mDanmakuModel != null) {
+      this.mDanmakuModel.forceRender();
+    }
+  }
+
   /** 描边宽度（vp，异常兜底 2，钳制 0-30） */
   private danmakuStrokeWidthNum(): number {
     let v: number = parseFloat(this.danmuStrokeWidth);
@@ -1912,7 +2018,7 @@ export struct PlayerView {
 
   /** 把字号/描边宽度/不透明度同步到自定义绘制层 */
   private syncDanmakuStuffer(): void {
-    this.mDanmakuStuffer.textScale = this.danmakuFontPxNum() / this.danmakuParsedFontPxBase();
+    this.mDanmakuStuffer.textScale = this.danmakuRuntimeScale();
     this.mDanmakuStuffer.strokeWidth = this.danmakuStrokeWidthNum();
     this.mDanmakuStuffer.opacity = this.danmakuOpacityNum();
   }
@@ -1972,8 +2078,9 @@ export struct PlayerView {
   /** 弹幕设置变更（设置页/播放器菜单）：即时应用到弹幕上下文 */
   onDanmakuSettingsChanged(): void {
     if (this.mDanmakuContext != null) {
-      // 实时候率 = 当前字号 / 解析期字号（解析器已按解析期 danmuFontPx 烘焙基准字号）
-      this.mDanmakuContext.setScaleTextSize(this.danmakuFontPxNum() / this.danmakuParsedFontPxBase());
+      // 实时候率 = 当前字号 / 解析期字号（解析器已按解析期 danmuFontPx 烘焙基准字号），
+      // 再乘播放器尺寸系数（非全屏/折叠时按视频渲染高度等比缩小）
+      this.mDanmakuContext.setScaleTextSize(this.danmakuRuntimeScale());
       this.mDanmakuContext.setDanmakuTransparency(this.danmakuOpacityNum());
       this.applyDanmakuRenderStyle();
       let pref: string = this.danmakuActiveColorPref();
@@ -2020,7 +2127,48 @@ export struct PlayerView {
 
   private showRePlay() {
     this.loadingVisible = false;
+    // 播完进入端屏时自动解除锁定：端屏需要交互（重播/推荐），
+    // 避免锁定拦截层覆盖端屏导致点击全部失效
+    this.mIsLocked = false;
     this.replayVisible = true;
+    this.loadReplayRelated();
+  }
+
+  /** 过滤相关源中的内部占位项（VideoInfoView/VideoTopBar）、空标题与重复 bvid */
+  private filterReplayRelated(all: BaseVideo[]): BaseVideo[] {
+    let out: BaseVideo[] = [];
+    let seen: Set<string> = new Set();
+    for (let i = 0; i < all.length; i++) {
+      let bvid: string = all[i].bvid ?? '';
+      let title: string = all[i].title ?? '';
+      if (bvid.startsWith('BV') && title !== '' && !seen.has(bvid)) {
+        seen.add(bvid);
+        out.push(all[i]);
+      }
+    }
+    return out;
+  }
+
+  /** 播完端屏：读取页面已加载的相关推荐；为空时补拉一次 */
+  private loadReplayRelated(): void {
+    if (this.bvid === '') {
+      // 无有效 bvid（如番剧特殊页）：不发无意义补拉
+      this.mReplayRelated = [];
+      return;
+    }
+    let cached: BaseVideo[] = this.filterReplayRelated(DataSourceManager.getRelatedSource(this.bvid).getAllData());
+    this.mReplayRelated = cached;
+    if (cached.length > 0) {
+      return;
+    }
+    ApiManager.getInstance().requestRelated(this.bvid).then(() => {
+      if (this.mDestroyed || !this.replayVisible) {
+        return;
+      }
+      this.mReplayRelated = this.filterReplayRelated(DataSourceManager.getRelatedSource(this.bvid).getAllData());
+    }).catch((err: Error) => {
+      BLog.e('BiliPlayer load replay related failed: ' + err.message);
+    });
   }
 
   private initPlay(url: string, strategy?: media.PlaybackStrategy) {
@@ -2059,7 +2207,11 @@ export struct PlayerView {
     });
     this.player.setOnSizeChangeCallback({
       OnSizeChange(width: number, height: number) {
-        thisClass.aspRatio = width / height;
+        if (width > 0 && height > 0) {
+          thisClass.aspRatio = width / height;
+          thisClass.onVideoRatioChange(thisClass.aspRatio);
+          thisClass.scheduleDanmakuScaleRefresh();
+        }
       }
     });
     this.player.setOnStateChangeCallback({
@@ -2163,6 +2315,9 @@ export struct PlayerView {
       this.mParser = this.createParser(source);
       // 记录解析期字号基准：后续滑条变更按「当前/解析期」比率先即时生效
       this.mDanmakuParsedFontPx = this.danmakuFontPxNum();
+      // 新建 DanmakuContext 默认缩放 1.0：立即应用运行时缩放系数（渲染尺寸比例），
+      // 避免弹幕列表晚于布局变更返回时字号错乱，直至下一次无关触发才恢复
+      this.mDanmakuContext.setScaleTextSize(this.danmakuRuntimeScale());
       // 渲染方式/粗细依赖解析期字号基准，基准写入后再应用
       this.applyDanmakuRenderStyle();
       this.mLastDanmakuColorPref = this.danmakuActiveColorPref();
@@ -2225,10 +2380,11 @@ export struct PlayerView {
   private updateDanmaku(source: ProtoSource) {
     if (this.mDanmakuModel != null) {
       this.mParser = this.createParser(source);
-      // 重新解析已按当前 danmuFontPx 烘焙字号：更新基准并把实时候率复位为 1
+      // 重新解析已按当前 danmuFontPx 烘焙字号：更新基准并把运行时缩放
+      // （设置字号/解析基准 × 播放器渲染尺寸系数）重新应用，避免重解析后丢失比例
       this.mDanmakuParsedFontPx = this.danmakuFontPxNum();
       if (this.mDanmakuContext != null) {
-        this.mDanmakuContext.setScaleTextSize(1.0);
+        this.mDanmakuContext.setScaleTextSize(this.danmakuRuntimeScale());
       }
       this.applyDanmakuRenderStyle();
       this.mLastDanmakuColorPref = this.danmakuActiveColorPref();
@@ -2518,6 +2674,8 @@ struct PlayerControlView {
       this.mSysVolume = event.volume;
       let ratio: number = event.volume / this.mSysVolumeMax;
       this.mVolumeFillRatio = ratio > 1.0 ? 1.0 : ratio;
+      // 物理音量键等外部入口改变系统音量时，同样显示仿系统音量条
+      this.showVolumeBarFromChange();
     };
 
   /** 初始化系统音量状态并订阅 streamVolumeChange（STREAM_USAGE_MUSIC） */
@@ -3007,6 +3165,18 @@ struct PlayerControlView {
       this.mGestureHintVisible = false;
       return;
     }
+    if (this.mVolumeHideTimer >= 0) {
+      clearTimeout(this.mVolumeHideTimer);
+    }
+    this.mVolumeHideTimer = setTimeout(() => {
+      this.mVolumeHideTimer = -1;
+      this.mVolumeBarVisible = false;
+    }, 500);
+  }
+
+  /** 系统媒体音量变化（物理音量键/其他入口）：显示仿系统音量条并重置 500ms 自动隐藏 */
+  private showVolumeBarFromChange(): void {
+    this.mVolumeBarVisible = true;
     if (this.mVolumeHideTimer >= 0) {
       clearTimeout(this.mVolumeHideTimer);
     }

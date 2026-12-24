@@ -599,6 +599,8 @@ struct VideoPlayer {
 
   onPageShow() {
     this.pageState = "onPageShow";
+    // 叠栈返回恢复本页：重启头部偏移轮询（onPageHide 已停，隐藏页不再空转）
+    this.startHeaderPoll();
     AppStorage.SetOrCreate('bvid', this.vInfo.bvid);
     // 透明系统栏延迟到转场动画结束后切换（仅栏色，无布局变化）
     this.applyImmersiveBars();
@@ -699,130 +701,170 @@ struct VideoPlayer {
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       Column() {
-        if (this.resumeChecked) {
-          PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
-            startAt: this.startAt, localPath: this.localPath, videoTitle: this.vInfo.title ?? '',
-            aid: this.vInfo.aid ?? 0,
-            playlistActive: this.sessionActive,
-            switchRequest: this.switchRequest,
-            onPlayFinished: (): boolean => {
-              if (this.switching) {
-                // 切歌执行中迟到的播完事件：由在飞切歌接管（保持长时任务），不再推进控制器
-                return true;
-              }
-              if (!this.sessionActive) {
-                return false;
-              }
-              let r: AdvanceResult = PlaylistController.getInstance().advanceAuto();
-              if (r.skippedInvalid > 0) {
-                this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
-              }
-              if (r.entry == null) {
-                return false;
-              }
-              this.switchToEntry(r.entry);
-              return true;
-            },
-            onPrevTrack: (): void => {
-              if (this.switching) {
-                return;
-              }
-              if (!this.sessionActive) {
-                return;
-              }
-              let r: AdvanceResult = PlaylistController.getInstance().advanceManual(-1);
-              if (r.skippedInvalid > 0) {
-                this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
-              }
-              if (r.entry != null) {
-                this.switchToEntry(r.entry);
-              }
-            },
-            onNextTrack: (): void => {
-              if (this.switching) {
-                return;
-              }
-              if (!this.sessionActive) {
-                return;
-              }
-              let r: AdvanceResult = PlaylistController.getInstance().advanceManual(1);
-              if (r.skippedInvalid > 0) {
-                this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
-              }
-              if (r.entry != null) {
-                this.switchToEntry(r.entry);
-              }
-            },
-            onBackNavigate: (): void => {
-              this.prepareReturnToStandard();
-              router.back();
-            } })
-        } else {
-          // 续播检查期间占位：尺寸/底色与 PlayerView 根节点一致，避免检查完成后布局跳动
-          Column() {
-          }
-          .width('100%')
-          .aspectRatio(16 / 9)
-          .backgroundColor(theme.playerBg)
-        }
-        if (this.isPortrait && !this.playerFullScreen) {
-          if (this.replyItem != null) {
+        Stack({ alignContent: Alignment.TopStart }) {
+          // 父级 Scroll：占位 + Tabs；视频覆盖层高度由 Scroll 偏移连续驱动
+          Scroll(this.pageScroller) {
             Column() {
-              ReplyDetailView({ vInfo: this.vInfo })
-            }.layoutWeight(1)
-          } else {
-            Column() {
-              SlideTabBar({
-                tabTitles: this.tabTitle,
-                currentIndex: $currentIndex,
-                swipeProgress: this.swipeProgress,
-                pendingIndex: this.pendingIndex,
-                titleFontSize: 14,
-                barHeightVp: 40
-              })
-              Tabs({ index: this.currentIndex }) {
-                TabContent() {
-                  VideoOverview({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount,
-                    archiveCount: $archiveCount, isLiked: $isLiked, isCoined: $isCoined,
-                    season: this.season,
-                    onSeasonEpisodeTap: (ep: UgcSeasonEpisode) => {
-                      this.onSeasonEpisodeTap(ep);
-                    } })
-                }
+              Blank()
+                .width('100%')
+                .height(this.expandedPlayerH())
+              Column() {
+                SlideTabBar({
+                  tabTitles: this.tabTitle,
+                  currentIndex: $currentIndex,
+                  swipeProgress: this.swipeProgress,
+                  pendingIndex: this.pendingIndex,
+                  titleFontSize: 14,
+                  barHeightVp: 40
+                })
+                Tabs({ index: this.currentIndex }) {
+                  TabContent() {
+                    VideoOverview({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount,
+                      archiveCount: $archiveCount, isLiked: $isLiked, isCoined: $isCoined,
+                      season: this.season,
+                      onSeasonEpisodeTap: (ep: UgcSeasonEpisode) => {
+                        this.onSeasonEpisodeTap(ep);
+                      } })
+                  }
 
-                TabContent() {
-                  VideoReply({ vInfo: $vInfo })
-                }
-              }.barHeight(0).onChange((index) => {
-                if (this.replyItem == null) {
-                  BLog.i("onChange: " + index);
-                  this.currentIndex = index
-                }
-              }).layoutWeight(1)
-              .onAreaChange((oldArea: Area, newArea: Area) => {
-                if (typeof newArea.width === 'number') {
-                  this.tabsWidth = newArea.width;
-                }
-              })
-              .onGestureSwipe((index: number, event: TabsAnimationEvent) => {
-                if (this.tabsWidth > 0) {
-                  this.swipeProgress = -event.currentOffset / this.tabsWidth;
-                }
-              })
-              .onAnimationStart((index: number, targetIndex: number, event: TabsAnimationEvent) => {
-                // 先设目标再清跟手：取消回弹时 targetIndex === index，下划线从拖拽位置动画返回
-                this.pendingIndex = targetIndex;
-                this.swipeProgress = 0;
-              })
-              .onAnimationEnd((index: number, event: TabsAnimationEvent) => {
-                this.pendingIndex = -1;
-                this.swipeProgress = 0;
-              })
+                  TabContent() {
+                    VideoReply({ vInfo: $vInfo, headerExpanded: this.headerOffset <= 0 })
+                  }
+                }.barHeight(0).onChange((index) => {
+                  if (this.replyItem == null) {
+                    BLog.i("onChange: " + index);
+                    this.currentIndex = index
+                  }
+                }).layoutWeight(1)
+                .onAreaChange((oldArea: Area, newArea: Area) => {
+                  if (typeof newArea.width === 'number') {
+                    this.tabsWidth = newArea.width;
+                  }
+                })
+                .onGestureSwipe((index: number, event: TabsAnimationEvent) => {
+                  if (this.tabsWidth > 0) {
+                    this.swipeProgress = -event.currentOffset / this.tabsWidth;
+                  }
+                })
+                .onAnimationStart((index: number, targetIndex: number, event: TabsAnimationEvent) => {
+                  // 先设目标再清跟手：取消回弹时 targetIndex === index，下划线从拖拽位置动画返回
+                  this.pendingIndex = targetIndex;
+                  this.swipeProgress = 0;
+                })
+                .onAnimationEnd((index: number, event: TabsAnimationEvent) => {
+                  this.pendingIndex = -1;
+                  this.swipeProgress = 0;
+                })
+              }
+              .width('100%')
+              .height(this.tabsBlockH())
             }
             .width('100%')
-            .layoutWeight(1)
+          }
+          .width('100%')
+          .height('100%')
+          .scrollBar(BarState.Off)
+          .enableScrollInteraction(this.replyItem == null)
+          .visibility(this.playerFullScreen ? Visibility.Hidden : Visibility.Visible)
+
+          // 评论详情覆盖在 Tabs 之上：Tabs/VideoReply 始终挂载，返回时滚动位置不丢
+          if (!this.playerFullScreen && this.replyItem != null) {
+            Column() {
+              Blank().height(this.currentPlayerH())
+              Column() {
+                ReplyDetailView({ vInfo: this.vInfo })
+              }
+              .width('100%')
+              .layoutWeight(1)
+            }
+            .width('100%')
+            .height('100%')
+            .backgroundColor(theme.pageBg)
+          }
+
+          if (this.resumeChecked) {
+            PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
+              startAt: this.startAt, localPath: this.localPath, videoTitle: this.vInfo.title ?? '',
+              aid: this.vInfo.aid ?? 0,
+              playlistActive: this.sessionActive,
+              switchRequest: this.switchRequest,
+              displayHeight: this.playerFullScreen ? 0 : this.currentPlayerH(),
+              onVideoRatioChange: (ratio: number) => {
+                if (ratio > 0) {
+                  this.videoRatio = ratio;
+                }
+              },
+              onPlayFinished: (): boolean => {
+                if (this.switching) {
+                  // 切歌执行中迟到的播完事件：由在飞切歌接管（保持长时任务），不再推进控制器
+                  return true;
+                }
+                if (!this.sessionActive) {
+                  return false;
+                }
+                let r: AdvanceResult = PlaylistController.getInstance().advanceAuto();
+                if (r.skippedInvalid > 0) {
+                  this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
+                }
+                if (r.entry == null) {
+                  return false;
+                }
+                this.switchToEntry(r.entry);
+                return true;
+              },
+              onPrevTrack: (): void => {
+                if (this.switching) {
+                  return;
+                }
+                if (!this.sessionActive) {
+                  return;
+                }
+                let r: AdvanceResult = PlaylistController.getInstance().advanceManual(-1);
+                if (r.skippedInvalid > 0) {
+                  this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
+                }
+                if (r.entry != null) {
+                  this.switchToEntry(r.entry);
+                }
+              },
+              onNextTrack: (): void => {
+                if (this.switching) {
+                  return;
+                }
+                if (!this.sessionActive) {
+                  return;
+                }
+                let r: AdvanceResult = PlaylistController.getInstance().advanceManual(1);
+                if (r.skippedInvalid > 0) {
+                  this.showToast(`已跳过 ${r.skippedInvalid} 个失效视频`);
+                }
+                if (r.entry != null) {
+                  this.switchToEntry(r.entry);
+                }
+              },
+              onBackNavigate: (): void => {
+                this.prepareReturnToStandard();
+                router.back();
+              } })
+          } else {
+            // 续播检查期间占位：尺寸/底色与 PlayerView 根节点一致，避免检查完成后布局跳动
+            Column() {
+            }
+            .width('100%')
+            .aspectRatio(16 / 9)
+            .backgroundColor(theme.playerBg)
           }
         }
+        .width('100%')
+        .height('100%')
+        .onAreaChange((oldArea: Area, newArea: Area) => {
+          if (typeof newArea.width === 'number') {
+            this.pageW = newArea.width;
+          }
+          if (typeof newArea.height === 'number') {
+            this.pageH = newArea.height;
+          }
+        })
       }
       .width('100%').height('100%')
       // 沉浸式布局：非全屏时内容避让状态栏/导航条，全屏时铺满窗口
