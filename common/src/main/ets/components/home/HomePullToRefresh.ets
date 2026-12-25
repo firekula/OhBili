@@ -98,6 +98,11 @@ export struct HomePullToRefresh {
             // 阈值约定与顶部下拉一致，超过后按拖动距离跟手
             this.searchBarPosY = this.startBarPosY + offsetY;
           }
+          // 同一手势内搜索栏被上滑隐藏过（先上滑再折返下拉）：立即关闭库的刷新开关，
+          // 否则即使列表未回顶，折返下拉仍会被库判为刷新拉动，松手触发刷新或取消时内容跳动
+          if (this.searchBarPosY < 0) {
+            this.mRefreshOpt.enableRefresh = false;
+          }
           break;
       }
     })

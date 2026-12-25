@@ -31,6 +31,8 @@ export struct HomeView {
   @StorageLink("searchDefault") searchDefault: string = "";
   @StorageLink("searchBarPosY") @Watch('onPosYUpdated') searchBarPosY: number = 0;
   @State offsetY: number = 0;
+  /** 首页可视区高度（vp），搜索栏隐藏时用于补足内容区高度 */
+  @State homeHeight: number = 0;
   @StorageLink("searchBarHeight") searchBarHeight: number = 0;
   @StorageLink("netIsAvailable") netIsAvailable: boolean = true;
 
@@ -53,9 +55,21 @@ export struct HomeView {
     }
   }
 
+  /**
+   * 内容区高度：搜索栏上滑隐藏后整列上移 offsetY（负值），
+   * 需同步增加等量高度，否则底部会留出与隐藏高度相同的空白。
+   */
+  private contentHeight(): Length {
+    if (this.homeHeight <= 0) {
+      return '100%';
+    }
+    return this.homeHeight + (this.offsetY < 0 ? -this.offsetY : 0);
+  }
+
   build() {
-    // 外层 Stack：右下角快捷按钮不随搜索栏隐藏位移漂移，始终贴住可视区底部
-    Stack({ alignContent: Alignment.BottomEnd }) {
+    // 外层 Stack 顶端对齐承载内容列（搜索栏隐藏时内容列增高，BottomEnd 对齐会把底边钉住导致底部留白）；
+    // 右下角快捷按钮放在独立满屏透明层底部，不随搜索栏隐藏位移漂移，且不拦截列表手势
+    Stack({ alignContent: Alignment.TopStart }) {
       Column() {
         HomeSearchBar().padding({ top: 16 })
           .margin({left: 16, right: 16, bottom: 8})
@@ -117,23 +131,36 @@ export struct HomeView {
         })
       }
       .width('100%')
-      .height('100%')
+      .height(this.contentHeight())
       .offset({ y: this.offsetY })
 
       // 右下角快捷角标（仅推荐/热门）：拉出「刷新 / 返回顶部」
-      if (this.currentIndex == 0 || this.currentIndex == 1) {
-        HomeQuickActions({
-          onScrollTop: () => {
-            HomeQuickActionBridge.get().scrollToTop(this.currentIndex);
-          },
-          onRefresh: () => {
-            HomeQuickActionBridge.get().refresh(this.currentIndex);
-          }
-        })
-          .margin({ right: 16, bottom: 16 })
+      Column() {
+        if (this.currentIndex == 0 || this.currentIndex == 1) {
+          HomeQuickActions({
+            onScrollTop: () => {
+              HomeQuickActionBridge.get().scrollToTop(this.currentIndex);
+            },
+            onRefresh: () => {
+              HomeQuickActionBridge.get().refresh(this.currentIndex);
+            }
+          })
+            .margin({ right: 16, bottom: 16 })
+        }
       }
+      .width('100%')
+      .height('100%')
+      .justifyContent(FlexAlign.End)
+      .alignItems(HorizontalAlign.End)
+      // 透明层自身与空白区域不拦截事件，仅角标/展开按钮响应点击
+      .hitTestBehavior(HitTestMode.Transparent)
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((oldArea: Area, newArea: Area) => {
+      if (typeof newArea.height === 'number') {
+        this.homeHeight = newArea.height as number;
+      }
+    })
   }
 }
