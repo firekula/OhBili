@@ -63,12 +63,26 @@ function hideUpFromRecommend(vInfo: BaseVideo): void {
   ApiManager.getInstance().reportFeedDislike(aid, 4).catch(() => {});
 }
 
+/**
+ * customList 构建器内 this 不是本组件（同 Moments.ets 先例），
+ * 滚动接近底部时的静默预加载经模块级持有者回调到组件方法。
+ */
+interface RecommendPrefetchTarget {
+  onNearEnd: (end: number) => void;
+}
+
+let recommendPrefetchTarget: RecommendPrefetchTarget | null = null;
+
 @Component
 export struct RecommendView {
   private scroller: Scroller = new Scroller();
   @State isRefreshing: boolean = false
   @State freshIdx: number = 1;
   @State data: any[] = [];
+  /** 预加载互斥：旧请求未返回时不再叠加请求 */
+  private isLoadingMore: boolean = false;
+  /** 最近一次可见的末尾下标（预加载完成后判断是否仍需补页） */
+  private lastVisibleEnd: number = -1;
 
   aboutToAppear(): void {
     // 登记首页右下角快捷操作：返回顶部 / 首屏刷新（点击时经桥取用）
@@ -76,6 +90,12 @@ export struct RecommendView {
       this.refreshFirstPage(() => {
       });
     });
+    // customList 构建器内不可用 this，预加载回调改经模块级持有者转交
+    recommendPrefetchTarget = {
+      onNearEnd: (end: number) => {
+        this.requestMoreIfNeeded(end);
+      }
+    };
   }
 
   build() {
@@ -87,19 +107,12 @@ export struct RecommendView {
         scroller: this.scroller,
         // 必传项，自定义主体布局，内部有列表或宫格组件
         customList: this.getListView,
+        // 关闭库内置上拉加载：改由列表滚动接近底部时静默预加载
+        enableBuiltInLoadMore: false,
         // 可选项，下拉刷新回调
         onRefresh: () => {
           return new Promise<string>((resolve, reject) => {
             this.refreshFirstPage(() => {
-              resolve('');
-            });
-          });
-        },
-        // 可选项，上拉加载更多回调
-        onLoadMore: () => {
-          return new Promise<string>((resolve, reject) => {
-            this.freshIdx++;
-            ApiManager.getInstance().requestRecommend(this.freshIdx, false).then((resp: boolean) => {
               resolve('');
             });
           });
@@ -137,6 +150,38 @@ export struct RecommendView {
         }
       }
     }, 50);
+  }
+
+  /**
+   * 接近列表尾部（不足 8 条）时静默预加载下一页，正常滚动不会看到加载占位。
+   * 追加完成后若视口仍接近尾部（首屏未填满/用户停在底部），继续补一页；
+   * 以“总条数是否增长”防止空响应时无限请求。
+   */
+  private requestMoreIfNeeded(end: number): void {
+    this.lastVisibleEnd = end;
+    if (this.isLoadingMore) {
+      return;
+    }
+    const total: number = DataSourceManager.getRecommendSource().totalCount();
+    if (total <= 0 || end < total - 8) {
+      return;
+    }
+    this.isLoadingMore = true;
+    this.freshIdx++;
+    ApiManager.getInstance().requestRecommend(this.freshIdx, false).then((ok: boolean) => {
+      this.isLoadingMore = false;
+      if (!ok) {
+        return;
+      }
+      const newTotal: number = DataSourceManager.getRecommendSource().totalCount();
+      if (newTotal > total && this.lastVisibleEnd >= newTotal - 8) {
+        setTimeout(() => {
+          this.requestMoreIfNeeded(this.lastVisibleEnd);
+        }, 50);
+      }
+    }).catch(() => {
+      this.isLoadingMore = false;
+    });
   }
 
   @Builder
@@ -200,6 +245,7 @@ export struct RecommendView {
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getRecommendSource().totalCount() - 1)
+      recommendPrefetchTarget?.onNearEnd(end);
     })
   }
 }

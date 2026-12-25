@@ -10,7 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-import { PullToRefresh, PullToRefreshOpt } from '@ohos/pulltorefresh'
+import { PullToRefresh, PullToRefreshOpt, PullToRefreshConfigurator } from '@ohos/pulltorefresh'
 
 @Component
 export struct HomePullToRefresh {
@@ -22,6 +22,13 @@ export struct HomePullToRefresh {
   private mScrollerAtTop: boolean = true;
   /** 库的运行时开关：Down 时锁存，令"拉搜索栏"与"下拉刷新"一次手势内互斥 */
   private mRefreshOpt: PullToRefreshOpt = new PullToRefreshOpt();
+  /**
+   * 是否启用库内置的上拉加载更多。
+   * 首页推荐/热门关闭之，改为滚动接近底部时静默预加载：
+   * 库的上拉加载会在松手时 scrollEdge(Bottom) 造成跳动，且加载区可见。
+   */
+  enableBuiltInLoadMore: boolean = true;
+  private mConfigurator: PullToRefreshConfigurator = new PullToRefreshConfigurator();
 
   @Link data: any;
   scroller: Scroller;
@@ -62,6 +69,10 @@ export struct HomePullToRefresh {
     this.mRefreshOpt.enableRefresh = this.searchBarPosY >= 0 && atTop;
   }
 
+  aboutToAppear(): void {
+    this.mConfigurator.setHasLoadMore(this.enableBuiltInLoadMore);
+  }
+
   build() {
     PullToRefresh({
       data: $data,
@@ -72,6 +83,7 @@ export struct HomePullToRefresh {
       customLoad: this.customLoad,
       customRefresh: this.customRefresh,
       refreshOpt: this.mRefreshOpt,
+      refreshConfigurator: this.mConfigurator,
     }).width(this.mWidth === undefined ? '100%' : this.mWidth)
       .height(this.mHeight === undefined ? '100%' : this.mHeight)
       .onTouch((event: TouchEvent) => {
