@@ -96,27 +96,6 @@ export struct RecommendItemView {
       }.width('100%').padding(4).linearGradient({
         colors: [["#00000000", 0.0], [theme.playerControlBg, 1.0]]
       })
-      if (this.showDislikeMenu) {
-        // 右上角「⋮」不感兴趣按钮：点击弹出与长按同款菜单；
-        // 命中层用 None（自身不响应、子节点响应）：触摸穿透到父级，
-        // 保住卡片 onClick 导航与 bindContextMenu 长按菜单（Transparent 会吞掉父级长按手势）
-        Row() {
-          Blank()
-          // 用 SVG 图标替代「⋮」文字，避免字符基线偏高导致三点不居中
-          Image($r('app.media.ic_more_vert_white'))
-            .width(24)
-            .height(24)
-            .padding(4)
-            .borderRadius(12)
-            .backgroundColor(theme.playerControlBg)
-            .bindMenu(this.DislikeMenuBuilder())
-        }
-        .width('100%')
-        .height('100%')
-        .alignItems(VerticalAlign.Top)
-        .padding({ top: 4, right: 4 })
-        .hitTestBehavior(HitTestMode.None)
-      }
     }.width('100%')
     .aspectRatio(this.ratio)
     .alignContent(Alignment.BottomStart)
@@ -141,8 +120,23 @@ export struct RecommendItemView {
         .fontSize(12)
         .fontColor(theme.textFaint)
         .height(30)
-        .width('100%')
+        .layoutWeight(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (this.showDislikeMenu) {
+        // 不感兴趣入口：与 UP 主名称同色、无底色，贴名称行右缘（点击弹同款长按菜单）
+        Image($r('app.media.ic_more_vert_white'))
+          .width(24)
+          .height(24)
+          .padding(4)
+          .fillColor(theme.textFaint)
+          .margin({ left: 4, right: 12 })
+          .onClick(() => {
+            // 空实现消费点击，避免冒泡到卡片 onClick 触发跳转；菜单由 bindMenu 弹出
+          })
+          .bindMenu(this.DislikeMenuBuilder())
+      }
     }
+    .width('100%')
   }
 
   @Builder
