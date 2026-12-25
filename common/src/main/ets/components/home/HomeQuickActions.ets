@@ -72,8 +72,9 @@ export class HomeQuickActionBridge {
 
 /**
  * 首页推荐/热门右下角快捷操作：
- * 默认只露出一个小角标，点击后向上展开「刷新」「返回顶部」两个按钮，
- * 执行任一操作（或再次点击角标）后收起。
+ * 默认只露出一个小角标（左箭头，点击向左展开），点开展开后
+ * 「刷新」「返回顶部」两个按钮从屏幕右缘外缓动滑入，角标箭头转为右箭头；
+ * 执行任一操作（或再次点击角标收起）后按钮向右滑出、箭头复位。
  */
 @Component
 export struct HomeQuickActions {
@@ -84,19 +85,26 @@ export struct HomeQuickActions {
   onRefresh: () => void = () => {
   };
   @State expanded: boolean = false;
+  /** 收起态操作按钮的横向隐藏位移（vp）：40 宽 + 16 右边距 + 缓冲，确保完全移出屏幕右缘 */
+  private readonly slideOffset: number = 64;
+
+  /** 展开/收起：按钮位移、透明度与角标箭头旋转同一段缓动动画 */
+  private toggleExpanded(): void {
+    this.getUIContext().animateTo({ duration: 240, curve: Curve.EaseOut }, () => {
+      this.expanded = !this.expanded;
+    });
+  }
 
   build() {
     Column({ space: 10 }) {
-      if (this.expanded) {
-        this.ActionButton($r('app.media.ic_home_quick_refresh'), true);
-        this.ActionButton($r('app.media.ic_home_quick_top'), false);
-      }
+      this.ActionButton($r('app.media.ic_home_quick_refresh'), true);
+      this.ActionButton($r('app.media.ic_home_quick_top'), false);
       this.HandleBadge();
     }
     .alignItems(HorizontalAlign.End)
   }
 
-  /** 展开后的圆形操作按钮：refresh=true 刷新（带收起），false 返回顶部 */
+  /** 展开后的圆形操作按钮：refresh=true 刷新（带收起），false 返回顶部；收起态滑出屏幕右缘并禁用命中 */
   @Builder
   private ActionButton(icon: Resource, isRefresh: boolean) {
     Column() {
@@ -110,23 +118,30 @@ export struct HomeQuickActions {
     .justifyContent(FlexAlign.Center)
     .backgroundColor(theme.mask)
     .shadow({ radius: 6, color: theme.mask })
+    .translate({ x: this.expanded ? 0 : this.slideOffset })
+    .opacity(this.expanded ? 1 : 0)
+    .hitTestBehavior(this.expanded ? HitTestMode.Default : HitTestMode.None)
     .onClick(() => {
       if (isRefresh) {
         this.onRefresh();
       } else {
         this.onScrollTop();
       }
-      this.expanded = false;
+      this.toggleExpanded();
     })
   }
 
-  /** 小角标：收起态竖三点（可拉出），展开态下箭头（点击收起） */
+  /**
+   * 小角标：收起态为左箭头（提示向左拉出），展开态旋转为右箭头（提示向右收起）。
+   * 直接旋转收起图标（下箭头）实现，无需额外资源。
+   */
   @Builder
   private HandleBadge() {
     Column() {
-      Image(this.expanded ? $r('app.media.ic_home_quick_collapse') : $r('app.media.ic_home_quick_more'))
+      Image($r('app.media.ic_home_quick_collapse'))
         .width(16)
         .height(16)
+        .rotate({ angle: this.expanded ? -90 : 90 })
     }
     .width(30)
     .height(30)
@@ -134,7 +149,7 @@ export struct HomeQuickActions {
     .justifyContent(FlexAlign.Center)
     .backgroundColor(theme.mask)
     .onClick(() => {
-      this.expanded = !this.expanded;
+      this.toggleExpanded();
     })
   }
 }
