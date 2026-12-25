@@ -50,7 +50,8 @@ export class SkinDef {
 const BILIBILI_LIGHT: SkinValues = {
   pageBg: '#F3F4F6',
   surface: '#FFFFFF',
-  surfaceSoft: '#F6F6F6',
+  // 浅灰层与 pageBg 拉开亮度差：搜索框、次级卡片边界不再需要凑近才看得出
+  surfaceSoft: '#E4E7EB',
   surfaceElevated: '#FFFFFF',
   textPrimary: '#333333',
   textMid: '#666666',
@@ -59,7 +60,7 @@ const BILIBILI_LIGHT: SkinValues = {
   textFaint: '#AAAAAA',
   tabInactive: '#6B6B6B',
   divider: '#EEEEEE',
-  border: '#D6D6D6',
+  border: '#C4C9D1',
   iconSecondary: '#CCCCCC',
   placeholder: '#BBBBBB',
   brandPrimary: '#FB7299',
@@ -106,7 +107,8 @@ const BILIBILI_DARK: SkinValues = {
 const DEEPBLUE_LIGHT: SkinValues = {
   pageBg: '#F0F4F8',
   surface: '#FFFFFF',
-  surfaceSoft: '#EEF3F8',
+  // 与 B站粉浅色同理：拉开浅灰层与页面底的亮度差
+  surfaceSoft: '#DCE6F0',
   surfaceElevated: '#FFFFFF',
   textPrimary: '#2A3540',
   textMid: '#51606E',
@@ -115,7 +117,7 @@ const DEEPBLUE_LIGHT: SkinValues = {
   textFaint: '#93A1AF',
   tabInactive: '#75828E',
   divider: '#E3E9F0',
-  border: '#C9D4DE',
+  border: '#B5C3D2',
   iconSecondary: '#BFC9D3',
   placeholder: '#ACB8C4',
   brandPrimary: '#23ADE5',

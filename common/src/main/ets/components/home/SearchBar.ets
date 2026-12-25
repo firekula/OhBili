@@ -66,6 +66,8 @@ export struct HomeSearchBar {
     .borderRadius(25)
     .padding({ left: 20, right: 20 })
     .backgroundColor(theme.surfaceSoft)
+    // 浅色模式下 surfaceSoft 与 pageBg 亮度接近，补 1vp 描边明确搜索框边界
+    .border({ width: 1, color: theme.border })
   }
 }
 
