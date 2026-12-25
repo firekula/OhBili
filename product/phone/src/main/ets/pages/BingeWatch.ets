@@ -77,7 +77,7 @@ export struct BingeWatchView {
     }
   }
 
-  /** 松手吸附：过半隐藏则收起，否则回弹显示 */
+  /** 松手吸附：过半隐藏则收起，否则回弹显示；缓动动画由 Home 侧 offsetY 统一处理 */
   private settleSearchBar(): void {
     if (this.searchBarPosY < -(this.searchBarHeight / 2)) {
       this.searchBarPosY = -this.searchBarHeight;

@@ -48,10 +48,20 @@ export struct HomeView {
   onPosYUpdated(propName: string): void {
     if (this.searchBarPosY > 0) {
       this.searchBarPosY = 0;
-    } else if (this.searchBarPosY < -this.searchBarHeight) {
+      return;
+    }
+    if (this.searchBarPosY < -this.searchBarHeight) {
       this.searchBarPosY = -this.searchBarHeight;
+      return;
+    }
+    let target: number = this.searchBarPosY;
+    if (Math.abs(target - this.offsetY) > 16) {
+      // 松手吸附等大幅位移用缓动过渡，避免搜索栏半隐藏时松手瞬间跳位；拖动小步进仍跟手
+      this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseOut }, () => {
+        this.offsetY = target;
+      });
     } else {
-      this.offsetY = this.searchBarPosY;
+      this.offsetY = target;
     }
   }
 

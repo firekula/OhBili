@@ -95,6 +95,7 @@ export struct HomePullToRefresh {
           break;
         case TouchType.Up:
           this.mRefreshOpt.enableRefresh = true;
+          // 松手吸附终值：过半隐藏则收起、否则回弹显示；缓动动画由 Home 侧 offsetY 统一处理
           if (this.searchBarPosY < -(this.searchBarHeight / 2)) {
             this.searchBarPosY = -this.searchBarHeight;
           } else {
