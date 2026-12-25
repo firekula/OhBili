@@ -107,6 +107,8 @@ export struct SlideTabBar {
               Text(title)
                 .fontSize(this.titleFontSize)
                 .fontColor(this.highlightIndex() === index ? this.resolvedActiveColor() : theme.tabInactive)
+                // 选中再加字重区分：浅色模式下仅靠主色与背景的亮度差不易一眼分辨
+                .fontWeight(this.highlightIndex() === index ? FontWeight.Medium : FontWeight.Normal)
                 .maxLines(1)
             }
             .layoutWeight(1)
@@ -124,7 +126,7 @@ export struct SlideTabBar {
 
         if (this.tabTitles.length > 0) {
           Row()
-            .height(2)
+            .height(3)
             .width((100 / this.tabTitles.length) + '%')
             .backgroundColor(this.resolvedActiveColor())
             .translate({ x: this.indicatorX })
@@ -142,6 +144,7 @@ export struct SlideTabBar {
       })
     }
     .width(this.barWidthPercent)
-    .border({ width: { bottom: 0.5 }, color: theme.border })
+    // 1vp 分隔线：浅色模式下页面底与标签栏底色接近，0.5vp 几乎看不出边界
+    .border({ width: { bottom: 1 }, color: theme.border })
   }
 }

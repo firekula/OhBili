@@ -11,7 +11,7 @@
  */
 
 import { ApiManager, DataSourceManager, DynamicDataSource, DynamicFeedResult,
-  DynamicItem, DynamicItemView, HomePullToRefresh, OhNavBar, theme } from '@ohos/common'
+  DynamicItem, DynamicItemView, HomePullToRefresh, OhNavBar, SlideTabBar, theme } from '@ohos/common'
 import router from '@ohos.router';
 
 /** 视频标签单次加载的翻页兜底上限：一页可能被过滤到 0 条，循环拉取直到有新增或翻尽 */
@@ -29,6 +29,12 @@ export struct MomentsView {
   @State data: any[] = [];
   /** 当前标签：0=全部 1=视频 */
   @State currentTab: number = 0;
+  /** 跟手进度（槽位单位）：Tabs onGestureSwipe 逐帧更新，透传给 SlideTabBar 下划线 */
+  @State swipeProgress: number = 0;
+  /** 切换动画目标下标：松手吸附/回弹期间透传给 SlideTabBar，-1=无 */
+  @State pendingIndex: number = -1;
+  /** Tabs 内容区宽度（vp），onAreaChange 缓存，用于归一化跟手进度 */
+  @State tabsWidth: number = 0;
   /** 各标签独立分页游标（首页空串） */
   private feedOffsets: string[] = ['', ''];
   /** 各标签是否还有更多动态 */
@@ -68,7 +74,13 @@ export struct MomentsView {
       OhNavBar({ title: "动态", isBack: false, isTitleCenter: true })
 
       if (this.loginState) {
-        this.TabBar()
+        SlideTabBar({
+          tabTitles: ["全部", "视频"],
+          currentIndex: $currentTab,
+          swipeProgress: this.swipeProgress,
+          pendingIndex: this.pendingIndex,
+          barWidthPercent: '80%'
+        })
       }
 
       if (!this.loginState) {
@@ -78,52 +90,44 @@ export struct MomentsView {
           router.pushUrl({ url: "pages/Login" })
         })
       } else {
-        // 双标签同驻：Swiper 承载两页，切换不销毁列表、保留滚动位置
-        Swiper() {
-          this.pageContent(0)
-          this.pageContent(1)
+        // 双标签同驻：Tabs 承载两页（与首页一致），切换不销毁列表、保留滚动位置
+        Tabs({ index: this.currentTab }) {
+          TabContent() {
+            this.pageContent(0)
+          }
+
+          TabContent() {
+            this.pageContent(1)
+          }
         }
         .width('100%')
         .layoutWeight(1)
-        .index(this.currentTab)
-        .loop(false)
-        .indicator(false)
+        .barHeight(0)
+        .scrollable(true)
         .onChange((index: number) => {
-          this.onSwiperChange(index);
+          this.onTabsChange(index);
+        })
+        .onAreaChange((oldArea: Area, newArea: Area) => {
+          if (typeof newArea.width === 'number') {
+            this.tabsWidth = newArea.width;
+          }
+        })
+        .onGestureSwipe((index: number, event: TabsAnimationEvent) => {
+          if (this.tabsWidth > 0) {
+            this.swipeProgress = -event.currentOffset / this.tabsWidth;
+          }
+        })
+        .onAnimationStart((index: number, targetIndex: number, event: TabsAnimationEvent) => {
+          // 先设目标再清跟手：取消回弹时 targetIndex === index，下划线从拖拽位置动画返回
+          this.pendingIndex = targetIndex;
+          this.swipeProgress = 0;
+        })
+        .onAnimationEnd((index: number, event: TabsAnimationEvent) => {
+          this.pendingIndex = -1;
+          this.swipeProgress = 0;
         })
       }
     }.width('100%').height('100%').backgroundColor(theme.pageBg)
-  }
-
-  /**
-   * 全部/视频标签栏
-   */
-  @Builder
-  TabBar() {
-    Row({ space: 10 }) {
-      Text("全部")
-        .fontSize(14)
-        .fontColor(this.currentTab == 0 ? theme.onBrand : theme.textPrimary)
-        .fontWeight(this.currentTab == 0 ? FontWeight.Medium : FontWeight.Normal)
-        .backgroundColor(this.currentTab == 0 ? theme.brandPrimary : theme.surface)
-        .borderRadius(14)
-        .padding({ left: 16, right: 16, top: 5, bottom: 5 })
-        .onClick(() => {
-          this.switchTab(0);
-        })
-      Text("视频")
-        .fontSize(14)
-        .fontColor(this.currentTab == 1 ? theme.onBrand : theme.textPrimary)
-        .fontWeight(this.currentTab == 1 ? FontWeight.Medium : FontWeight.Normal)
-        .backgroundColor(this.currentTab == 1 ? theme.brandPrimary : theme.surface)
-        .borderRadius(14)
-        .padding({ left: 16, right: 16, top: 5, bottom: 5 })
-        .onClick(() => {
-          this.switchTab(1);
-        })
-    }
-    .width('100%')
-    .padding({ left: 12, top: 8, bottom: 8 })
   }
 
   /**
@@ -223,22 +227,9 @@ export struct MomentsView {
   }
 
   /**
-   * 点击标签切换（Swiper 跟随 index 动画切换）；未加载过的标签拉首屏
+   * Tabs 切换回调：同步当前标签；未加载过的标签拉首屏
    */
-  private switchTab(tab: number): void {
-    if (tab == this.currentTab) {
-      return;
-    }
-    this.currentTab = tab;
-    if (!this.loadedOnces[tab]) {
-      this.loadFirst(tab);
-    }
-  }
-
-  /**
-   * Swiper 滑动切换回调：同步当前标签；未加载过的标签拉首屏
-   */
-  private onSwiperChange(index: number): void {
+  private onTabsChange(index: number): void {
     this.currentTab = index;
     if (!this.loadedOnces[index]) {
       this.loadFirst(index);
