@@ -2664,7 +2664,19 @@ struct PlayerControlView {
     (event: audio.StreamVolumeEvent) => {
       // 显示层永远锚定真实系统音量：面板设置被系统钳制/延迟时 UI 不漂移，
       // 物理音量键改动时（音量条可见期间）同样同步刷新
-      if (this.mSysVolumeMax <= 0 || event.volume < 0) {
+      if (event.volume < 0) {
+        return;
+      }
+      // 物理音量键可能落到 MEDIA/MUSIC/MOVIE 等不同媒体流：按事件流刷新最大刻度再计算比例
+      try {
+        let vm: audio.AudioVolumeManager = audio.getAudioManager().getVolumeManager();
+        let maxV: number = vm.getMaxVolumeByStream(event.streamUsage);
+        if (maxV > 0) {
+          this.mSysVolumeMax = maxV;
+        }
+      } catch (err) {
+      }
+      if (this.mSysVolumeMax <= 0) {
         return;
       }
       this.mSysVolume = event.volume;
@@ -2674,21 +2686,24 @@ struct PlayerControlView {
       this.showVolumeBarFromChange();
     };
 
-  /** 初始化系统音量状态并订阅 streamVolumeChange（STREAM_USAGE_MUSIC） */
+  /** 初始化系统音量状态并订阅媒体流音量变化（MUSIC/MOVIE/AUDIOBOOK/GAME：全屏切换时系统可能落到不同媒体流） */
   aboutToAppear() {
     try {
       let volumeManager: audio.AudioVolumeManager = audio.getAudioManager().getVolumeManager();
-      let maxVol: number = volumeManager.getMaxVolumeByStream(audio.StreamUsage.STREAM_USAGE_MUSIC);
+      let maxVol: number = volumeManager.getMaxVolumeByStream(audio.StreamUsage.STREAM_USAGE_MOVIE);
       if (maxVol > 0) {
         this.mSysVolumeMax = maxVol;
       }
-      let curVol: number = volumeManager.getVolumeByStream(audio.StreamUsage.STREAM_USAGE_MUSIC);
+      let curVol: number = volumeManager.getVolumeByStream(audio.StreamUsage.STREAM_USAGE_MOVIE);
       if (curVol >= 0) {
         // 初始化为当前真实音量：首帧渲染经 AVVolumePanel 设置同值（无感知），避免 -1 之外的误设
         this.mSysVolume = curVol;
         this.mVolumeFillRatio = this.mSysVolumeMax > 0 ? curVol / this.mSysVolumeMax : 0.0;
       }
       volumeManager.on('streamVolumeChange', audio.StreamUsage.STREAM_USAGE_MUSIC, this.mVolStreamCb);
+      volumeManager.on('streamVolumeChange', audio.StreamUsage.STREAM_USAGE_MOVIE, this.mVolStreamCb);
+      volumeManager.on('streamVolumeChange', audio.StreamUsage.STREAM_USAGE_AUDIOBOOK, this.mVolStreamCb);
+      volumeManager.on('streamVolumeChange', audio.StreamUsage.STREAM_USAGE_GAME, this.mVolStreamCb);
     } catch (err) {
       BLog.e('BiliPlayer init system volume state failed: ' + JSON.stringify(err));
     }
@@ -3101,11 +3116,11 @@ struct PlayerControlView {
     // 同时刷新最大音量刻度（不同机型不硬编码）；清除隐藏计时器并显示仿系统音量条
     try {
       let volumeManager: audio.AudioVolumeManager = audio.getAudioManager().getVolumeManager();
-      let maxVol: number = volumeManager.getMaxVolumeByStream(audio.StreamUsage.STREAM_USAGE_MUSIC);
+      let maxVol: number = volumeManager.getMaxVolumeByStream(audio.StreamUsage.STREAM_USAGE_MOVIE);
       if (maxVol > 0) {
         this.mSysVolumeMax = maxVol;
       }
-      let curVol: number = volumeManager.getVolumeByStream(audio.StreamUsage.STREAM_USAGE_MUSIC);
+      let curVol: number = volumeManager.getVolumeByStream(audio.StreamUsage.STREAM_USAGE_MOVIE);
       if (curVol < 0) {
         curVol = 0;
       }
