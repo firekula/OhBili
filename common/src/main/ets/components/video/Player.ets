@@ -736,10 +736,6 @@ export struct PlayerView {
         this.mIsLocked = false;
         this.mIsFullScreen = false;
         WindowManager.setFullScreen(true);
-        // 防御：重新显示系统栏后重申沉浸式透明栏属性，
-        // 避免部分版本恢复显示时栏背景被重置、视频顶部出现黑条
-        WindowManager.setLayoutFullScreen(true, WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE,
-          WindowManager.COLOR_TRANSPARENT, theme.textPrimary);
       }
     }
     this.scheduleDanmakuScaleRefresh();

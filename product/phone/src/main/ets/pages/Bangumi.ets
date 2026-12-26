@@ -72,13 +72,6 @@ struct BangumiPage {
   @StorageLink('isPortrait') isPortrait: boolean = true;
   @StorageLink('playerFullScreen') playerFullScreen: boolean = false;
   @StorageLink('playerLocked') playerLocked: boolean = false;
-  /** 状态栏/导航条避让高度（vp）：全局沉浸式下由 PhoneAbility 供给 */
-  @StorageProp('ohBiliStatusBarPad') statusBarPad: number = 0;
-  @StorageProp('ohBiliNavBarPad') navBarPad: number = 0;
-  /** 透明系统栏是否已应用（防 onPageShow 重复触发） */
-  private immersiveApplied: boolean = false;
-  /** 延迟切换系统栏颜色的定时器 id */
-  private immersiveTimer: number = -1;
 
   aboutToAppear() {
     if (this.seasonId == null || this.seasonId <= 0) {
@@ -97,24 +90,10 @@ struct BangumiPage {
 
   onPageShow() {
     this.pageState = "onPageShow";
-    this.applyImmersiveBars();
   }
 
   onPageHide() {
     this.pageState = "onPageHide";
-  }
-
-  /**
-   * 返回前恢复实色系统栏：返回意图发生瞬间执行——把本页的透明栏恢复为主题实色，
-   * 底层页面转场滑入时系统栏即正常配色（仅最底层番剧页执行，叠栈返回保持下层沉浸态；
-   * 窗口布局恒为沉浸式，无重排）
-   */
-  private prepareReturnToStandard(): void {
-    let cnt: number = AppStorage.get<number>('bangumiPageCount') ?? 1;
-    if (cnt > 1) {
-      return;
-    }
-    ThemeUtil.applyThemeBars();
   }
 
   onBackPress() {
@@ -140,16 +119,11 @@ struct BangumiPage {
       return true;
     }
     // 真正离页路径：返回意图瞬间恢复标准布局，底层页面转场滑入即正常适配
-    this.prepareReturnToStandard();
     return false;
   }
 
   aboutToDisappear() {
     this.pageState = "aboutToDisappear";
-    if (this.immersiveTimer >= 0) {
-      clearTimeout(this.immersiveTimer);
-      this.immersiveTimer = -1;
-    }
     // 叠栈计数：仅最后一个番剧页销毁时恢复系统栏与退出沉浸式布局
     let cnt: number = AppStorage.get<number>('bangumiPageCount') ?? 1;
     AppStorage.setOrCreate('bangumiPageCount', cnt - 1);
@@ -161,25 +135,6 @@ struct BangumiPage {
         this.isPortrait = true;
       }
     }
-  }
-
-  /**
-   * 延迟切换透明系统栏（等待路由转场动画结束），与 Video 页同款：
-   * 窗口布局已全局常驻沉浸式，此处仅改栏色不改布局
-   */
-  private applyImmersiveBars() {
-    if (this.immersiveApplied || this.immersiveTimer >= 0) {
-      return;
-    }
-    this.immersiveTimer = setTimeout(() => {
-      this.immersiveTimer = -1;
-      if (this.pageState === "aboutToDisappear") {
-        return;
-      }
-      this.immersiveApplied = true;
-      WindowManager.setLayoutFullScreen(true, WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE,
-        WindowManager.COLOR_TRANSPARENT, theme.textPrimary);
-    }, 450);
   }
 
   /**
@@ -497,7 +452,6 @@ struct BangumiPage {
           cid: this.mCurrentCid, bvid: '', pageState: $pageState, startAt: 0,
           bangumiEpisode: this.mEpisodeRequest,
           onBackNavigate: (): void => {
-            this.prepareReturnToStandard();
             router.back();
           }
         })
@@ -533,9 +487,5 @@ struct BangumiPage {
     }
     .width('100%').height('100%')
     .backgroundColor(theme.pageBg)
-    .padding({
-      top: this.playerFullScreen ? 0 : this.statusBarPad,
-      bottom: this.playerFullScreen ? 0 : this.navBarPad
-    })
   }
 }

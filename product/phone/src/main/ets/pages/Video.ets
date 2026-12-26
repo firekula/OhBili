@@ -68,13 +68,6 @@ struct VideoPlayer {
   @State isFollowing: Boolean = false;
   @State isLiked: boolean = false;
   @State isCoined: boolean = false;
-  /** 状态栏/导航条避让高度（vp）：全局沉浸式下由 PhoneAbility 供给，非全屏时以 padding 避让 */
-  @StorageProp('ohBiliStatusBarPad') statusBarPad: number = 0;
-  @StorageProp('ohBiliNavBarPad') navBarPad: number = 0;
-  /** 透明系统栏是否已应用（每页仅一次，防 onPageShow 重复触发） */
-  private immersiveApplied: boolean = false;
-  /** 延迟切换系统栏颜色的定时器 id（页面销毁时清理，防止快速返回后误触发） */
-  private immersiveTimer: number = -1;
   /** 本页是否绑定播放会话（aboutToAppear 判定 + 点选集建立会话后置位；@State 经 @Prop 链驱动
     * prev/next 按钮显隐随会话建立更新；相关视频叠新页不接管会话） */
   @State sessionActive: boolean = false;
@@ -592,33 +585,11 @@ struct VideoPlayer {
     this.switchToEntry(target);
   }
 
-  /**
-   * 延迟切换透明系统栏：等待路由转场动画（约 400ms）结束后再把系统栏切为透明，
-   * 避免转场期间状态栏透出滑动内容（窗口布局已全局常驻沉浸式，此处仅改栏色不改布局）。
-   */
-  private applyImmersiveBars() {
-    if (this.immersiveApplied || this.immersiveTimer >= 0) {
-      return;
-    }
-    this.immersiveTimer = setTimeout(() => {
-      this.immersiveTimer = -1;
-      if (this.pageState === "aboutToDisappear") {
-        return;
-      }
-      this.immersiveApplied = true;
-      // 视频页透明系统栏：仅切栏色（窗口布局恒为沉浸式，无重排）
-      WindowManager.setLayoutFullScreen(true, WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE,
-        WindowManager.COLOR_TRANSPARENT, theme.textPrimary);
-    }, 450);
-  }
-
   onPageShow() {
     this.pageState = "onPageShow";
     // 叠栈返回恢复本页：重启头部偏移轮询（onPageHide 已停，隐藏页不再空转）
     this.startHeaderPoll();
     AppStorage.SetOrCreate('bvid', this.vInfo.bvid);
-    // 透明系统栏延迟到转场动画结束后切换（仅栏色，无布局变化）
-    this.applyImmersiveBars();
     // 多视频页叠栈时 replyCount 为全局共享键，回到本页时以本页数据恢复，
     // 避免 A 页评论数显示成 B 页的（仅恢复计数显示；评论列表换绑由 VideoReply 的
     // vInfo @Watch 机制处理，replyCount 变化不驱动列表重建绑定）
@@ -631,19 +602,6 @@ struct VideoPlayer {
     this.pageState = "onPageHide";
     // 被叠栈页面仍常驻：停掉 16ms 轮询，避免隐藏页持续 setState 与耗电
     this.stopHeaderPoll();
-  }
-
-  /**
-   * 返回前恢复实色系统栏：返回意图发生瞬间执行——把本页的透明栏恢复为主题实色，
-   * 底层页面转场滑入时系统栏即正常配色（仅最底层视频页执行，叠栈返回保持下层沉浸态；
-   * 窗口布局恒为沉浸式，无重排）
-   */
-  private prepareReturnToStandard(): void {
-    let cnt: number = AppStorage.get<number>('videoPageCount') ?? 1;
-    if (cnt > 1) {
-      return;
-    }
-    ThemeUtil.applyThemeBars();
   }
 
   onBackPress() {
@@ -674,18 +632,11 @@ struct VideoPlayer {
       this.replyItem = null;
       return true;
     }
-    // 真正离页路径：返回意图瞬间恢复标准布局，底层页面转场滑入即正常适配
-    this.prepareReturnToStandard();
   }
 
   aboutToDisappear() {
     this.pageState = "aboutToDisappear";
     this.stopHeaderPoll();
-    // 清理未触发的沉浸式延迟定时器（快速进出页面场景）
-    if (this.immersiveTimer >= 0) {
-      clearTimeout(this.immersiveTimer);
-      this.immersiveTimer = -1;
-    }
     // 叠栈计数：仅最后一个视频页销毁时恢复系统栏与退出沉浸式布局
     let cnt: number = AppStorage.get<number>('videoPageCount') ?? 1;
     AppStorage.setOrCreate('videoPageCount', cnt - 1);
@@ -858,7 +809,6 @@ struct VideoPlayer {
                 }
               },
               onBackNavigate: (): void => {
-                this.prepareReturnToStandard();
                 router.back();
               } })
           } else {
@@ -882,11 +832,6 @@ struct VideoPlayer {
         })
       }
       .width('100%').height('100%')
-      // 沉浸式布局：非全屏时内容避让状态栏/导航条，全屏时铺满窗口
-      .padding({
-        top: this.playerFullScreen ? 0 : this.statusBarPad,
-        bottom: this.playerFullScreen ? 0 : this.navBarPad
-      })
       // 收藏夹会话悬浮选集条：竖屏非全屏时悬浮于 Tabs 内容之上（Stack 底部对齐，
       // 底部避让导航条；全屏/合集会话/无会话不渲染——审查重点②）
       if (this.favSession && this.isPortrait && !this.playerFullScreen) {
@@ -896,7 +841,7 @@ struct VideoPlayer {
           onEntryTap: (entry: PlaylistEntry) => {
             this.onPanelEntryTap(entry);
           }
-        }).margin({ left: 12, right: 12, bottom: this.navBarPad })
+        }).margin({ left: 12, right: 12 })
       }
     }
     .width('100%').height('100%')
