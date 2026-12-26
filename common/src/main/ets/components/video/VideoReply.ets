@@ -121,7 +121,7 @@ export struct VideoReply {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(theme.surface)
+    .background(theme.surface)
     .onTouch((event: TouchEvent) => {
       if (event.type === TouchType.Down) {
         // 锁存本次手势的刷新资格：视频未完全展开时只展开，不刷新

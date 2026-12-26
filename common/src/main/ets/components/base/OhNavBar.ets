@@ -53,7 +53,7 @@ export struct OhNavBar {
       }
     }.width('100%').height(48)
     .border({width: {bottom: 0.5}, color: theme.border})
-    .backgroundColor(this.bgColor ?? theme.surface)
+    .background(this.bgColor ?? theme.surface)
     .shadow({radius: this.shadowRadius, color: theme.mask})
   }
 }

@@ -49,10 +49,6 @@ const CHAT_PAGE_SIZE: number = 20;
 @Entry
 @Component
 struct ChatPage {
-  /** 沉浸式避让：状态栏高度（vp），PhoneAbility 启动写入并随 avoidAreaChange 更新 */
-  @StorageProp('ohBiliStatusBarPad') statusBarPad: number = 0;
-  /** 沉浸式避让：导航条/三键栏高度（vp） */
-  @StorageProp('ohBiliNavBarPad') navBarPad: number = 0;
   private routeParams: ChatRouteParams | null = router.getParams() as ChatRouteParams;
   private talkerId: number = this.routeParams == null ? 0 : (this.routeParams.mid ?? 0);
   private chatTitle: string = this.routeParams == null ? '' : (this.routeParams.name ?? '');
@@ -347,7 +343,6 @@ struct ChatPage {
     .width('100%')
     .height('100%')
     .backgroundColor(theme.pageBg)
-    .padding({ top: this.statusBarPad, bottom: this.navBarPad })
   }
 
   /** 底部输入行：输入框 + 发送按钮 */
@@ -379,7 +374,7 @@ struct ChatPage {
     }
     .width('100%')
     .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-    .backgroundColor(theme.surface)
+    .background(theme.surface)
     .border({ width: { top: 0.5 }, color: theme.border })
   }
 
