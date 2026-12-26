@@ -36,6 +36,7 @@ struct Index {
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
+    .backgroundColor(theme.pageBg)
     .border({width: {top: 0.5}, color: theme.border})
   }
 

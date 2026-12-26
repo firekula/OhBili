@@ -37,6 +37,7 @@ struct Index {
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
+    .backgroundColor($r('app.color.page_bg'))
     .border({width: {top: 0.5}, color: $r('app.color.border')})
   }
 
