@@ -12,7 +12,7 @@
 
 import { HomeView } from './Home';
 import { MineView } from './Mine';
-import { WindowManager } from '@ohos/common';
+import { WindowManager, theme } from '@ohos/common';
 import { ThemeUtil } from '@ohos/common';
 import { MomentsView } from './Moments';
 
@@ -71,7 +71,7 @@ struct Index {
       }
       .tabBar(this.TabBuilder($r('app.string.mine'), 2, $r('app.media.ic_tab_bar_mine')))
     }.scrollable(false).barWidth('320')
-    .clip(false)
+    .background(this.currentIndex === 1 ? theme.surface : theme.pageBg)
     .barMode(BarMode.Fixed)
     .onChange((index) => {
       this.currentIndex = index
