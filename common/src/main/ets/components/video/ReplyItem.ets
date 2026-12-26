@@ -66,7 +66,7 @@ export struct ReplyItemView {
             .height(20)
           if (this.item.reply_control != null && this.item.reply_control.location != null
             && this.item.reply_control.location.length > 0) {
-            Text("IP属地:" + this.item.reply_control.location)
+            Text(this.ipLocationText())
               .fontSize(11)
               .fontColor(theme.textFaint)
               .height(20)
@@ -186,6 +186,19 @@ export struct ReplyItemView {
   private isOwnReply(): boolean {
     return this.item != null && this.item.member != null
       && LoginHelper.isSelfMid(this.item.member.mid);
+  }
+
+  /** IP 属地文案：服务端部分场景 location 已自带“IP属地：”前缀，先剥离再统一补全，避免重复 */
+  private ipLocationText(): string {
+    let loc: string = this.item.reply_control != null && this.item.reply_control.location != null
+      ? this.item.reply_control.location : '';
+    if (loc.startsWith('IP属地')) {
+      loc = loc.substring(4);
+      while (loc.length > 0 && (loc.charAt(0) === ':' || loc.charAt(0) === '：' || loc.charAt(0) === ' ')) {
+        loc = loc.substring(1);
+      }
+    }
+    return 'IP属地：' + loc;
   }
 
   @Builder

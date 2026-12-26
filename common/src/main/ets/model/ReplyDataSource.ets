@@ -44,7 +44,17 @@ export class ReplyDataSource extends BasicDataSource {
 
   public addAllData(data: ReplyItem[]): void {
     data.forEach(item => {
-      this.dataArray.push(item);
+      // 按 rpid 去重：分页/并发追加同一页时避免整套评论重复显示
+      let exists: boolean = false;
+      for (let i: number = 0; i < this.dataArray.length; i++) {
+        if (this.dataArray[i].rpid === item.rpid) {
+          exists = true;
+          break;
+        }
+      }
+      if (!exists) {
+        this.dataArray.push(item);
+      }
     })
     this.notifyDataReload();
   }

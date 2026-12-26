@@ -31,6 +31,10 @@ export struct ReplyDetailView {
   @State isEnd: boolean = false;
   @State pn: number = 1;
   @State isLoading: boolean = false;
+  /** 加载更多进行中：防止 PullToRefresh 连续触发导致同一页重复追加 */
+  private loadingMore: boolean = false;
+  /** 下拉刷新进行中：刷新会重置数据源，期间禁止加载更多避免并发追加 */
+  private refreshing: boolean = false;
   /** 回复输入内容 */
   @State inputText: string = '';
   /** 回复目标（默认回复根评论） */
@@ -46,6 +50,9 @@ export struct ReplyDetailView {
       .then((cursor: ReplyPage) => {
         // 判空：接口失败时 cursor 为 null，必须结束 loading（否则永远"数据加载中"）
         let isEnd: boolean = cursor == null ? true : cursor.num * cursor.size >= cursor.count;
+        if (cursor != null) {
+          this.pn = cursor.num;
+        }
         this.refreshOpt.enableLoadMore = !isEnd;
         this.isEnd = isEnd;
         this.isLoading = false;
@@ -94,10 +101,11 @@ export struct ReplyDetailView {
             // 可选项，下拉刷新回调
             onRefresh: () => {
               return new Promise<string>((resolve) => {
-                if (this.replyItem == null) {
+                if (this.replyItem == null || this.refreshing) {
                   resolve('');
                   return;
                 }
+                this.refreshing = true;
                 this.pn = 1;
                 DataSourceManager.getReplyDetailSource().setData([this.replyItem]);
                 ApiManager.getInstance()
@@ -108,10 +116,12 @@ export struct ReplyDetailView {
                       this.refreshOpt.enableLoadMore = !isEnd;
                       this.isEnd = isEnd;
                     }
+                    this.refreshing = false;
                     resolve('');
                   })
                   .catch((err: Error) => {
                     BLog.e("ReplyDetail onRefresh err: " + err);
+                    this.refreshing = false;
                     resolve('');
                   });
               });
@@ -119,10 +129,12 @@ export struct ReplyDetailView {
             // 可选项，上拉加载更多回调
             onLoadMore: () => {
               return new Promise<string>((resolve) => {
-                if (this.isEnd || this.replyItem == null) {
+                if (this.isEnd || this.replyItem == null || this.isLoading
+                  || this.refreshing || this.loadingMore) {
                   resolve('');
                   return;
                 }
+                this.loadingMore = true;
                 // 不预递增页码：失败时页码不前进
                 ApiManager.getInstance()
                   .requestReplyDetail(this.vInfo.bvid, this.replyItem.rpid, this.pn + 1, 1)
@@ -133,10 +145,12 @@ export struct ReplyDetailView {
                       this.refreshOpt.enableLoadMore = !isEnd;
                       this.isEnd = isEnd;
                     }
+                    this.loadingMore = false;
                     resolve('');
                   })
                   .catch((err: Error) => {
                     BLog.e("ReplyDetail onLoadMore err: " + err);
+                    this.loadingMore = false;
                     resolve('');
                   });
               });
