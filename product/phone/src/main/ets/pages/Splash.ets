@@ -39,6 +39,7 @@ struct Splash {
     let colorMode: string = AppStorage.get<string>('ohBiliColorMode') ?? ThemeUtil.MODE_FOLLOW_SYSTEM;
     ThemeUtil.applyColorMode(colorMode);
     ThemeManager.reResolve();
+    AppStorage.SetOrCreate('ohBiliSplashVisible', true);
     WindowManager.setLayoutFullScreen(false, WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE,
       WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE);
 
@@ -62,15 +63,18 @@ struct Splash {
   }
 
   onPageShow() {
+    AppStorage.SetOrCreate('ohBiliSplashVisible', true);
     WindowManager.setLayoutFullScreen(false, WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE,
       WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE);
   }
 
   onPageHide() {
+    AppStorage.SetOrCreate('ohBiliSplashVisible', false);
     ThemeUtil.applyThemeBars();
   }
 
   aboutToDisappear() {
+    AppStorage.SetOrCreate('ohBiliSplashVisible', false);
     ThemeUtil.applyThemeBars();
   }
 

@@ -72,7 +72,10 @@ export default class PhoneAbility extends UIAbility {
     } else {
       ThemeManager.reResolve();
     }
-    ThemeUtil.applyThemeBars();
+    // 启动页显示期间保持白色系统栏图标，不被颜色模式回调覆盖
+    if (!(AppStorage.get<boolean>('ohBiliSplashVisible') ?? false)) {
+      ThemeUtil.applyThemeBars();
+    }
   }
 
   onForeground() {
