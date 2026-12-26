@@ -11,7 +11,7 @@
  */
 
 import router from '@ohos.router';
-import { theme } from '@ohos/common';
+import { theme, ThemeUtil, WindowManager } from '@ohos/common';
 
 /**
  * 全屏图片预览页：黑底 Swiper（初始下标）+ Image(Contain)，
@@ -21,13 +21,19 @@ import { theme } from '@ohos/common';
 @Entry
 @Component
 struct Gallery {
-  /** 沉浸式避让：状态栏高度（vp），PhoneAbility 启动写入并随 avoidAreaChange 更新 */
-  @StorageProp('ohBiliStatusBarPad') statusBarPad: number = 0;
-  /** 沉浸式避让：导航条/三键栏高度（vp） */
-  @StorageProp('ohBiliNavBarPad') navBarPad: number = 0;
   private params: object = router.getParams() as object;
   private urls: string[] = this.params == null ? [] : this.params['urls'];
   @State currentIndex: number = this.params == null ? 0 : this.params['index'];
+
+
+  aboutToAppear() {
+    WindowManager.setFullScreen(false);
+  }
+
+  aboutToDisappear() {
+    WindowManager.setFullScreen(true);
+    ThemeUtil.applyThemeBars();
+  }
 
   build() {
     Stack() {
@@ -50,10 +56,9 @@ struct Gallery {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(theme.playerBg)
+    .background(theme.playerBg)
     .onClick(() => {
       router.back();
     })
-    .padding({ top: this.statusBarPad, bottom: this.navBarPad })
   }
 }

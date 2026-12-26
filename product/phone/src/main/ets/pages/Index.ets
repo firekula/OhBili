@@ -12,7 +12,7 @@
 
 import { HomeView } from './Home';
 import { MineView } from './Mine';
-import { theme } from '@ohos/common';
+import { theme, ThemeUtil } from '@ohos/common';
 import { MomentsView } from './Moments';
 
 @Entry
@@ -41,6 +41,7 @@ struct Index {
 
   onPageShow() {
     this.isShowPage = true;
+    ThemeUtil.applyThemeBars();
   }
 
   onPageHide() {

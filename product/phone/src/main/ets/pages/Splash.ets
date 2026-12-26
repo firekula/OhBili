@@ -24,10 +24,6 @@ storageInit();
 @Entry
 @Component
 struct Splash {
-  /** 沉浸式避让：状态栏高度（vp），PhoneAbility 启动写入并随 avoidAreaChange 更新 */
-  @StorageProp('ohBiliStatusBarPad') statusBarPad: number = 0;
-  /** 沉浸式避让：导航条/三键栏高度（vp） */
-  @StorageProp('ohBiliNavBarPad') navBarPad: number = 0;
   @StorageLink('appLogDebug') appLogDebug: string = '0';
   @StorageLink('appUuid') appUuid: string = 'undefined';
 
@@ -43,7 +39,8 @@ struct Splash {
     let colorMode: string = AppStorage.get<string>('ohBiliColorMode') ?? ThemeUtil.MODE_FOLLOW_SYSTEM;
     ThemeUtil.applyColorMode(colorMode);
     ThemeManager.reResolve();
-    ThemeUtil.applyThemeBars();
+    WindowManager.setLayoutFullScreen(false, WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE,
+      WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE);
 
     this.initTask();
     setTimeout(() => {
@@ -65,6 +62,15 @@ struct Splash {
   }
 
   onPageShow() {
+    WindowManager.setLayoutFullScreen(false, WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE,
+      WindowManager.COLOR_TRANSPARENT, WindowManager.COLOR_WHITE);
+  }
+
+  onPageHide() {
+    ThemeUtil.applyThemeBars();
+  }
+
+  aboutToDisappear() {
     ThemeUtil.applyThemeBars();
   }
 
@@ -74,7 +80,7 @@ struct Splash {
         .width('100%')
         .height('100%')
     }.width('100%').height('100%')
-    .padding({ top: this.statusBarPad, bottom: this.navBarPad })
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 }
 
