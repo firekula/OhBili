@@ -18,10 +18,6 @@ import { MomentsView } from './Moments';
 @Entry
 @Component
 struct Index {
-  /** 沉浸式避让：状态栏高度（vp），PhoneAbility 启动写入并随 avoidAreaChange 更新 */
-  @StorageProp('ohBiliStatusBarPad') statusBarPad: number = 0;
-  /** 沉浸式避让：导航条/三键栏高度（vp） */
-  @StorageProp('ohBiliNavBarPad') navBarPad: number = 0;
   private tabsController: TabsController = new TabsController()
   @State currentIndex: number = 0;
   @StorageLink("isShowPage") isShowPage: boolean = true;
@@ -82,6 +78,5 @@ struct Index {
     .onChange((index) => {
       this.currentIndex = index
     })
-    .padding({ top: this.statusBarPad, bottom: this.navBarPad })
   }
 }

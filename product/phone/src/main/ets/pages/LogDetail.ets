@@ -16,10 +16,6 @@ import { OhNavBar } from '@ohos/common';
 @Entry
 @Component
 struct LogDetail {
-  /** 沉浸式避让：状态栏高度（vp），PhoneAbility 启动写入并随 avoidAreaChange 更新 */
-  @StorageProp('ohBiliStatusBarPad') statusBarPad: number = 0;
-  /** 沉浸式避让：导航条/三键栏高度（vp） */
-  @StorageProp('ohBiliNavBarPad') navBarPad: number = 0;
   private logFilePath: string = router.getParams()['logFilePath'];
   @State logStr: string = ""
 
@@ -36,6 +32,5 @@ struct LogDetail {
       .align(Alignment.Top)
       .edgeEffect(EdgeEffect.Fade)
     }.width('100%').height('100%')
-    .padding({ top: this.statusBarPad, bottom: this.navBarPad })
   }
 }

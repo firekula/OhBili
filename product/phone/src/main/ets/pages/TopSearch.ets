@@ -18,10 +18,6 @@ import { theme } from '@ohos/common';
 @Entry
 @Component
 struct TopSearchPage {
-  /** 沉浸式避让：状态栏高度（vp），PhoneAbility 启动写入并随 avoidAreaChange 更新 */
-  @StorageProp('ohBiliStatusBarPad') statusBarPad: number = 0;
-  /** 沉浸式避让：导航条/三键栏高度（vp） */
-  @StorageProp('ohBiliNavBarPad') navBarPad: number = 0;
   private rankings: Array<RankingItem> = router.getParams()['rankings']
 
   build() {
@@ -86,6 +82,5 @@ struct TopSearchPage {
       .scrollBar(BarState.Off)
       .layoutWeight(1)
     }.height('100%')
-    .padding({ top: this.statusBarPad, bottom: this.navBarPad })
   }
 }
