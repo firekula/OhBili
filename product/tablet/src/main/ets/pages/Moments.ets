@@ -10,14 +10,14 @@
  * See the Mulan PSL v2 for more details.
  */
 
-import { OhNavBar } from '@ohos/common'
+import { OhNavBar, theme } from '@ohos/common'
 import promptAction from '@ohos.promptAction'
 
 @Component
 export struct MomentsView {
   build() {
     Column() {
-      OhNavBar({ title: "动态", isBack: false, isTitleCenter: true })
+      OhNavBar({ title: "动态", isBack: false, isTitleCenter: true, usePageBg: true })
 
       Text("你还未登录").fontSize(16).fontColor($r('app.color.text_primary')).fontWeight(FontWeight.Medium).margin({top: 48})
       Text("登录账号，查看你关注的UP主内容").fontSize(15).fontColor($r('app.color.text_secondary')).margin({top: 16})

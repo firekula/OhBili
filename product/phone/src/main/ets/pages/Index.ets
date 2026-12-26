@@ -71,7 +71,6 @@ struct Index {
       }
       .tabBar(this.TabBuilder($r('app.string.mine'), 2, $r('app.media.ic_tab_bar_mine')))
     }.scrollable(false)
-    .background(this.currentIndex === 1 ? theme.surface : theme.pageBg)
     .barMode(BarMode.Fixed)
     .onTabBarClick((index: number) => {
       // 点击页签即同步选中态：不等切换动画结束后的 onChange，

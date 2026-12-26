@@ -71,7 +71,7 @@ export struct MomentsView {
 
   build() {
     Column() {
-      OhNavBar({ title: "动态", isBack: false, isTitleCenter: true })
+      OhNavBar({ title: "动态", isBack: false, isTitleCenter: true, usePageBg: true })
 
       if (this.loginState) {
         SlideTabBar({
@@ -352,7 +352,7 @@ export struct MomentsView {
    */
   @Builder
   private getAllListView(_, onListStatus: (isListStart: boolean, isListEnd: boolean) => void) {
-    List({ scroller: this.scroller }) {
+    List({ space: 8, scroller: this.scroller }) {
       LazyForEach(DataSourceManager.getDynamicSource(), (item: DynamicItem, index: number) => {
         ListItem() {
           DynamicItemView({ item: item })
@@ -374,7 +374,7 @@ export struct MomentsView {
    */
   @Builder
   private getVideoListView(_, onListStatus: (isListStart: boolean, isListEnd: boolean) => void) {
-    List({ scroller: this.scroller }) {
+    List({ space: 8, scroller: this.scroller }) {
       LazyForEach(DataSourceManager.getDynamicVideoSource(), (item: DynamicItem, index: number) => {
         ListItem() {
           DynamicItemView({ item: item })
