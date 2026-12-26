@@ -58,15 +58,6 @@ export const theme: ThemePalette = new ThemePalette();
  */
 export class ThemeManager {
   private static skinId: string = DEFAULT_SKIN_ID;
-  /** 全窗口常驻沉浸式（仅 phone 开启；tablet 保持标准布局，默认关闭） */
-  static immersiveEnabled: boolean = false;
-
-  /**
-   * 开启/关闭全窗口常驻沉浸式（产品级开关：PhoneAbility 启动时开启，tablet 不调用）
-   */
-  static setImmersiveEnabled(enabled: boolean): void {
-    ThemeManager.immersiveEnabled = enabled;
-  }
 
   /**
    * 当前是否深色模式：
@@ -177,14 +168,13 @@ export class ThemeManager {
 
   /**
    * 标准页面状态栏/导航条/窗口配色应用：
-   * - 沉浸模式（phone）：窗口布局全程 immersive，系统栏保持主题实色（内容避让由页面
-   *   padding 承担，视觉与标准布局一致）；
-   * - 非沉浸（tablet/默认）：现状标准布局。
-   * 状态栏/导航条背景与内容色、窗口底色全部取 theme 字段。
+   * 窗口保持组件安全区布局（非沉浸），系统栏透明、内容色随主题深浅；
+   * 页面顶栏/页面底色经 background() 延伸进状态栏与导航条区域。
+   * 窗口底色取 theme.pageBg，作为透明系统栏的兜底底色。
    */
   static applyBars(): void {
-    WindowManager.setLayoutFullScreen(ThemeManager.immersiveEnabled, theme.surface, theme.textPrimary,
-      theme.surface, theme.textPrimary);
+    WindowManager.setLayoutFullScreen(false, WindowManager.COLOR_TRANSPARENT, theme.textPrimary,
+      WindowManager.COLOR_TRANSPARENT, theme.textPrimary);
     let win: window.Window | null = WindowManager.getMainWindow();
     if (win != null) {
       try {
