@@ -358,6 +358,8 @@ struct VideoPlayer {
           aid: this.vInfo.aid ?? 0 })
       }
     }
-    .width('100%').height('100%')
+    .width('100%').height('100%')    .ignoreLayoutSafeArea(this.playerFullScreen ? [LayoutSafeAreaType.SYSTEM] : [],
+      this.playerFullScreen ? [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM] : [])
+
   }
 }

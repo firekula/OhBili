@@ -637,11 +637,11 @@ struct VideoPlayer {
   aboutToDisappear() {
     this.pageState = "aboutToDisappear";
     this.stopHeaderPoll();
-    // 叠栈计数：仅最后一个视频页销毁时恢复系统栏与退出沉浸式布局
+    // 叠栈计数：仅最后一个视频页销毁时恢复系统栏与竖屏锁定
     let cnt: number = AppStorage.get<number>('videoPageCount') ?? 1;
     AppStorage.setOrCreate('videoPageCount', cnt - 1);
     if (cnt - 1 <= 0) {
-      // 离开视频页栈兜底恢复系统栏与退出沉浸式布局（全屏状态下页面直接销毁的场景）
+      // 离开视频页栈兜底恢复系统栏与竖屏锁定（全屏状态下页面直接销毁的场景）
       WindowManager.setFullScreen(true);
       ThemeUtil.applyThemeBars();
       // 无条件锁回竖屏：自动旋转模式下窗口可能停留在任意方向
@@ -832,6 +832,14 @@ struct VideoPlayer {
         })
       }
       .width('100%').height('100%')
+      // 评论区底部安全区延伸：VideoReply 位于 Scroll/Tabs 内会被裁剪，页面层补 surface 底色
+      if (!this.playerFullScreen && this.currentIndex === 1) {
+        Row()
+          .width('100%')
+          .height(1)
+          .background(theme.surface)
+          .hitTestBehavior(HitTestMode.None)
+      }
       // 收藏夹会话悬浮选集条：竖屏非全屏时悬浮于 Tabs 内容之上（Stack 底部对齐，
       // 底部避让导航条；全屏/合集会话/无会话不渲染——审查重点②）
       if (this.favSession && this.isPortrait && !this.playerFullScreen) {
@@ -844,6 +852,8 @@ struct VideoPlayer {
         }).margin({ left: 12, right: 12 })
       }
     }
-    .width('100%').height('100%')
+    .width('100%').height('100%')    .ignoreLayoutSafeArea(this.playerFullScreen ? [LayoutSafeAreaType.SYSTEM] : [],
+      this.playerFullScreen ? [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM] : [])
+
   }
 }

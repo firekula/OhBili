@@ -118,13 +118,13 @@ struct BangumiPage {
       }
       return true;
     }
-    // 真正离页路径：返回意图瞬间恢复标准布局，底层页面转场滑入即正常适配
+    // 真正离页路径：直接返回，系统栏由全局主题状态维持适配
     return false;
   }
 
   aboutToDisappear() {
     this.pageState = "aboutToDisappear";
-    // 叠栈计数：仅最后一个番剧页销毁时恢复系统栏与退出沉浸式布局
+    // 叠栈计数：仅最后一个番剧页销毁时恢复系统栏与竖屏方向
     let cnt: number = AppStorage.get<number>('bangumiPageCount') ?? 1;
     AppStorage.setOrCreate('bangumiPageCount', cnt - 1);
     if (cnt - 1 <= 0) {
@@ -484,8 +484,18 @@ struct BangumiPage {
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
       }
+      // 详情区底部安全区延伸：详情 Scroll 为 surface，页面层补底色避免导航条区域露 pageBg
+      if (this.state == LoadState.Content && this.isPortrait && !this.playerFullScreen) {
+        Row()
+          .width('100%')
+          .height(1)
+          .background(theme.surface)
+          .hitTestBehavior(HitTestMode.None)
+      }
     }
     .width('100%').height('100%')
-    .backgroundColor(theme.pageBg)
+    .backgroundColor(theme.pageBg)    .ignoreLayoutSafeArea(this.playerFullScreen ? [LayoutSafeAreaType.SYSTEM] : [],
+      this.playerFullScreen ? [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM] : [])
+
   }
 }
