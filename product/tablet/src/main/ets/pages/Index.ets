@@ -71,6 +71,7 @@ struct Index {
       }
       .tabBar(this.TabBuilder($r('app.string.mine'), 2, $r('app.media.ic_tab_bar_mine')))
     }.scrollable(false).barWidth('320')
+    .clip(false)
     .barMode(BarMode.Fixed)
     .onChange((index) => {
       this.currentIndex = index
