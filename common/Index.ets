@@ -85,8 +85,9 @@ export { MsgFeedLikeResponse, MsgFeedLikeData, MsgFeedLikeItem,
   MsgFeedLikeItemDetail } from './src/main/ets/model/response/MsgFeedLikeResponse'
 export { MsgFeedUnreadResponse, MsgFeedUnreadData } from './src/main/ets/model/response/MsgFeedUnreadResponse'
 export { SysNoticeResponse, SysNoticeData, SysNoticeItem } from './src/main/ets/model/response/SysNoticeResponse'
-export { ChatMessagesResponse, ChatMessagesData, ChatMessage, ChatMsgContent,
-  extractChatText } from './src/main/ets/model/response/ChatMessagesResponse'
+export { ChatMessagesResponse, ChatMessagesData, ChatMessage, ChatMsgContent, ChatPicture,
+  ChatImageInfo, extractChatText, extractChatImage,
+  extractChatEmote } from './src/main/ets/model/response/ChatMessagesResponse'
 export { SessionListResponse, SessionListData, SessionInfo,
   SessionAccountInfo } from './src/main/ets/model/response/SessionListResponse'
 
@@ -120,7 +121,7 @@ export { DynamicVideoCard } from './src/main/ets/components/dynamic/DynamicVideo
 
 export { ReplyDetailView } from './src/main/ets/components/video/ReplyDetail'
 export { ReplyItemView } from './src/main/ets/components/video/ReplyItem'
-export { ReplyTextView, ReplyTextParser } from './src/main/ets/components/video/ReplyTextView'
+export { ReplyTextView, ReplyTextParser, ReplyTextSegment } from './src/main/ets/components/video/ReplyTextView'
 export { VideoOverview } from './src/main/ets/components/video/VideoOverview'
 export { SeasonCard } from './src/main/ets/components/video/SeasonCard'
 export { FavPlaylistBar } from './src/main/ets/components/video/FavPlaylistBar'

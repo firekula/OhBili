@@ -15,10 +15,15 @@ import {
   ApiManager,
   ApiResponse,
   BLog,
+  ChatImageInfo,
   ChatMessage,
   ChatMessagesResponse,
+  extractChatEmote,
+  extractChatImage,
   extractChatText,
   OhPageTitle,
+  ReplyTextParser,
+  ReplyTextSegment,
   SpatialLayout,
   theme
 } from '@ohos/common';
@@ -398,29 +403,77 @@ struct ChatPage {
     .border({ width: { top: 0.5 }, color: theme.border })
   }
 
+  private chatSegments(msg: ChatMessage): ReplyTextSegment[] {
+    return ReplyTextParser.parse(extractChatText(msg), extractChatEmote(msg));
+  }
+
+  private chatImageUrl(msg: ChatMessage): string {
+    let image: ChatImageInfo | null = extractChatImage(msg);
+    return image != null ? image.url : '';
+  }
+
+  private chatImageHeight(msg: ChatMessage): number {
+    let image: ChatImageInfo | null = extractChatImage(msg);
+    if (image == null || image.width <= 0 || image.height <= 0) {
+      return 180;
+    }
+    let v: number = 180 * image.height / image.width;
+    return Math.max(90, Math.min(240, v));
+  }
+
+  /** 文本气泡：解析 [xxx] 表情为内联图片，支持默认表情兜底 */
+  @Builder
+  private chatTextBubble(msg: ChatMessage, self: boolean) {
+    Text() {
+      ForEach(this.chatSegments(msg), (seg: ReplyTextSegment) => {
+        if (seg.emoteUrl.length > 0) {
+          ImageSpan(seg.emoteUrl)
+            .width(seg.emoteBig ? 24 : 18)
+            .height(seg.emoteBig ? 24 : 18)
+            .verticalAlign(ImageSpanAlignment.CENTER)
+            .objectFit(ImageFit.Contain)
+        } else {
+          Span(seg.text)
+        }
+      }, (seg: ReplyTextSegment) => seg.key)
+    }
+    .fontSize(15)
+    .fontColor(self ? theme.onBrand : theme.textPrimary)
+    .backgroundColor(self ? theme.brandPrimary : theme.surface)
+    .borderRadius(10)
+    .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+    .constraintSize({ maxWidth: '72%' })
+  }
+
   /**
-   * 消息气泡：本人右侧品牌色底白字圆角，对方左侧白底灰字
+   * 消息气泡：本人右侧品牌色底白字圆角，对方左侧白底灰字；图片消息渲染缩略图
    */
   @Builder
   private bubbleRow(msg: ChatMessage) {
     Row() {
       if (this.isSelfMsg(msg)) {
         Blank()
-        Text(extractChatText(msg))
-          .fontSize(15)
-          .fontColor(theme.onBrand)
-          .backgroundColor(theme.brandPrimary)
-          .borderRadius(10)
-          .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-          .constraintSize({ maxWidth: '72%' })
+        if (this.chatImageUrl(msg).length > 0) {
+          Image(this.chatImageUrl(msg))
+            .width(180)
+            .height(this.chatImageHeight(msg))
+            .borderRadius(10)
+            .objectFit(ImageFit.Cover)
+            .backgroundColor(theme.surface)
+        } else {
+          this.chatTextBubble(msg, true)
+        }
       } else {
-        Text(extractChatText(msg))
-          .fontSize(15)
-          .fontColor(theme.textPrimary)
-          .backgroundColor(theme.surface)
-          .borderRadius(10)
-          .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-          .constraintSize({ maxWidth: '72%' })
+        if (this.chatImageUrl(msg).length > 0) {
+          Image(this.chatImageUrl(msg))
+            .width(180)
+            .height(this.chatImageHeight(msg))
+            .borderRadius(10)
+            .objectFit(ImageFit.Cover)
+            .backgroundColor(theme.surface)
+        } else {
+          this.chatTextBubble(msg, false)
+        }
         Blank()
       }
     }
