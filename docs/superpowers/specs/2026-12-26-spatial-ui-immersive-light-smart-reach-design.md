@@ -407,6 +407,15 @@ Spike 结论决定：HdsTabs 是否保留 / 顶栏层是否继续。失败时按
 - 新增 `ic_page_back_light.png`（白色），`OhNavBar`/`SearchBar`/`TopSearch` 按 `theme.isDark` 在白色与深色图标间切换；`theme` 新增 `@Trace isDark` 保证深浅切换响应。
 - 验证：深色顶栏 `#1E1E1E`、状态栏同色，返回图标白色可见；浅色顶栏 `#FFFFFF`、返回图标深色可见；Moments 页面底色顶栏连续无色带。
 
+## 2026-12-27 富媒体渲染修正（评论区/私信）
+
+实机反馈评论区与私信中的图片/表情均以 `[图片]`、`[doge]` 文本显示。排查与修正：
+
+- 评论接口 `content.pictures`（兼容 `content.picture`）渲染缩略图；图片按 `img_width/img_height` 保持比例，单图/多图使用 `Flex(wrap)` 排列；正文为 `[图片]` 且有配图时隐藏占位文本。
+- `ReplyTextParser` 在消息级 `emote` 缺失或未命中时回退 `DefaultEmotes`（227 个官方默认表情），评论与私信统一按 `[xxx]` 分段渲染；兼容 `meta.size` 大表情字段。
+- 私信图片消息 `msg_type=2` 解析 `content` JSON 的 `url/width/height`，气泡按 180vp 宽等比显示缩略图；文本气泡改用 `Text` + `ImageSpan` 内联表情，保持自动宽度。
+- 验证：真机 nova 14 Ultra 评论区 `[doge]`/`[笑哭]`/图片评论、私信 `[星星眼]` 与图片消息均正常渲染；`devecocli build --modules phone tablet` 通过。
+
 ## 关键文件清单
 
 - common
@@ -423,6 +432,10 @@ Spike 结论决定：HdsTabs 是否保留 / 顶栏层是否继续。失败时按
   - `pages/Recommend.ets`、`Popular.ets`、`BingeWatch.ets`、`Moments.ets`（inset）
   - 第一批页面（About、Setting、Feedback、LogDetail、Login、Favorite、FavDetail、WatchLater、OfflineCache、History、FollowList、UserSpace、Chat）；其中 History 改用 OhPageTitle 右槽参数，不再自绘 HeaderBar；每页新增 Navigation 壳
   - `common/src/main/ets/components/video/VideoDialogs.ets`、`VideoTopBar.ets`（弹窗材质）
+  - `common/src/main/ets/components/video/DefaultEmotes.ets`（新增，默认表情映射）
+  - `common/src/main/ets/components/video/ReplyTextView.ets`、`ReplyItem.ets`、`ReplyResponse.ts`（评论图片/表情）
+  - `common/src/main/ets/model/response/ChatMessagesResponse.ts`（私信图片/表情解析）
+  - phone `pages/Chat.ets`（私信图片气泡与内联表情）
   - phone `module.json5`（DETECT_GESTURE）、`resources/*/element/string.json`（权限 reason）
   - `PhoneAbility.ets` / `TabletAbility.ets`（状态栏高度 AppStorage 更新、窗口尺寸/避让区回调）
 - 文档

@@ -670,7 +670,7 @@ Run: `devecocli build --modules phone tablet`；Expected: BUILD SUCCESSFUL。
 
 - [ ] **Step 4: 文档（仅在用户确认发布时）**
 
-按项目约定更新 `CHANGE.md` 顶部版本小节与 `README.md` 演进图/当前版本，单独提交 `docs: CHANGE/README 更新至 vX.Y.Z（空间化适配）`。
+按项目约定更新 `CHANGE.md` 顶部版本小节与 `README.md` 演进图/当前版本，单独提交 `docs: CHANGE/README 更新至 v0.8.0（空间化适配与富媒体渲染）`。
 
 - [ ] **Step 5: 整分支评审**
 
@@ -680,12 +680,14 @@ Run: `devecocli build --modules phone tablet`；Expected: BUILD SUCCESSFUL。
 
 ```bash
 git add CHANGE.md README.md
-git commit -m "docs: CHANGE/README 更新至 vX.Y.Z（空间化适配）"
+git commit -m "docs: CHANGE/README 更新至 v0.8.0（空间化适配与富媒体渲染）"
 ```
 
 ---
 
 > 2026-12-27 实机修正：标题栏系统材质在 STANDARD 平铺布局下形成浮动亮边，且固定 `#212121` 返回图标在深色材质上不可见；已把标题栏回退实底，并按 `theme.isDark` 切换白色/深色返回图标。详见设计文档末尾「视觉修正」。
+>
+> 2026-12-27 富媒体渲染修正：评论图片/表情与私信图片/表情的渲染已作为 v0.8.0 收尾项完成并真机验证；`CHANGE.md`/`README.md` 已同步至 v0.8.0。详见设计文档「2026-12-27 富媒体渲染修正」。
 
 ## 手动验收清单（每个 spike/批次后执行）
 
