@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+import { curves } from '@kit.ArkUI';
 import { theme } from '../../theme/ThemeManager';
 
 /**
@@ -85,8 +86,20 @@ export struct HomeQuickActions {
   onRefresh: () => void = () => {
   };
   @State expanded: boolean = false;
-  /** 收起态操作按钮的横向隐藏位移（vp）：40 宽 + 16 右边距 + 缓冲，确保完全移出屏幕右缘 */
+  @StorageLink('ohBiliIsRightHand') @Watch('onHandChanged') isRightHand: boolean = true;
+  @State handRight: boolean = true;
+  /** 收起态操作按钮的横向隐藏位移（vp）：40 宽 + 16 边距 + 缓冲，确保完全移出屏幕边缘 */
   private readonly slideOffset: number = 64;
+
+  aboutToAppear(): void {
+    this.handRight = this.isRightHand;
+  }
+
+  onHandChanged(): void {
+    this.getUIContext().animateTo({ curve: curves.interpolatingSpring(0, 1, 170, 17) }, () => {
+      this.handRight = this.isRightHand;
+    });
+  }
 
   /** 展开/收起：按钮位移、透明度与角标箭头旋转同一段缓动动画 */
   private toggleExpanded(): void {
@@ -101,7 +114,7 @@ export struct HomeQuickActions {
       this.ActionButton($r('app.media.ic_home_quick_top'), false);
       this.HandleBadge();
     }
-    .alignItems(HorizontalAlign.End)
+    .alignItems(this.handRight ? HorizontalAlign.End : HorizontalAlign.Start)
   }
 
   /** 展开后的圆形操作按钮：refresh=true 刷新（带收起），false 返回顶部；收起态滑出屏幕右缘并禁用命中 */
@@ -118,7 +131,7 @@ export struct HomeQuickActions {
     .justifyContent(FlexAlign.Center)
     .backgroundColor(theme.mask)
     .shadow({ radius: 6, color: theme.mask })
-    .translate({ x: this.expanded ? 0 : this.slideOffset })
+    .translate({ x: this.expanded ? 0 : (this.handRight ? this.slideOffset : -this.slideOffset) })
     .opacity(this.expanded ? 1 : 0)
     .hitTestBehavior(this.expanded ? HitTestMode.Default : HitTestMode.None)
     .onClick(() => {
@@ -141,7 +154,7 @@ export struct HomeQuickActions {
       Image($r('app.media.ic_home_quick_collapse'))
         .width(16)
         .height(16)
-        .rotate({ angle: this.expanded ? -90 : 90 })
+        .rotate({ angle: this.expanded ? (this.handRight ? -90 : 90) : (this.handRight ? 90 : -90) })
     }
     .width(30)
     .height(30)

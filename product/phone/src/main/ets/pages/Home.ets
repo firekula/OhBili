@@ -14,7 +14,7 @@ import { RecommendView } from './Recommend'
 import { PopularView } from './Popular'
 import { BingeWatchView } from './BingeWatch';
 import { HomeSearchBar, SlideTabBar } from '@ohos/common'
-import { HomeQuickActions, HomeQuickActionBridge } from '@ohos/common'
+import { HandednessService, HomeQuickActions, HomeQuickActionBridge } from '@ohos/common'
 import { ApiManager } from '@ohos/common';
 import { SpatialLayout, theme } from '@ohos/common';
 
@@ -35,14 +35,17 @@ export struct HomeView {
   @State homeHeight: number = 0;
   @StorageLink("searchBarHeight") searchBarHeight: number = 0;
   @StorageLink("netIsAvailable") netIsAvailable: boolean = true;
+  @StorageLink('ohBiliIsRightHand') isRightHand: boolean = true;
 
   aboutToAppear() {
+    HandednessService.start();
     ApiManager.getInstance().requestSearchDefault().then((name) => {
       this.searchDefault = name;
     })
   }
 
   aboutToDisappear() {
+    HandednessService.stop();
   }
 
   onPosYUpdated(propName: string): void {
@@ -155,13 +158,17 @@ export struct HomeView {
               HomeQuickActionBridge.get().refresh(this.currentIndex);
             }
           })
-            .margin({ right: 16, bottom: SpatialLayout.TAB_BAR_INSET + SpatialLayout.QUICK_ACTION_GAP })
+            .margin({
+              left: this.isRightHand ? 0 : 16,
+              right: this.isRightHand ? 16 : 0,
+              bottom: SpatialLayout.TAB_BAR_INSET + SpatialLayout.QUICK_ACTION_GAP
+            })
         }
       }
       .width('100%')
       .height('100%')
       .justifyContent(FlexAlign.End)
-      .alignItems(HorizontalAlign.End)
+      .alignItems(this.isRightHand ? HorizontalAlign.End : HorizontalAlign.Start)
       // 透明层自身与空白区域不拦截事件，仅角标/展开按钮响应点击
       .hitTestBehavior(HitTestMode.Transparent)
     }

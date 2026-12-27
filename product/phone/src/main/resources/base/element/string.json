@@ -11,6 +11,10 @@
     {
       "name": "PhoneAbility_label",
       "value": "OhBili"
+    },
+    {
+      "name": "gesture_reason",
+      "value": "用于识别操作手，让首页快捷按钮跟随左右手切换位置"
     }
   ]
 }
