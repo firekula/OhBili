@@ -19,6 +19,7 @@ import {
   MyFollowBangumiData,
   MyFollowBangumiResponse,
   NavHelper,
+  SpatialLayout,
   theme
 } from '@ohos/common';
 
@@ -281,6 +282,7 @@ export struct BingeWatchView {
         .divider({ strokeWidth: 0.5, color: theme.divider, startMargin: 16, endMargin: 16 })
         .edgeEffect(EdgeEffect.None)
         .scrollBar(BarState.Off)
+        .contentEndOffset(SpatialLayout.TAB_BAR_INSET)
       }
       .onRefreshing(() => {
         if (this.shouldSkipRefresh()) {
@@ -371,6 +373,7 @@ export struct BingeWatchView {
         .padding({ left: 16, right: 16, top: 12, bottom: 12 })
         .edgeEffect(EdgeEffect.None)
         .scrollBar(BarState.Off)
+        .contentEndOffset(SpatialLayout.TAB_BAR_INSET)
         .onReachEnd(() => {
           this.loadFollowMore();
         })

@@ -16,6 +16,7 @@ import { HomePullToRefresh } from '@ohos/common';
 import { HomeQuickActionBridge } from '@ohos/common';
 import { DataSourceManager } from '@ohos/common';
 import { PopularItemView } from '@ohos/common';
+import { SpatialLayout } from '@ohos/common';
 import { theme } from '@ohos/common';
 
 /**
@@ -155,6 +156,7 @@ export struct PopularView {
     .divider({ strokeWidth: 1, color: theme.divider })
     .edgeEffect(EdgeEffect.None)
     .scrollBar(BarState.Off)
+    .contentEndOffset(SpatialLayout.TAB_BAR_INSET)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getPopularSource().totalCount() - 1)

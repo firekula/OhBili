@@ -17,6 +17,7 @@ import { RecommendItemView } from '@ohos/common';
 import { HomePullToRefresh } from '@ohos/common';
 import { HomeQuickActionBridge } from '@ohos/common';
 import { StringUtil } from '@ohos/common';
+import { SpatialLayout } from '@ohos/common';
 import { theme } from '@ohos/common';
 import promptAction from '@ohos.promptAction';
 
@@ -242,6 +243,7 @@ export struct RecommendView {
     .padding({ top: 8, left: 16, right: 16, bottom: 16 })
     .edgeEffect(EdgeEffect.None)
     .scrollBar(BarState.Off)
+    .contentEndOffset(SpatialLayout.TAB_BAR_INSET)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getRecommendSource().totalCount() - 1)

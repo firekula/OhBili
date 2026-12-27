@@ -16,7 +16,7 @@ import { BingeWatchView } from './BingeWatch';
 import { HomeSearchBar, SlideTabBar } from '@ohos/common'
 import { HomeQuickActions, HomeQuickActionBridge } from '@ohos/common'
 import { ApiManager } from '@ohos/common';
-import { theme } from '@ohos/common';
+import { SpatialLayout, theme } from '@ohos/common';
 
 @Component
 export struct HomeView {
@@ -155,7 +155,7 @@ export struct HomeView {
               HomeQuickActionBridge.get().refresh(this.currentIndex);
             }
           })
-            .margin({ right: 16, bottom: 16 })
+            .margin({ right: 16, bottom: SpatialLayout.TAB_BAR_INSET + SpatialLayout.QUICK_ACTION_GAP })
         }
       }
       .width('100%')

@@ -14,6 +14,7 @@ import { UserHeadView } from '@ohos/common';
 import { UserStateView } from '@ohos/common';
 import { MineOptView } from '@ohos/common';
 import { MoreServerView } from '@ohos/common';
+import { SpatialLayout } from '@ohos/common';
 
 @Component
 export struct MineView {
@@ -24,6 +25,7 @@ export struct MineView {
       MineOptView()
       MoreServerView({ showMessage: true })
     }.width('100%').height('100%')
+    .padding({ bottom: SpatialLayout.TAB_BAR_INSET })
     .justifyContent(FlexAlign.Start)
   }
 }

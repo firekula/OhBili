@@ -11,7 +11,7 @@
  */
 
 import { ApiManager, DataSourceManager, DynamicDataSource, DynamicFeedResult,
-  DynamicItem, DynamicItemView, HomePullToRefresh, OhNavBar, SlideTabBar, theme } from '@ohos/common'
+  DynamicItem, DynamicItemView, HomePullToRefresh, OhNavBar, SlideTabBar, SpatialLayout, theme } from '@ohos/common'
 import router from '@ohos.router';
 
 /** 视频标签单次加载的翻页兜底上限：一页可能被过滤到 0 条，循环拉取直到有新增或翻尽 */
@@ -363,6 +363,7 @@ export struct MomentsView {
     .padding({ top: 8, bottom: 8, left: 12, right: 12 })
     .edgeEffect(EdgeEffect.None)
     .scrollBar(BarState.Off)
+    .contentEndOffset(SpatialLayout.TAB_BAR_INSET)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getDynamicSource().totalCount() - 1)
@@ -385,6 +386,7 @@ export struct MomentsView {
     .padding({ top: 8, bottom: 8, left: 12, right: 12 })
     .edgeEffect(EdgeEffect.None)
     .scrollBar(BarState.Off)
+    .contentEndOffset(SpatialLayout.TAB_BAR_INSET)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getDynamicVideoSource().totalCount() - 1)
