@@ -31,7 +31,7 @@ import { SmsLoginResponse } from '../model/response/SmsLoginResponse';
 import { SendSmsCaptchaResponse } from '../model/response/SendSmsCaptchaResponse';
 import { CardInfoResponse } from '../model/response/UserCardInfoResponse';
 import { QrCodeData, QrCodeGenerateResponse } from '../model/response/QrCodeGenerateResponse';
-import { ApiResponse } from '../model/response/Response';
+import { ApiResponse, EmptyResponse } from '../model/response/Response';
 import { SearchResponse } from '../model/response/SearchResponse';
 import { QrPollResponse } from '../model/response/QrPollResponse';
 import { NavData, NavResponse } from '../model/response/NavResponse';
@@ -487,6 +487,10 @@ export class ApiManager {
     return null;
   }
 
+  async requestDynamicReply(oid: string, next: number, sort: number): Promise<ReplyCursor> {
+    return this.requestReply(oid, next, 11, sort);
+  }
+
   async requestReplyDetail(oid: string, root: number, pn: number,
                       type: number): Promise<ReplyPage> {
     BLog.d(`requestReplyDetail oid: ${oid}, root: ${root}, pn: ${pn}, type: ${type}`);
@@ -508,11 +512,13 @@ export class ApiManager {
    * （任务层路由：1/0 走 x/v2/reply/action，2/3 走 x/v2/reply/hate）
    * @param oid 视频 aid
    */
-  async requestReplyAction(oid: number, rpid: number, action: number): Promise<boolean> {
+  async requestReplyAction(oid: number | string, rpid: number, action: number,
+                           type: number = 1): Promise<boolean> {
     BLog.d("requestReplyAction oid=" + oid + ", rpid=" + rpid + ", action=" + action);
+    let oidStr: string = typeof oid === 'number' ? oid.toString() : oid;
     let cookie: string = LoginHelper.buildCookieHeader();
     let csrf: string = ApiManager.getCsrf();
-    let response = await TaskManager.getInstance().requestReplyAction(cookie, oid, 1, rpid, action, csrf);
+    let response = await TaskManager.getInstance().requestReplyAction(cookie, oidStr, type, rpid, action, csrf);
     if (response.code == -1 || response.result == null || response.result.code != 0) {
       BLog.e("requestReplyAction failed, code=" + response.code
         + ", bizCode=" + (response.result == null ? -1 : response.result.code)
@@ -526,11 +532,12 @@ export class ApiManager {
    * 删除自己的评论（csrf 鉴权，仅限本人评论）
    * @param oid 视频 aid
    */
-  async requestReplyDel(oid: number, rpid: number): Promise<boolean> {
+  async requestReplyDel(oid: number | string, rpid: number, type: number = 1): Promise<boolean> {
     BLog.d("requestReplyDel oid=" + oid + ", rpid=" + rpid);
+    let oidStr: string = typeof oid === 'number' ? oid.toString() : oid;
     let cookie: string = LoginHelper.buildCookieHeader();
     let csrf: string = ApiManager.getCsrf();
-    let response = await TaskManager.getInstance().requestReplyDel(cookie, oid, 1, rpid, csrf);
+    let response = await TaskManager.getInstance().requestReplyDel(cookie, oidStr, type, rpid, csrf);
     if (response.code == -1 || response.result == null || response.result.code != 0) {
       BLog.e("requestReplyDel failed, code=" + response.code
         + ", bizCode=" + (response.result == null ? -1 : response.result.code)
@@ -544,12 +551,14 @@ export class ApiManager {
    * 发表评论/回复（csrf 鉴权）：root=0 为顶级评论，否则为楼中楼回复
    * @param oid 视频 aid
    */
-  async requestReplyAdd(oid: number, root: number, parent: number, message: string): Promise<boolean> {
+  async requestReplyAdd(oid: number | string, root: number, parent: number, message: string,
+                        type: number = 1): Promise<boolean> {
     BLog.d("requestReplyAdd oid=" + oid + ", root=" + root + ", parent=" + parent
       + ", msgLen=" + message.length);
+    let oidStr: string = typeof oid === 'number' ? oid.toString() : oid;
     let cookie: string = LoginHelper.buildCookieHeader();
     let csrf: string = ApiManager.getCsrf();
-    let response = await TaskManager.getInstance().requestReplyAdd(cookie, oid, 1, root, parent, message, csrf);
+    let response = await TaskManager.getInstance().requestReplyAdd(cookie, oidStr, type, root, parent, message, csrf);
     if (response.code == -1 || response.result == null || response.result.code != 0) {
       BLog.e("requestReplyAdd failed, code=" + response.code
         + ", bizCode=" + (response.result == null ? -1 : response.result.code)
@@ -1021,6 +1030,26 @@ export class ApiManager {
       source.addAllData(newItems);
     }
     return new DynamicFeedResult(true, false, data.has_more ?? false, data.offset ?? '');
+  }
+
+  async requestDynamicLike(idStr: string, up: boolean): Promise<boolean> {
+    BLog.d("requestDynamicLike id=" + idStr + ", up=" + up);
+    try {
+      let cookie: string = LoginHelper.buildCookieHeader();
+      let csrf: string = ApiManager.getCsrf();
+      let response: ApiResponse<EmptyResponse> = await TaskManager.getInstance()
+        .requestDynamicLike(cookie, idStr, up ? 1 : 0, csrf);
+      if (response.result != null && response.result.code == 0) {
+        return true;
+      }
+      BLog.e("requestDynamicLike failed, code=" + response.code
+        + ", bizCode=" + (response.result == null ? -1 : response.result.code)
+        + ", msg=" + response.message);
+      return false;
+    } catch (err) {
+      BLog.e("requestDynamicLike err=" + err);
+      return false;
+    }
   }
 
   /**

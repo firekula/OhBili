@@ -112,21 +112,21 @@ export class TaskManager {
     return response;
   }
 
-  async requestReplyAction(cookie: string, oid: number, type: number, rpid: number,
+  async requestReplyAction(cookie: string, oid: string, type: number, rpid: number,
                            action: number, csrf: string): Promise<ApiResponse<EmptyResponse>> {
     var task = new taskPool.Task(requestReplyActionTask, cookie, oid, type, rpid, action, csrf);
     var response = await taskPool.execute(task) as ApiResponse<EmptyResponse>;
     return response;
   }
 
-  async requestReplyAdd(cookie: string, oid: number, type: number, root: number,
+  async requestReplyAdd(cookie: string, oid: string, type: number, root: number,
                         parent: number, message: string, csrf: string): Promise<ApiResponse<EmptyResponse>> {
     var task = new taskPool.Task(requestReplyAddTask, cookie, oid, type, root, parent, message, csrf);
     var response = await taskPool.execute(task) as ApiResponse<EmptyResponse>;
     return response;
   }
 
-  async requestReplyDel(cookie: string, oid: number, type: number, rpid: number,
+  async requestReplyDel(cookie: string, oid: string, type: number, rpid: number,
                         csrf: string): Promise<ApiResponse<EmptyResponse>> {
     var task = new taskPool.Task(requestReplyDelTask, cookie, oid, type, rpid, csrf);
     var response = await taskPool.execute(task) as ApiResponse<EmptyResponse>;
@@ -260,6 +260,18 @@ export class TaskManager {
     var task = new taskPool.Task(requestSpaceDynamicFeedTask, cookie, hostMid, offset, wRid, wts);
     var response = await taskPool.execute(task) as ApiResponse<DynamicFeedResponse>;
     return response;
+  }
+
+  async requestDynamicLike(cookie: string, dynIdStr: string, up: number, csrf: string):
+    Promise<ApiResponse<EmptyResponse>> {
+    var task = new taskPool.Task(dynamicLikeTask, cookie, dynIdStr, up, csrf);
+    try {
+      var response = await taskPool.execute(task) as ApiResponse<EmptyResponse>;
+      return response;
+    } catch (err) {
+      console.error("OhBili requestDynamicLike err:" + err);
+      return new ApiResponse<EmptyResponse>(undefined, -1, err + "");
+    }
   }
 
   async requestSpaceAccInfo(cookie: string, mid: number, wRid: string, wts: string):
@@ -786,7 +798,7 @@ async function requestReplyDetailTask(cookie: string, oid: string, root: number,
   return new ApiResponse(result, code, message);
 }
 
-async function requestReplyActionTask(cookie: string, oid: number, type: number, rpid: number,
+async function requestReplyActionTask(cookie: string, oid: string, type: number, rpid: number,
                                       action: number, csrf: string): Promise<ApiResponse<EmptyResponse>> {
   "use concurrent"
   let code: number = 0
@@ -815,7 +827,7 @@ async function requestReplyActionTask(cookie: string, oid: number, type: number,
   return new ApiResponse(result, code, message);
 }
 
-async function requestReplyAddTask(cookie: string, oid: number, type: number, root: number,
+async function requestReplyAddTask(cookie: string, oid: string, type: number, root: number,
                                    parent: number, message: string, csrf: string): Promise<ApiResponse<EmptyResponse>> {
   "use concurrent"
   let code: number = 0
@@ -838,7 +850,7 @@ async function requestReplyAddTask(cookie: string, oid: number, type: number, ro
   return new ApiResponse(result, code, errMsg);
 }
 
-async function requestReplyDelTask(cookie: string, oid: number, type: number, rpid: number,
+async function requestReplyDelTask(cookie: string, oid: string, type: number, rpid: number,
                                    csrf: string): Promise<ApiResponse<EmptyResponse>> {
   "use concurrent"
   let code: number = 0
@@ -1248,6 +1260,27 @@ async function requestSpaceDynamicFeedTask(cookie: string, hostMid: number, offs
     code = resp.code();
     message = resp.message();
     result = resp.result;
+  } catch (err) {
+    code = -1;
+    message = err + "";
+  }
+  return new ApiResponse(result, code, message);
+}
+
+async function dynamicLikeTask(cookie: string, dynIdStr: string, up: number, csrf: string):
+  Promise<ApiResponse<EmptyResponse>> {
+  "use concurrent"
+  let code: number = 0;
+  let result: EmptyResponse;
+  let message: string = "";
+  try {
+    let dataService = new ServiceBuilder()
+      .setEndpoint(ApiConstants.apiBase)
+      .build(DataService);
+    let resp: Response<EmptyResponse> = await dataService.dynamicLike(cookie, dynIdStr, up, csrf);
+    code = resp.code();
+    message = resp.message();
+    result = resp.result != null ? resp.result : <EmptyResponse>{};
   } catch (err) {
     code = -1;
     message = err + "";

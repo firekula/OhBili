@@ -214,6 +214,7 @@ export interface ModuleStat {
 
 export interface ModuleStatCount {
   count?: number;
+  status?: number;
 }
 
 /**

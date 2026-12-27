@@ -202,7 +202,7 @@ export class DataService extends BaseService {
   @POST("x/v2/reply/action")
   @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': ApiConstants.biliBase })
   async replyAction(@Header('Cookie') cookie: string,
-                    @Query('oid') oid: number,
+                    @Query('oid') oid: string,
                     @Query('type') type: number,
                     @Query('rpid') rpid: number,
                     @Query('action') action: number,
@@ -220,7 +220,7 @@ export class DataService extends BaseService {
   @POST("x/v2/reply/hate")
   @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': ApiConstants.biliBase })
   async replyHate(@Header('Cookie') cookie: string,
-                  @Query('oid') oid: number,
+                  @Query('oid') oid: string,
                   @Query('type') type: number,
                   @Query('rpid') rpid: number,
                   @Query('action') action: number,
@@ -239,7 +239,7 @@ export class DataService extends BaseService {
   @POST("x/v2/reply/add")
   @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': ApiConstants.biliBase })
   async replyAdd(@Header('Cookie') cookie: string,
-                 @Query('oid') oid: number,
+                 @Query('oid') oid: string,
                  @Query('type') type: number,
                  @Query('root') root: number,
                  @Query('parent') parent: number,
@@ -258,7 +258,7 @@ export class DataService extends BaseService {
   @POST("x/v2/reply/del")
   @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': ApiConstants.biliBase })
   async replyDel(@Header('Cookie') cookie: string,
-                 @Query('oid') oid: number,
+                 @Query('oid') oid: string,
                  @Query('type') type: number,
                  @Query('rpid') rpid: number,
                  @Query('csrf') csrf: string):
@@ -512,6 +512,16 @@ export class DataService extends BaseService {
                             @Query('wts') wts: string):
     Promise<Response<DynamicFeedResponse>> {
     return <Response<DynamicFeedResponse>>{};
+  }
+
+  @POST("x/dynamic/feed/dyn/thumb")
+  @Headers({ 'User-Agent': ApiConstants.userAgent, 'Referer': ApiConstants.biliBase })
+  async dynamicLike(@Header('Cookie') cookie: string,
+                    @Query('dyn_id_str') dynIdStr: string,
+                    @Query('up') up: number,
+                    @Query('csrf') csrf: string):
+    Promise<Response<EmptyResponse>> {
+    return <Response<EmptyResponse>>{}
   }
 
   /**
