@@ -50,13 +50,22 @@ export class SpatialMaterial {
     });
   }
 
-  static titleBar(): uiMaterial.ImmersiveMaterial | undefined {
+  static titleBar(tint?: string): uiMaterial.ImmersiveMaterial | undefined {
     if (!SpatialMaterial.isSupported()) {
       return undefined;
     }
     return new uiMaterial.ImmersiveMaterial({
-      style: uiMaterial.ImmersiveStyle.THIN
+      style: uiMaterial.ImmersiveStyle.REGULAR,
+      applyShadow: false,
+      materialColor: SpatialMaterial.tint(tint)
     });
+  }
+
+  private static tint(color?: string): ResourceColor {
+    if (color !== undefined && color.length === 7 && color.startsWith('#')) {
+      return '#80' + color.substring(1);
+    }
+    return '#801E1E1E';
   }
 
   static dialog(): uiMaterial.ImmersiveMaterial | undefined {

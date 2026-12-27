@@ -12,7 +12,6 @@
 
 import { OhNavBar } from './OhNavBar';
 import { SpatialLayout } from '../../spatial/SpatialLayout';
-import { SpatialMaterial } from '../../spatial/SpatialMaterial';
 import { WindowManager } from '../../utils/WindowManager';
 
 @Component
@@ -47,7 +46,7 @@ export struct OhPageTitle {
         bgColor: this.bgColor,
         usePageBg: this.usePageBg,
         shadowRadius: this.shadowRadius,
-        transparent: SpatialMaterial.isSupported(),
+        transparent: false,
         rightText: this.rightText,
         rightColor: this.rightColor,
         showRight: this.showRight,
@@ -57,6 +56,5 @@ export struct OhPageTitle {
     .width('100%')
     .padding({ top: SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? this.statusBarHeightVp : 0 })
     .background(SpatialLayout.titleFallback(this.usePageBg === true, this.bgColor))
-    .systemMaterial(SpatialMaterial.titleBar())
   }
 }
