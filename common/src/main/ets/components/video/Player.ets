@@ -315,6 +315,8 @@ export struct PlayerView {
   private mDashActive: boolean = false;
   /** DASH 尝试失败已回退 durl（防循环回退标记） */
   private mDashFallbackUsed: boolean = false;
+  /** DASH 回退进行中（旧实例迟到的 ERROR 不得弹重试遮罩，避免覆盖后续成功的 durl 播放） */
+  private mFallbackInFlight: boolean = false;
   /** 本地 DASH 代理会话标识（LocalDashServer 进程单例按 sid 路由各自 MPD；空=未建会话），
    * 清晰度切换/codec 重建/错误重试复用同一会话，releasePlayer 时 stopSession 统一释放 */
   private mDashSid: string = '';
@@ -1736,6 +1738,7 @@ export struct PlayerView {
    * 组件 initPlay 的 PREPARED 分支按 startAt 自动 seek 续播。
    */
   private fallbackFromDashOnError(): void {
+    this.mFallbackInFlight = true;
     this.mDashFallbackUsed = true;
     this.mDashActive = false;
     try {
@@ -1755,6 +1758,7 @@ export struct PlayerView {
           if (resp == null || resp.data == null || resp.data.durl == null
             || resp.data.durl.length === 0) {
             // durl 也失败：彻底失败，与现状一致
+            this.mFallbackInFlight = false;
             this.hideLoadIng();
             prompt.showToast({ message: "亲，视频播放异常，系统开小差咯" });
             return;
@@ -1769,17 +1773,21 @@ export struct PlayerView {
             }
             this.initPlay(this.mPlayUrl);
           });
+          // 回退链路已交接给 initPlay（其自身看门狗接管）：之后旧实例迟到的 ERROR 可正常弹遮罩
+          this.mFallbackInFlight = false;
         })
         .catch((err: BusinessError) => {
           if (this.mDestroyed) {
             return;
           }
           BLog.e('BiliPlayer DASH error fallback err: ' + JSON.stringify(err));
+          this.mFallbackInFlight = false;
           this.hideLoadIng();
           prompt.showToast({ message: "亲，视频播放异常，系统开小差咯" });
         });
     } catch (err) {
       BLog.e('BiliPlayer DASH error fallback exception: ' + JSON.stringify(err));
+      this.mFallbackInFlight = false;
       this.hideLoadIng();
       prompt.showToast({ message: "亲，视频播放异常，系统开小差咯" });
     }
@@ -2278,6 +2286,9 @@ export struct PlayerView {
     let thisClass = this;
     // 起播看门狗：prepare 不回调/弱网停滞时 15s 内收敛到回退或重试，不再无限 loading
     this.startLoadWatchdog();
+    // 全新起播：复位缓冲反馈，避免进度条轨道/胶囊残留上一个视频的百分比
+    this.mBufferPercent = 0;
+    this.mBuffering = false;
     // 全新起播：清掉历史换源挂起点
     this.mDanmakuResumeAtMs = -1;
     // 全新起播：历史进度心跳重新计窗
@@ -2368,6 +2379,8 @@ export struct PlayerView {
         } else if (status == IPlayStatus.PLAY) {
           thisClass.clearLoadWatchdog();
           thisClass.mBuffering = false;
+          // 迟到恢复播放（如 16s 后才 prepared）：清掉可能残留的重试遮罩
+          thisClass.mErrorRetryVisible = false;
           thisClass.hideLoadIng();
           thisClass.resumeDanmakuAfterSourceSwitch();
           thisClass.ensureAVSession();
@@ -2394,8 +2407,9 @@ export struct PlayerView {
           if (thisClass.mDashActive && !thisClass.mDashFallbackUsed) {
             // DASH 播放异常：自动回退 durl 续播（不弹错误遮罩）
             thisClass.fallbackFromDashOnError();
-          } else {
-            // durl 链路失败/自动回退已用尽：展示重试遮罩（替代原 toast，提供明确重试入口）
+          } else if (!thisClass.mFallbackInFlight) {
+            // durl 链路失败/自动回退已用尽：展示重试遮罩（替代原 toast，提供明确重试入口）；
+            // 回退进行中旧实例迟到的 ERROR 不弹遮罩，避免覆盖随后成功的 durl 播放
             thisClass.mErrorRetryVisible = true;
           }
         } else if (status == IPlayStatus.DONE) {

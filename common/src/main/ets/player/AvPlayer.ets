@@ -422,8 +422,10 @@ export class AvPlayer extends IPlayer {
                         console.info('AVPlayer prepare succeeded.');
                     }, (err) => {
                         console.error(`Invoke prepare failed, code is ${err.code}, message is ${err.message}`);
-                        // prepare 静默失败曾致上层永久停留 loading：上报 ERROR 走回退/重试链路
+                        // prepare 静默失败曾致上层永久停留 loading：上报 ERROR 走回退/重试链路；
+                        // 与 error 事件同生命周期，reset 触发 idle→release，避免实例悬挂与重复 ERROR
                         this.updateState(IPlayStatus.ERROR);
+                        this.avPlayer.reset();
                     });
                     break;
                 case 'prepared': // prepare调用成功后上报该状态机
