@@ -12,7 +12,7 @@
 
 import router from '@ohos.router';
 import { ApiManager, BaseVideo, CacheTask, CacheTaskStatus, DownloadManager,
-  EmptyBaseVideo, EmptyStat, OhNavBar, Owner, PlayUrlResponse, Stat } from '@ohos/common';
+  EmptyBaseVideo, EmptyStat, OhPageTitle, Owner, PlayUrlResponse, SpatialLayout, Stat } from '@ohos/common';
 import { theme } from '@ohos/common';
 
 /**
@@ -53,10 +53,11 @@ struct OfflineCache {
     DownloadManager.getInstance().unregisterListener(this.updateTasks);
   }
 
-  build() {
-    Column() {
-      OhNavBar({ title: "离线缓存", isBack: true })
+  private pageNavStack: NavPathStack = new NavPathStack();
 
+  build() {
+    Navigation(this.pageNavStack) {
+      Column() {
       // 存储占用统计
       Row() {
         Text("已缓存 " + this.tasks.length + " 个视频")
@@ -106,6 +107,24 @@ struct OfflineCache {
         .scrollBar(BarState.Off)
       }
     }.width('100%').height('100%').backgroundColor(theme.pageBg)
+    }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(false)
+    .hideToolBar(true)
+    .hideBackButton(true)
+    .title({ builder: this.NavTitleBar, height: SpatialLayout.TITLE_BAR_HEIGHT }, { barStyle: BarStyle.STANDARD })
+    .expandSafeArea([], [])
+    .ignoreLayoutSafeArea(
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaType.SYSTEM] : [],
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaEdge.TOP] : [])
+    .background(SpatialLayout.titleFallback(false))
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  NavTitleBar() {
+    OhPageTitle({ title: "离线缓存" })
   }
 
   /**

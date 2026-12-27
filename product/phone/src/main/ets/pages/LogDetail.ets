@@ -12,7 +12,7 @@
 
 import router from '@ohos.router'
 import fs from '@ohos.file.fs';
-import { OhNavBar } from '@ohos/common';
+import { OhPageTitle, SpatialLayout, theme } from '@ohos/common';
 @Entry
 @Component
 struct LogDetail {
@@ -23,14 +23,35 @@ struct LogDetail {
     this.logStr = fs.readTextSync(this.logFilePath)
   }
 
+  private pageNavStack: NavPathStack = new NavPathStack();
+
   build() {
-    Column() {
-      OhNavBar({ title: '日志详情' })
-      Scroll() {
-        Text(this.logStr).fontSize(14).width('100%').padding(8)
-      }.layoutWeight(1)
-      .align(Alignment.Top)
-      .edgeEffect(EdgeEffect.Fade)
-    }.width('100%').height('100%')
+    Navigation(this.pageNavStack) {
+      Column() {
+        Scroll() {
+          Text(this.logStr).fontSize(14).width('100%').padding(8)
+        }.layoutWeight(1)
+        .align(Alignment.Top)
+        .edgeEffect(EdgeEffect.Fade)
+      }.width('100%').height('100%')
+      .backgroundColor(theme.pageBg)
+    }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(false)
+    .hideToolBar(true)
+    .hideBackButton(true)
+    .title({ builder: this.NavTitleBar, height: SpatialLayout.TITLE_BAR_HEIGHT }, { barStyle: BarStyle.STANDARD })
+    .expandSafeArea([], [])
+    .ignoreLayoutSafeArea(
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaType.SYSTEM] : [],
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaEdge.TOP] : [])
+    .background(SpatialLayout.titleFallback(false))
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  NavTitleBar() {
+    OhPageTitle({ title: '日志详情' })
   }
 }

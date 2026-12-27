@@ -10,7 +10,8 @@
  * See the Mulan PSL v2 for more details.
  */
 
-import { ApiManager, LoginHelper, OhNavBar, QrPollData, QrPollResponse } from '@ohos/common';
+import { ApiManager, LoginHelper, OhPageTitle, QrPollData, QrPollResponse,
+  SpatialLayout } from '@ohos/common';
 import { theme } from '@ohos/common';
 import promptAction from '@ohos.promptAction';
 import router from '@ohos.router';
@@ -248,11 +249,12 @@ struct Login {
     return await image.createPixelMap(pixelBuffer.buffer, options);
   }
 
-  build() {
-    Column() {
-      OhNavBar({ title: '扫码登录' })
+  private pageNavStack: NavPathStack = new NavPathStack();
 
+  build() {
+    Navigation(this.pageNavStack) {
       Column() {
+        Column() {
         if (this.pageState === STATE_LOADING || this.pageState === STATE_FAILED) {
           Column() {
             if (this.pageState === STATE_LOADING) {
@@ -326,5 +328,24 @@ struct Login {
     }
     .width('100%')
     .height('100%')
+    .backgroundColor(theme.pageBg)
+    }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(false)
+    .hideToolBar(true)
+    .hideBackButton(true)
+    .title({ builder: this.NavTitleBar, height: SpatialLayout.TITLE_BAR_HEIGHT }, { barStyle: BarStyle.STANDARD })
+    .expandSafeArea([], [])
+    .ignoreLayoutSafeArea(
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaType.SYSTEM] : [],
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaEdge.TOP] : [])
+    .background(SpatialLayout.titleFallback(false))
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  NavTitleBar() {
+    OhPageTitle({ title: '扫码登录' })
   }
 }
