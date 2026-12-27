@@ -17,16 +17,16 @@ import { WindowManager } from '../../utils/WindowManager';
 
 @Component
 export struct OhPageTitle {
-  private title: string = '';
-  private isBack: boolean = true;
-  private isTitleCenter: boolean = false;
-  private bgColor?: ResourceColor;
-  private usePageBg?: boolean;
-  private shadowRadius: number = 0;
-  private rightText?: string;
-  private rightColor?: ResourceColor;
-  private showRight?: boolean;
-  private onRightClick?: () => void;
+  title: string = '';
+  isBack: boolean = true;
+  isTitleCenter: boolean = false;
+  bgColor?: ResourceColor;
+  usePageBg?: boolean;
+  shadowRadius: number = 0;
+  rightText?: string;
+  rightColor?: ResourceColor;
+  showRight?: boolean;
+  onRightClick?: () => void;
   @StorageProp('ohBiliStatusBarHeightVp') statusBarHeightVp: number = 0;
 
   aboutToAppear(): void {

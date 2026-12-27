@@ -22,11 +22,11 @@ export struct OhNavBar {
   /** 一级页使用页面底色作背景（渲染期读主题，切皮肤/深浅即时变色） */
   private usePageBg?: boolean;
   private shadowRadius: number = 0;
-  private transparent: boolean = false;
-  private rightText?: string;
-  private rightColor?: ResourceColor;
-  private showRight?: boolean;
-  private onRightClick?: () => void;
+  transparent: boolean = false;
+  rightText?: string;
+  rightColor?: ResourceColor;
+  showRight?: boolean;
+  onRightClick?: () => void;
   build() {
     Stack() {
       Row() {
