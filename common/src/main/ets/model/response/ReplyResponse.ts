@@ -76,6 +76,17 @@ export interface MemberContent {
     max_line: number
     /** 表情映射：key 为 "[表情名]"，value 含表情图 URL */
     emote?: Record<string, ReplyEmote>
+    /** 评论配图（图片评论） */
+    pictures?: ReplyPicture[]
+    /** 单图评论（兼容部分接口） */
+    picture?: ReplyPicture
+}
+
+/** 评论配图 */
+export interface ReplyPicture {
+    img_src?: string
+    img_width?: number
+    img_height?: number
 }
 
 /** 评论内嵌表情（[doge] 等） */
@@ -83,8 +94,14 @@ export interface ReplyEmote {
     url: string
     /** 尺寸：1=小 2=大 */
     size?: number
+    /** 实际接口尺寸在 meta.size */
+    meta?: ReplyEmoteMeta
     /** 表情名（部分接口返回） */
     text?: string
     width?: number
     height?: number
+}
+
+export interface ReplyEmoteMeta {
+    size?: number
 }

@@ -9,7 +9,7 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
  */
-import { ReplyItem } from './../../model/response/ReplyResponse';
+import { ReplyItem, ReplyPicture } from './../../model/response/ReplyResponse';
 import { ResUtils } from './../../utils/ResUtils';
 import { StringUtil } from './../../utils/StringUtil';
 import { LoginHelper } from './../../utils/LoginHelper';
@@ -31,6 +31,39 @@ export struct ReplyItemView {
   private onShare: (item: ReplyItem) => void = () => {}
   /** 删除自己的评论（仅本人评论的长按菜单中显示） */
   private onDelete: (item: ReplyItem) => void = () => {}
+
+  private hasPictures(): boolean {
+    return (this.item.content.pictures != null && this.item.content.pictures.length > 0)
+      || this.item.content.picture != null;
+  }
+
+  private pictureHeight(pic: ReplyPicture): number {
+    let w: number = pic.img_width ?? 0;
+    let h: number = pic.img_height ?? 0;
+    if (w <= 0 || h <= 0) {
+      return 96;
+    }
+    let v: number = 96 * h / w;
+    return Math.max(72, Math.min(160, v));
+  }
+
+  @Builder
+  private PictureList(pics: ReplyPicture[]) {
+    Flex({ wrap: FlexWrap.Wrap }) {
+      ForEach(pics, (pic: ReplyPicture, index: number) => {
+        if (pic.img_src != null && pic.img_src.length > 0) {
+          Image(pic.img_src)
+            .width(96)
+            .height(this.pictureHeight(pic))
+            .borderRadius(6)
+            .objectFit(ImageFit.Cover)
+            .margin({ right: 6, bottom: 6 })
+        }
+      }, (pic: ReplyPicture, index: number) => (pic.img_src ?? '') + '_' + index)
+    }
+    .width('100%')
+    .margin({ top: 4, bottom: 12 })
+  }
 
   build() {
     Row() {
@@ -76,14 +109,21 @@ export struct ReplyItemView {
         }.width('100%')
         .justifyContent(FlexAlign.Start)
 
-        ReplyTextView({
-          message: this.item.content.message,
-          emote: this.item.content.emote,
-          fontSize: 16,
-          fontColor: theme.textPrimary,
-          maxLines: this.item.content.max_line
-        })
-          .margin({ top: 12, bottom: 12 })
+        if (!(this.hasPictures() && this.item.content.message === '[图片]')) {
+          ReplyTextView({
+            message: this.item.content.message,
+            emote: this.item.content.emote,
+            fontSize: 16,
+            fontColor: theme.textPrimary,
+            maxLines: this.item.content.max_line
+          })
+            .margin({ top: 12, bottom: 12 })
+        }
+        if (this.hasPictures()) {
+          this.PictureList(this.item.content.pictures != null && this.item.content.pictures.length > 0
+            ? this.item.content.pictures
+            : [this.item.content.picture as ReplyPicture])
+        }
 
         Row() {
           Row() {
