@@ -13,10 +13,11 @@
 import { theme } from '../theme/ThemeManager';
 
 export class SpatialLayout {
+  static readonly TITLE_BAR_HEIGHT: number = 48;
   static readonly TAB_BAR_INSET: number = 88;
   static readonly TAB_BAR_BOTTOM_MARGIN: number = 12;
   static readonly QUICK_ACTION_GAP: number = 16;
-  static USE_EDGE_TO_EDGE_TITLE: boolean = true;
+  static USE_EDGE_TO_EDGE_TITLE: boolean = false;
 
   static tabBarMask(): string {
     const bg: string = theme.pageBg;

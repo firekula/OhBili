@@ -11,7 +11,7 @@
  */
 
 import { SettingRow } from '@ohos/common';
-import { OhNavBar } from '@ohos/common'
+import { OhPageTitle, SpatialLayout } from '@ohos/common'
 import { theme } from '@ohos/common'
 
 
@@ -21,23 +21,42 @@ struct About {
 
   @StorageLink("appVersionName") appVersionName: string = "";
   @StorageLink("appVendor") appVendor: string = "";
+  private pageNavStack: NavPathStack = new NavPathStack();
 
   build() {
-    Column() {
-      OhNavBar({ title: '关于' })
-      Scroll() {
-        Column() {
-          this.LogoAndVersionComponent()
-          this.AppInfoComponent()
-          this.CopyrightComponent()
-          this.DonateComponent()
-        }.width('100%').padding({ left: 15, right: 15 })
-      }
-      .edgeEffect(EdgeEffect.Spring)
-      .width('100%')
-      .layoutWeight(1)
-    }.width('100%').height('100%')
-    .backgroundColor(theme.pageBg)
+    Navigation(this.pageNavStack) {
+      Column() {
+        Scroll() {
+          Column() {
+            this.LogoAndVersionComponent()
+            this.AppInfoComponent()
+            this.CopyrightComponent()
+            this.DonateComponent()
+          }.width('100%').padding({ left: 15, right: 15 })
+        }
+        .edgeEffect(EdgeEffect.Spring)
+        .width('100%')
+        .height('100%')
+      }.width('100%').height('100%')
+      .backgroundColor(theme.pageBg)
+    }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(false)
+    .hideToolBar(true)
+    .hideBackButton(true)
+    .title({ builder: this.NavTitleBar, height: SpatialLayout.TITLE_BAR_HEIGHT }, { barStyle: BarStyle.STANDARD })
+    .expandSafeArea([], [])
+    .ignoreLayoutSafeArea(
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaType.SYSTEM] : [],
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaEdge.TOP] : [])
+    .background(SpatialLayout.titleFallback(false))
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  NavTitleBar() {
+    OhPageTitle({ title: '关于' })
   }
 
   @Builder LogoAndVersionComponent() {
