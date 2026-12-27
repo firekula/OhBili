@@ -396,6 +396,17 @@ Spike 结论决定：HdsTabs 是否保留 / 顶栏层是否继续。失败时按
 9. **状态栏材质铺满的稳定性**：首选 `ignoreLayoutSafeArea` + 状态栏高度状态；需重点验证旋转/分屏/折叠屏/全屏视频切换。失败时回退实底带，不阻塞底栏交付。
 10. **History 右槽回归**：`OhNavBar` 新增右槽后需回归所有无右槽页面（间距/标题居中/返回），确认默认空槽不改变现有布局。
 
+## 2026-12-27 视觉修正（实机反馈）
+
+实机显示 STANDARD 平铺标题栏没有内容从下方滚过，系统材质只形成一条比状态栏更亮的玻璃带；材质边缘高光/阴影让顶栏看起来"浮"在页面上。`OhNavBar` 返回图标是固定 `#212121` PNG，在深色材质上几乎不可见。
+
+最终修正：
+
+- 标题栏不再使用 `systemMaterial`；`OhPageTitle` 回退为实底 `OhNavBar`（surface/pageBg，与状态栏连续），底栏、弹窗、菜单继续使用沉浸光感。
+- `SpatialMaterial.titleBar()` 保留给未来 STACK/全屏标题栏方案，当前未使用。
+- 新增 `ic_page_back_light.png`（白色），`OhNavBar`/`SearchBar`/`TopSearch` 按 `theme.isDark` 在白色与深色图标间切换；`theme` 新增 `@Trace isDark` 保证深浅切换响应。
+- 验证：深色顶栏 `#1E1E1E`、状态栏同色，返回图标白色可见；浅色顶栏 `#FFFFFF`、返回图标深色可见；Moments 页面底色顶栏连续无色带。
+
 ## 关键文件清单
 
 - common
