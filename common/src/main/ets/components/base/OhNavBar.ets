@@ -16,12 +16,17 @@ import { theme } from '../../theme/ThemeManager';
 export struct OhNavBar {
   private isTitleCenter = false;
   private isBack = true;
-  private title: string;
+  private title: string = '';
   /** 背景色，未传时用主题 surface（渲染期取值，切皮肤即时变色） */
   private bgColor?: ResourceColor;
   /** 一级页使用页面底色作背景（渲染期读主题，切皮肤/深浅即时变色） */
   private usePageBg?: boolean;
   private shadowRadius: number = 0;
+  private transparent: boolean = false;
+  private rightText?: string;
+  private rightColor?: ResourceColor;
+  private showRight?: boolean;
+  private onRightClick?: () => void;
   build() {
     Stack() {
       Row() {
@@ -42,6 +47,17 @@ export struct OhNavBar {
             .padding({ left: 12, right: 12 })
         }
         Blank()
+        if (this.showRight !== false && this.rightText !== undefined && this.rightText !== '') {
+          Text(this.rightText)
+            .fontSize(14)
+            .fontColor(this.rightColor ?? theme.textPrimary)
+            .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+            .onClick(() => {
+              if (this.onRightClick !== undefined) {
+                this.onRightClick();
+              }
+            })
+        }
       }.width('100%').height('100%')
       if (this.isTitleCenter) {
         Row() {
@@ -54,8 +70,9 @@ export struct OhNavBar {
         }.width('100%').height('100%')
       }
     }.width('100%').height(48)
-    .border({width: {bottom: 0.5}, color: theme.border})
-    .background(this.usePageBg === true ? theme.pageBg : (this.bgColor ?? theme.surface))
-    .shadow({radius: this.shadowRadius, color: theme.mask})
+    .border({width: {bottom: this.transparent ? 0 : 0.5}, color: this.transparent ? Color.Transparent : theme.border})
+    .background(this.transparent ? Color.Transparent :
+      (this.usePageBg === true ? theme.pageBg : (this.bgColor ?? theme.surface)))
+    .shadow({radius: this.transparent ? 0 : this.shadowRadius, color: theme.mask})
   }
 }

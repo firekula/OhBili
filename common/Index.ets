@@ -96,6 +96,7 @@ export { TaskManager } from './src/main/ets/network/TaskManager'
 export { DownloadManager } from './src/main/ets/utils/DownloadManager'
 
 export { OhNavBar } from './src/main/ets/components/base/OhNavBar'
+export { OhPageTitle } from './src/main/ets/components/base/OhPageTitle'
 export { SlideTabBar } from './src/main/ets/components/base/SlideTabBar'
 export { SettingRow } from './src/main/ets/components/base/SettingRow'
 export { SettingSwitchItem } from './src/main/ets/components/base/SettingSwitchItem'
