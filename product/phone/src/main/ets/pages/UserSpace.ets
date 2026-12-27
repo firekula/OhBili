@@ -38,6 +38,7 @@ struct UserSpace {
   private scroller: Scroller = new Scroller();
   @State state: LoadState = LoadState.Loading;
   @State profile: SpaceUserProfile | null = null;
+  @State navTitleText: string = '用户空间';
   /** 投稿首屏是否加载失败（资料头仍可展示） */
   @State arcFailed: boolean = false;
   /** 投稿自动重试进行中（首屏/刷新失败后的退避重试窗口） */
@@ -353,7 +354,7 @@ struct UserSpace {
 
   @Builder
   NavTitleBar() {
-    OhPageTitle({ title: this.navTitle(), isBack: true })
+    OhPageTitle({ title: this.navTitleText, isBack: true })
   }
 
   /**
@@ -511,6 +512,7 @@ struct UserSpace {
       arcResult = new SpaceArcResult(false, false);
     }
     this.profile = profile;
+    this.navTitleText = profile == null || profile.name == null || profile.name === '' ? '用户空间' : profile.name;
     this.hasMore = arcResult.hasMore;
     if (profile == null && !arcResult.success) {
       // 用户不存在/请求失败：错误态
