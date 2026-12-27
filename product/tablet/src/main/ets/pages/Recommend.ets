@@ -14,7 +14,7 @@ import { ApiManager } from '@ohos/common'
 import { RecommendItem, BaseVideo } from '@ohos/common';
 import { DataSourceManager } from '@ohos/common';
 import { RecommendItemView } from '@ohos/common';
-import { StringUtil } from '@ohos/common';
+import { SpatialLayout, StringUtil } from '@ohos/common';
 import { PullToRefresh } from '@ohos/pulltorefresh';
 import promptAction from '@ohos.promptAction';
 
@@ -198,6 +198,7 @@ export struct RecommendView {
     .padding({ top: 18, left: 18, right: 18 })
     .edgeEffect(EdgeEffect.None)
     .scrollBar(BarState.Off)
+    .contentEndOffset(SpatialLayout.TAB_BAR_INSET)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getRecommendSource().totalCount() - 1)

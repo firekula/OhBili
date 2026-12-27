@@ -10,7 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-import { OhNavBar } from '@ohos/common'
+import { OhPageTitle, SpatialLayout } from '@ohos/common'
 import fs from '@ohos.file.fs';
 import router from '@ohos.router';
 import { StringUtil } from '@ohos/common';
@@ -35,9 +35,11 @@ struct Feedback {
     });
   }
 
+  private pageNavStack: NavPathStack = new NavPathStack();
+
   build() {
-    Column() {
-      OhNavBar({ title: '反馈' })
+    Navigation(this.pageNavStack) {
+      Column() {
       Scroll() {
         Column() {
           Text("为了能更快的定位问题，我们需要您完成以下操作：\n\n")
@@ -84,6 +86,25 @@ struct Feedback {
       .align(Alignment.Top)
       .edgeEffect(EdgeEffect.Fade)
     }.width('100%').height('100%')
+    .backgroundColor($r('app.color.page_bg'))
+    }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(false)
+    .hideToolBar(true)
+    .hideBackButton(true)
+    .title({ builder: this.NavTitleBar, height: SpatialLayout.TITLE_BAR_HEIGHT }, { barStyle: BarStyle.STANDARD })
+    .expandSafeArea([], [])
+    .ignoreLayoutSafeArea(
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaType.SYSTEM] : [],
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaEdge.TOP] : [])
+    .background(SpatialLayout.titleFallback(false))
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  NavTitleBar() {
+    OhPageTitle({ title: '反馈' })
   }
 }
 

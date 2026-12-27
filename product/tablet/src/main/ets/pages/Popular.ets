@@ -13,7 +13,7 @@
 import { ApiManager } from '@ohos/common';
 import { PopularItem } from '@ohos/common';
 import { DataSourceManager } from '@ohos/common';
-import { PopularItemView } from '@ohos/common';
+import { PopularItemView, SpatialLayout } from '@ohos/common';
 import { PullToRefresh } from '@ohos/pulltorefresh';
 
 @Component
@@ -93,6 +93,7 @@ export struct PopularView {
     //.divider({ strokeWidth: 1, color: $r('app.color.divider') })
     .edgeEffect(EdgeEffect.None)
     .scrollBar(BarState.Off)
+    .contentEndOffset(SpatialLayout.TAB_BAR_INSET)
     .onScrollIndex((start, end) => {
       onListStatus(start == 0,
         end == DataSourceManager.getPopularSource().totalCount() - 1)

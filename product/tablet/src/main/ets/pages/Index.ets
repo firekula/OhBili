@@ -12,14 +12,15 @@
 
 import { HomeView } from './Home';
 import { MineView } from './Mine';
-import { WindowManager, theme } from '@ohos/common';
+import { SpatialLayout, SpatialMaterial, WindowManager, theme } from '@ohos/common';
 import { ThemeUtil } from '@ohos/common';
 import { MomentsView } from './Moments';
+import { HdsTabs, HdsTabsController } from '@kit.UIDesignKit';
 
 @Entry
 @Component
 struct Index {
-  private tabsController: TabsController = new TabsController()
+  private tabsController: HdsTabsController = new HdsTabsController()
   @State currentIndex: number = 0;
   @StorageLink("isShowPage") isShowPage: boolean = true;
 
@@ -37,8 +38,6 @@ struct Index {
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
-    .backgroundColor($r('app.color.page_bg'))
-    .border({width: {top: 0.5}, color: $r('app.color.border')})
   }
 
   onPageShow() {
@@ -51,7 +50,8 @@ struct Index {
   }
 
   build() {
-    Tabs({ barPosition: BarPosition.End, controller: this.tabsController }) {
+    Column() {
+    HdsTabs({ barPosition: BarPosition.End, controller: this.tabsController }) {
       TabContent() {
         HomeView()
       }
@@ -71,10 +71,24 @@ struct Index {
         MineView()
       }
       .tabBar(this.TabBuilder($r('app.string.mine'), 2, $r('app.media.ic_tab_bar_mine')))
-    }.scrollable(false).barWidth('320')
+    }.scrollable(false)
     .barMode(BarMode.Fixed)
+    .barOverlap(true)
+    .vertical(false)
+    .barPosition(BarPosition.End)
+    .barFloatingStyle({
+      adaptToHandedness: true,
+      barBottomMargin: SpatialLayout.TAB_BAR_BOTTOM_MARGIN,
+      gradientMask: { maskColor: SpatialLayout.tabBarMask(), maskHeight: SpatialLayout.TAB_BAR_INSET },
+      systemMaterialEffect: SpatialMaterial.isSupported() ? SpatialMaterial.hdsTabBarEffect() : undefined
+    })
     .onChange((index) => {
       this.currentIndex = index
     })
+    .width('100%')
+    .height('100%')
+    }
+    .width('100%')
+    .height('100%')
   }
 }

@@ -13,7 +13,7 @@
 import { SettingSwitchItem } from '@ohos/common';
 import { SettingTextItem } from '@ohos/common';
 import { DANMAKU_COLOR_OPTIONS } from '@ohos/common';
-import { OhNavBar } from '@ohos/common'
+import { OhPageTitle, SpatialLayout } from '@ohos/common'
 
 @Entry
 @Component
@@ -41,22 +41,42 @@ struct Setting {
   private videoQualityArr: string[] = ['4K超清', '1080P高码率', '1080P', '720P', '480P', '360P']
   private playSpeedArr: string[] = ['2.0X', '1.5X', '1.25X', '1.0X', '0.75X', '0.5X']
 
+  private pageNavStack: NavPathStack = new NavPathStack();
+
   build() {
-    Column() {
-      OhNavBar({ title: '设置' })
-      Scroll() {
-        Column() {
-          this.BaseSettingComponent()
-          this.DanmuSettingComponent()
-          this.VideoSettingComponent()
-        }.width('100%').height('100%')
-        .padding({ left: 15, right: 15 })
-      }
-      .edgeEffect(EdgeEffect.Spring)
-      .width('100%')
-      .layoutWeight(1)
-    }.width('100%').height('100%')
-    .backgroundColor($r('app.color.page_bg'))
+    Navigation(this.pageNavStack) {
+      Column() {
+        Scroll() {
+          Column() {
+            this.BaseSettingComponent()
+            this.DanmuSettingComponent()
+            this.VideoSettingComponent()
+          }.width('100%').height('100%')
+          .padding({ left: 15, right: 15 })
+        }
+        .edgeEffect(EdgeEffect.Spring)
+        .width('100%')
+        .layoutWeight(1)
+      }.width('100%').height('100%')
+      .backgroundColor($r('app.color.page_bg'))
+    }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(false)
+    .hideToolBar(true)
+    .hideBackButton(true)
+    .title({ builder: this.NavTitleBar, height: SpatialLayout.TITLE_BAR_HEIGHT }, { barStyle: BarStyle.STANDARD })
+    .expandSafeArea([], [])
+    .ignoreLayoutSafeArea(
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaType.SYSTEM] : [],
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaEdge.TOP] : [])
+    .background(SpatialLayout.titleFallback(false))
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  NavTitleBar() {
+    OhPageTitle({ title: '设置' })
   }
 
   @Builder BaseSettingComponent() {
