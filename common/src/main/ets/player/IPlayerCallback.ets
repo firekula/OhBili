@@ -39,3 +39,22 @@ export enum BufferingKind {
 export interface OnBufferingUpdateCallback {
     onBufferingUpdate(kind: BufferingKind, value: number): void;
 }
+
+/** OnBufferingUpdateCallback 的标准实现：以箭头函数承载处理逻辑，注册处构造使用（避免对象字面量回调静态检查告警） */
+export class BufferingUpdateCallback implements OnBufferingUpdateCallback {
+    private handler: (kind: BufferingKind, value: number) => void;
+
+    constructor(handler: (kind: BufferingKind, value: number) => void) {
+        this.handler = handler;
+    }
+
+    onBufferingUpdate(kind: BufferingKind, value: number): void {
+        this.handler(kind, value);
+    }
+}
+
+/** 未注册回调时的占位实现（字段初始化用，行为为空） */
+export class NoopBufferingCallback implements OnBufferingUpdateCallback {
+    onBufferingUpdate(kind: BufferingKind, value: number): void {
+    }
+}

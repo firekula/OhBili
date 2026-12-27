@@ -21,7 +21,7 @@ import { IPlayer } from '../../player/IPlayer';
 import { AvPlayer } from '../../player/AvPlayer';
 import { IjkPlayer } from '../../player/IjkPlayer';
 import { IPlayStatus } from '../../player/IPlayStatus';
-import { BufferingKind } from '../../player/IPlayerCallback';
+import { BufferingKind, BufferingUpdateCallback } from '../../player/IPlayerCallback';
 import { LocalDashServer } from '../../player/LocalDashServer';
 import { DashMpdBuilder, DashMpdOptions } from '../../player/DashMpdBuilder';
 import { media } from '@kit.MediaKit';
@@ -2319,8 +2319,8 @@ export struct PlayerView {
         }
       }
     });
-    this.player.setOnBufferingUpdateCallback({
-      onBufferingUpdate(kind: BufferingKind, value: number) {
+    this.player.setOnBufferingUpdateCallback(new BufferingUpdateCallback(
+      (kind: BufferingKind, value: number) => {
         if (thisClass.mDestroyed) {
           return;
         }
@@ -2338,8 +2338,7 @@ export struct PlayerView {
             thisClass.mBufferPercent = Math.min(100, pct);
           }
         }
-      }
-    });
+      }));
     this.player.setOnStateChangeCallback({
       OnStateChange(status: IPlayStatus) {
         if (thisClass.mDestroyed) {
