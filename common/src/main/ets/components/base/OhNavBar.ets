@@ -31,7 +31,7 @@ export struct OhNavBar {
     Stack() {
       Row() {
         if (this.isBack) {
-          Image($r('app.media.ic_page_back'))
+          Image(theme.isDark ? $r('app.media.ic_page_back_light') : $r('app.media.ic_page_back'))
             .width(42).height(42)
             .margin({left: 16})
             .objectFit(ImageFit.Contain).padding(12)

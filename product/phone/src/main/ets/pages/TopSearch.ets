@@ -23,7 +23,7 @@ struct TopSearchPage {
   build() {
     Column() {
       Row() {
-        Image($r('app.media.ic_page_back'))
+        Image(theme.isDark ? $r('app.media.ic_page_back_light') : $r('app.media.ic_page_back'))
           .objectFit(ImageFit.Auto)
           .width(18)
           .height(18)

@@ -21,6 +21,7 @@ import { SkinStore } from './SkinStore';
 /** 运行时主题色板：@Trace 字段级响应，皮肤/深浅变化时由 ThemeManager.reResolve 就地重写 */
 @ObservedV2
 export class ThemePalette {
+  @Trace public isDark: boolean = false;
   @Trace public pageBg: string = '';
   @Trace public surface: string = '';
   @Trace public surfaceSoft: string = '';
@@ -138,7 +139,9 @@ export class ThemeManager {
     if (def == null) {
       return;
     }
-    const v: SkinValues = ThemeManager.isDarkMode(darkFromConfig) ? def.dark : def.light;
+    const dark: boolean = ThemeManager.isDarkMode(darkFromConfig);
+    const v: SkinValues = dark ? def.dark : def.light;
+    theme.isDark = dark;
     theme.pageBg = v.pageBg;
     theme.surface = v.surface;
     theme.surfaceSoft = v.surfaceSoft;

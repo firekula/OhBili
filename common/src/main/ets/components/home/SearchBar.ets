@@ -78,7 +78,7 @@ export struct SearchBar {
 
   build() {
     Row() {
-      Image($r('app.media.ic_page_back'))
+      Image(theme.isDark ? $r('app.media.ic_page_back_light') : $r('app.media.ic_page_back'))
         .width(48)
         .height(48)
         .onClick(() => {
