@@ -54,6 +54,7 @@ import { ApiManager, PlayUrlRequestResult } from '../../network/ApiManager';
 import { PlayUrl, PlayUrlResponse, BiliDash } from '../../model/response/PlayUrlResponse';
 import { ApiResponse } from '../../model/response/Response';
 import { VideoPartsResponse } from '../../model/response/VideoPartsResponse';
+import { SubtitleItem, SubtitleCue } from '../../model/response/PlayerV2Response';
 import { ApiConstants } from '../../network/ApiConstants';
 import { StringUtil } from '../../utils/StringUtil';
 import { ResUtils, DANMAKU_COLOR_OPTIONS } from '../../utils/ResUtils';
@@ -65,6 +66,11 @@ import { PlayMode, playModeLabel } from '../../playlist/PlaylistTypes';
 
 let PROGRESS_MAX_VALUE: number = 100;
 let DANMAKU_TIME: number = 360000;
+/** 字幕语言偏好「未设置」哨兵：@StorageLink 初始化时若 AppStorage 无该键，
+ * 会以本地默认值建键，用哨兵区分「用户从未选择」与「用户已关闭（''）」 */
+const SUBTITLE_LANG_UNSET: string = '@unset';
+/** 字幕 ticker 间隔（ms）：按 250ms 对齐播放进度刷新浮层文本 */
+const SUBTITLE_TICKER_INTERVAL: number = 250;
 /** 竖向滑动调节亮度/音量的满程距离（vp）：滑动该距离对应 0-100% */
 let GESTURE_VPAN_RANGE: number = 350;
 /** 阴影渲染样式值：同库内 IDisplayer.DANMAKU_STYLE_SHADOW=1（未从 @ohos/danmakuflamemaster index 导出） */
@@ -207,6 +213,21 @@ export struct PlayerView {
   @State mBufferPercent: number = 0;
   /** 起播超过 5s 未就绪（loading 遮罩追加"网络较慢"提示） */
   @State mLoadSlow: boolean = false;
+  /** 字幕语言（AppStorage 全局记忆：''=关闭，值=lan；未选择过为 SUBTITLE_LANG_UNSET） */
+  @StorageLink('ohBiliSubtitleLang') @Watch('onSubtitleLangChanged') mSubtitleLang: string =
+    SUBTITLE_LANG_UNSET;
+  /** 当前视频字幕选项（字幕选择面板数据源） */
+  @State mSubtitleOptions: SubtitleItem[] = [];
+  /** 当前渲染的字幕文本（''=不显示浮层） */
+  @State mSubtitleText: string = '';
+  /** 已加载字幕句（按 from 升序） */
+  private mSubtitleCues: SubtitleCue[] = [];
+  /** 字幕列表已加载/在途的 cid（去重：换清晰度/回退重试不重复拉取；0=未加载） */
+  private mSubtitleCid: number = 0;
+  /** 当前实际渲染字幕的 lan（异步回包防串台：记忆语言缺失时会回退中文字幕） */
+  private mSubtitleActiveLan: string = '';
+  /** 字幕 ticker 定时器 id（-1 无） */
+  private mSubtitleTicker: number = -1;
   @State replayVisible: boolean = false;
   /** 播完端屏相关推荐（当前视频 bvid 的相关源，已过滤内部占位项） */
   @State private mReplayRelated: BaseVideo[] = [];
@@ -446,6 +467,7 @@ export struct PlayerView {
     }
     this.clearCtlHideTimer();
     this.clearLoadWatchdog();
+    this.resetSubtitleState();
     if (this.mWindow != null) {
       this.mWindow.off('windowSizeChange', this.mSizeCb);
       this.mWindow = null;
@@ -921,6 +943,25 @@ export struct PlayerView {
       }.width('100%')
       .height('100%')
 
+      if (this.mSubtitleText !== '') {
+        // 字幕浮层：Column 满高 + Blank 底对齐（避免 position 计算受父 Stack 居中对齐影响），
+        // 底边距随控制栏显隐让位；hitTestBehavior None 不拦截手势
+        Column() {
+          Blank()
+          Text(this.mSubtitleText)
+            .fontSize(this.mIsFullScreen ? 18 : 15)
+            .fontColor('#FFFFFF')
+            .textShadow({ radius: 3, color: '#CC000000', offsetX: 0, offsetY: 1 })
+            .maxLines(2)
+            .textAlign(TextAlign.Center)
+            .width('90%')
+            .margin({ bottom: this.mIsShowCtl ? 104 : 36 })
+        }
+        .width('100%')
+        .height('100%')
+        .hitTestBehavior(HitTestMode.None)
+      }
+
       PlayerControlView({
         player: this.player,
         mDanmakuModel: this.mDanmakuModel,
@@ -940,6 +981,8 @@ export struct PlayerView {
         mCurrentQn: $mCurrentQn,
         mIsVip: this.mIsVip,
         mSpeed: $mSpeed,
+        mSubtitleOptions: $mSubtitleOptions,
+        mSubtitleLang: $mSubtitleLang,
         cutoutSidePad: this.mCutoutSidePad,
         cutoutTopPad: this.mCutoutTopPad,
         onRequestDanmakuInput: (): void => {
@@ -972,6 +1015,9 @@ export struct PlayerView {
         },
         onDanmakuSettingsChanged: (): void => {
           this.onDanmakuSettingsChanged();
+        },
+        onSwitchSubtitle: (lan: string): void => {
+          this.setSubtitleLang(lan);
         },
         onUserSeekOverride: (): void => {
           this.mDanmakuResumeAtMs = -1;
@@ -1585,6 +1631,9 @@ export struct PlayerView {
     this.mAcceptQuality = [];
     this.mAcceptDesc = [];
     this.mCurrentQn = 0;
+    // 切歌：清空上一个视频的字幕选项/句/浮层并停 ticker，防止字幕串台；
+    // 记忆的字幕语言偏好保留（新视频缺该语言时由选择逻辑回退中文字幕）
+    this.resetSubtitleState();
     // 媒体播控中心元数据随切歌更新（标题/assetId 指向新视频；会话未建时由 PLAY 分支建会话时兜底）
     this.updateAVSessionMetadata();
     if (this.mDashSid != '') {
@@ -2282,7 +2331,203 @@ export struct PlayerView {
     });
   }
 
+  /**
+   * 字幕状态清理（切歌/释放）：停 ticker 并清空选项/句/浮层与异步防串台标记。
+   * 不改动 AppStorage 中的字幕语言偏好（跨视频记忆由选择逻辑自行回退）。
+   */
+  private resetSubtitleState(): void {
+    this.stopSubtitleTicker();
+    this.mSubtitleCid = 0;
+    this.mSubtitleActiveLan = '';
+    this.mSubtitleCues = [];
+    this.mSubtitleOptions = [];
+    this.mSubtitleText = '';
+  }
+
+  private stopSubtitleTicker(): void {
+    if (this.mSubtitleTicker >= 0) {
+      clearInterval(this.mSubtitleTicker);
+      this.mSubtitleTicker = -1;
+    }
+  }
+
+  /** 启动字幕 ticker：250ms 读取播放进度，命中句更新浮层文本、未命中清空；非播放中不更新 */
+  private startSubtitleTicker(): void {
+    if (this.mSubtitleTicker >= 0) {
+      return;
+    }
+    this.mSubtitleTicker = setInterval(() => {
+      if (this.mDestroyed) {
+        this.stopSubtitleTicker();
+        return;
+      }
+      if (this.mState != IPlayStatus.PLAY) {
+        return;
+      }
+      let t: number = this.player.getCurrentTime() / 1000;
+      if (t < 0) {
+        t = 0;
+      }
+      let text: string = this.findSubtitleTextAt(t);
+      if (text !== this.mSubtitleText) {
+        this.mSubtitleText = text;
+      }
+    }, SUBTITLE_TICKER_INTERVAL);
+  }
+
+  /** 查找 [from, to) 覆盖播放秒 t 的字幕句文本（cues 按 from 升序，未命中返回 ''） */
+  private findSubtitleTextAt(t: number): string {
+    let cues: SubtitleCue[] = this.mSubtitleCues;
+    for (let i = 0; i < cues.length; i++) {
+      let cue: SubtitleCue = cues[i];
+      if (cue.from > t) {
+        // 升序排列：后续句开始时间更晚，均不会命中
+        break;
+      }
+      if (t < cue.to) {
+        return cue.content;
+      }
+    }
+    return '';
+  }
+
+  /**
+   * 字幕列表加载：仅普通视频（非本地/非番剧）且 cid>0；
+   * mSubtitleCid 按 cid 去重（清晰度切换/看门狗回退/页面回显等重复 initPlay 不重复拉取）。
+   * 首次进入（无语言偏好）自动开启最佳中文字幕并写入记忆键；用户关闭（''）则保持关闭。
+   */
+  private loadSubtitles(cid: number): void {
+    if (this.mDestroyed || this.localPath != '' || this.epId > 0 || cid <= 0) {
+      return;
+    }
+    if (this.mSubtitleCid === cid) {
+      return;
+    }
+    this.mSubtitleCid = cid;
+    BLog.i('BiliPlayer loadSubtitles bvid:' + this.bvid + ', cid:' + cid);
+    ApiManager.getInstance().requestPlayerSubtitles(this.bvid, cid).then((items: SubtitleItem[]) => {
+      if (this.mDestroyed || this.mSubtitleCid !== cid) {
+        return;
+      }
+      this.mSubtitleOptions = items;
+      if (!AppStorage.has('ohBiliSubtitleLang') || this.mSubtitleLang === SUBTITLE_LANG_UNSET) {
+        // 首次进入（无键；@StorageLink 会以哨兵默认值建键）：自动开启最佳中文字幕
+        this.autoSelectChineseSubtitle();
+        return;
+      }
+      this.applySubtitleSelection();
+    }).catch((err: BusinessError) => {
+      BLog.w('BiliPlayer loadSubtitles failed: ' + JSON.stringify(err));
+    });
+  }
+
+  /** 首次进入自动选择最佳中文字幕并写入记忆键（写入触发 @Watch 统一走选择/加载链路）；无中文字幕不写键 */
+  private autoSelectChineseSubtitle(): void {
+    let best: SubtitleItem | null = this.pickBestChineseSubtitle(this.mSubtitleOptions);
+    if (best == null) {
+      this.mSubtitleActiveLan = '';
+      this.mSubtitleCues = [];
+      this.mSubtitleText = '';
+      return;
+    }
+    let lan: string = best.lan ?? '';
+    if (lan === '') {
+      return;
+    }
+    BLog.i('BiliPlayer auto select subtitle lan:' + lan);
+    AppStorage.setOrCreate('ohBiliSubtitleLang', lan);
+  }
+
+  /** 语言变化（@Watch）/列表到达：清空旧句后重新选择并下载字幕句 */
+  private applySubtitleSelection(): void {
+    this.stopSubtitleTicker();
+    this.mSubtitleCues = [];
+    this.mSubtitleText = '';
+    this.mSubtitleActiveLan = '';
+    if (this.mSubtitleLang === '' || this.mSubtitleLang === SUBTITLE_LANG_UNSET) {
+      return;
+    }
+    let matched: SubtitleItem | null = this.findSubtitleByLan(this.mSubtitleLang);
+    if (matched == null) {
+      // 记忆语言在本视频不存在：回退最佳中文字幕渲染，但不覆盖已持久化的偏好
+      matched = this.pickBestChineseSubtitle(this.mSubtitleOptions);
+      if (matched == null) {
+        return;
+      }
+    }
+    let lan: string = matched.lan ?? '';
+    let url: string = matched.subtitle_url ?? '';
+    if (lan === '' || url === '') {
+      return;
+    }
+    this.mSubtitleActiveLan = lan;
+    let cid: number = this.mSubtitleCid;
+    ApiManager.getInstance().requestSubtitleCues(url).then((cues: SubtitleCue[]) => {
+      if (this.mDestroyed || this.mSubtitleCid !== cid || this.mSubtitleActiveLan !== lan) {
+        return;
+      }
+      this.mSubtitleCues = cues;
+      if (cues.length > 0) {
+        this.startSubtitleTicker();
+      }
+    }).catch((err: BusinessError) => {
+      BLog.w('BiliPlayer requestSubtitleCues failed: ' + JSON.stringify(err));
+    });
+  }
+
+  /** 字幕语言 @Watch：重新选择并下载字幕句 */
+  private onSubtitleLangChanged(): void {
+    this.applySubtitleSelection();
+  }
+
+  /** 字幕语言切换（选择面板回调）：写入 AppStorage 记忆键（写入即触发 @Watch 重载） */
+  private setSubtitleLang(lan: string): void {
+    AppStorage.setOrCreate('ohBiliSubtitleLang', lan);
+  }
+
+  private findSubtitleByLan(lan: string): SubtitleItem | null {
+    for (let i = 0; i < this.mSubtitleOptions.length; i++) {
+      let item: SubtitleItem = this.mSubtitleOptions[i];
+      if ((item.lan ?? '') === lan) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 最佳中文字幕：lan 小写以 zh / ai-zh 开头；
+   * 优先级 ai_type===0 / type===0（CC 字幕） > 非 AI 字幕 > AI/未知，同级取列表首个。
+   */
+  private pickBestChineseSubtitle(items: SubtitleItem[]): SubtitleItem | null {
+    let best: SubtitleItem | null = null;
+    let bestRank: number = 99;
+    for (let i = 0; i < items.length; i++) {
+      let item: SubtitleItem = items[i];
+      let lan: string = (item.lan ?? '').toLowerCase();
+      if (!lan.startsWith('zh') && !lan.startsWith('ai-zh')) {
+        continue;
+      }
+      if (item.subtitle_url == null || item.subtitle_url === '') {
+        continue;
+      }
+      let rank: number = 2;
+      if (!lan.startsWith('ai-')) {
+        rank = 1;
+      }
+      if (item.ai_type === 0 || item.type === 0) {
+        rank = 0;
+      }
+      if (rank < bestRank) {
+        bestRank = rank;
+        best = item;
+      }
+    }
+    return best;
+  }
+
   private initPlay(url: string, strategy?: media.PlaybackStrategy) {
+    this.loadSubtitles(this.cid);
     let thisClass = this;
     // 起播看门狗：prepare 不回调/弱网停滞时 15s 内收敛到回退或重试，不再无限 loading
     this.startLoadWatchdog();
@@ -2732,6 +2977,13 @@ struct PlayerControlView {
   @StorageLink('ohBiliCodecPreference') mCodecPref: string = 'avc1';
   private mIsVip: boolean = false;
   @Link mSpeed: number;
+  /** 当前视频字幕选项（与 PlayerView 同源） */
+  @Link mSubtitleOptions: SubtitleItem[];
+  /** 字幕语言（''=关闭，值=lan） */
+  @Link mSubtitleLang: string;
+  /** 字幕语言切换（PlayerView 写入 AppStorage 记忆键并重载字幕句） */
+  onSwitchSubtitle: (lan: string) => void = (lan: string) => {
+  };
   /** 播放模式四档（与 PlayerView 同源 AppStorage 键，模式按钮图标/点选共用） */
   @StorageLink('ohBiliPlayMode') playMode: number = PlayMode.SEQUENCE;
   /** 三点菜单弹层 */
@@ -3437,6 +3689,8 @@ struct PlayerControlView {
             this.danmakuPane()
           } else if (this.mSheetMode === 'quality') {
             this.qualityPane()
+          } else if (this.mSheetMode === 'subtitle') {
+            this.subtitlePane()
           } else if (this.mSheetMode === 'codec') {
             this.codecPane()
           } else {
@@ -3461,6 +3715,9 @@ struct PlayerControlView {
     if (this.mSheetMode === 'quality') {
       return '清晰度选择';
     }
+    if (this.mSheetMode === 'subtitle') {
+      return '字幕选择';
+    }
     if (this.mSheetMode === 'codec') {
       return '解码偏好';
     }
@@ -3479,6 +3736,10 @@ struct PlayerControlView {
       })
       this.menuRow('清晰度选择', this.currentQualityDesc(), () => {
         this.mSheetMode = 'quality';
+        this.onCtlInteract();
+      })
+      this.menuRow('字幕选择', this.subtitleLabel(), () => {
+        this.mSheetMode = 'subtitle';
         this.onCtlInteract();
       })
       this.menuRow('播放速度', this.speedLabel(), () => {
@@ -3516,6 +3777,61 @@ struct PlayerControlView {
     .onClick(() => {
       onTap();
     })
+  }
+
+  /** 字幕选择面板：关闭 + 各语言选项（AI 字幕追加灰色 AI 角标），点选即切换并收起 */
+  @Builder
+  subtitlePane() {
+    Column() {
+      Row() {
+        Text('关闭')
+          .fontSize(15)
+          .fontColor(this.mSubtitleLang === '' ? theme.brandPrimary : theme.textPrimary)
+        Blank()
+        if (this.mSubtitleLang === '') {
+          Text('✓')
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(theme.brandPrimary)
+        }
+      }
+      .width('100%')
+      .height(46)
+      .onClick(() => {
+        this.mSheetVisible = false;
+        this.onSwitchSubtitle('');
+      })
+      ForEach(this.mSubtitleOptions, (item: SubtitleItem) => {
+        Row() {
+          Text(item.lan_doc ?? item.lan ?? '')
+            .fontSize(15)
+            .fontColor((item.lan ?? '') === this.mSubtitleLang ? theme.brandPrimary : theme.textPrimary)
+          if (this.isAiSubtitle(item)) {
+            Text('AI')
+              .fontSize(10)
+              .fontColor(theme.textTertiary)
+              .backgroundColor(theme.surfaceSoft)
+              .borderRadius(4)
+              .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+              .margin({ left: 8 })
+          }
+          Blank()
+          if ((item.lan ?? '') !== '' && (item.lan ?? '') === this.mSubtitleLang) {
+            Text('✓')
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(theme.brandPrimary)
+          }
+        }
+        .width('100%')
+        .height(46)
+        .onClick(() => {
+          this.mSheetVisible = false;
+          this.onSwitchSubtitle(item.lan ?? '');
+        })
+      }, (item: SubtitleItem) => 'subtitle_' + (item.lan ?? ''))
+    }
+    .width('100%')
   }
 
   @Builder
@@ -4051,6 +4367,30 @@ struct PlayerControlView {
     this.mCodecPref = pref;
     this.mSheetVisible = false;
     this.onCodecPreferenceChanged();
+  }
+
+  /** AI 字幕判定：lan 以 ai- 开头或 ai_type/type 标记为 AI */
+  private isAiSubtitle(item: SubtitleItem): boolean {
+    let lan: string = (item.lan ?? '').toLowerCase();
+    return lan.startsWith('ai-') || item.ai_type === 1 || item.type === 1;
+  }
+
+  /** 当前字幕语言（菜单行右侧值）：无选项提示暂无字幕，关闭/未匹配显示关闭 */
+  private subtitleLabel(): string {
+    if (this.mSubtitleOptions.length === 0) {
+      return '本视频暂无字幕';
+    }
+    if (this.mSubtitleLang === '') {
+      return '关闭';
+    }
+    for (let i = 0; i < this.mSubtitleOptions.length; i++) {
+      let item: SubtitleItem = this.mSubtitleOptions[i];
+      if ((item.lan ?? '') === this.mSubtitleLang) {
+        let doc: string = item.lan_doc ?? '';
+        return doc !== '' ? doc : (item.lan ?? '关闭');
+      }
+    }
+    return '关闭';
   }
 
   private speedOptions(): number[] {
