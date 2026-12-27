@@ -13,6 +13,7 @@
 import { ApiManager } from '../../network/ApiManager';
 import { StringUtil } from '../../utils/StringUtil';
 import { theme } from '../../theme/ThemeManager';
+import { SpatialMaterial } from '../../spatial/SpatialMaterial';
 import { FavFolder, FavFolderData } from '../../model/response/FavFolderResponse';
 import { PlayUrlResponse } from '../../model/response/PlayUrlResponse';
 
@@ -31,6 +32,7 @@ export struct FavFolderDialog {
   @State loading: boolean = true;
   @State loadFailed: boolean = false;
   private originalChecked: boolean[] = [];
+  private materialOn: boolean = SpatialMaterial.isSupported();
 
   aboutToAppear() {
     this.loadFolders();
@@ -131,7 +133,7 @@ export struct FavFolderDialog {
     }
     .width('92%')
     .borderRadius(16)
-    .backgroundColor(theme.surfaceElevated)
+    .backgroundColor(this.materialOn ? Color.Transparent : theme.surfaceElevated)
     .padding({ bottom: 8 })
   }
 
@@ -228,6 +230,7 @@ export struct QualitySelectDialog {
   @State descriptions: string[] = [];
   @State loading: boolean = true;
   @State loadFailed: boolean = false;
+  private materialOn: boolean = SpatialMaterial.isSupported();
 
   aboutToAppear() {
     this.loadQualities();
@@ -285,7 +288,7 @@ export struct QualitySelectDialog {
     }
     .width('100%')
     .borderRadius(12)
-    .backgroundColor(theme.surfaceElevated)
+    .backgroundColor(this.materialOn ? Color.Transparent : theme.surfaceElevated)
     .padding({ bottom: 16 })
   }
 

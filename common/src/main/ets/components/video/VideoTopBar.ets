@@ -24,6 +24,7 @@ import { FavFolderDialog, QualitySelectDialog } from './VideoDialogs';
 import { DataSourceManager } from './../../model/DataSourceManager';
 import { WatchLaterItem, WatchLaterResult } from './../../model/response/WatchLaterResponse';
 import { theme } from '../../theme/ThemeManager';
+import { SpatialMaterial } from '../../spatial/SpatialMaterial';
 
 /**
  * 视频页统一操作行（7 个图标按钮）：
@@ -275,7 +276,8 @@ export struct VideoTopBar {
         }
       }),
       autoCancel: true,
-      alignment: DialogAlignment.Bottom
+      alignment: DialogAlignment.Bottom,
+      systemMaterial: SpatialMaterial.dialog()
     });
     this.dialogController.open();
   }
@@ -312,7 +314,8 @@ export struct VideoTopBar {
         }
       }),
       autoCancel: true,
-      alignment: DialogAlignment.Bottom
+      alignment: DialogAlignment.Bottom,
+      systemMaterial: SpatialMaterial.dialog()
     });
     this.dialogController.open();
   }
@@ -398,7 +401,8 @@ export struct VideoTopBar {
         }
       }),
       autoCancel: true,
-      alignment: DialogAlignment.Bottom
+      alignment: DialogAlignment.Bottom,
+      systemMaterial: SpatialMaterial.dialog()
     });
     this.dialogController.open();
   }

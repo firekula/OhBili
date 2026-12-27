@@ -13,6 +13,7 @@
 import { ApiManager } from '../../network/ApiManager';
 import { NavHelper } from '../../utils/NavHelper';
 import { theme } from '../../theme/ThemeManager';
+import { SpatialMaterial } from '../../spatial/SpatialMaterial';
 
 /**
  * 投币弹窗：选择 1/2 枚硬币 + 可选"同时点赞"，确认后 coinVideo 提交；
@@ -28,6 +29,7 @@ export struct CoinDialog {
   @State multiply: number = 1;
   @State selectLike: boolean = true;
   @State sending: boolean = false;
+  private materialOn: boolean = SpatialMaterial.isSupported();
 
   build() {
     Column() {
@@ -85,7 +87,7 @@ export struct CoinDialog {
     }
     .width('92%')
     .borderRadius(16)
-    .backgroundColor(theme.surfaceElevated)
+    .backgroundColor(this.materialOn ? Color.Transparent : theme.surfaceElevated)
     .padding({ left: 16, right: 16, bottom: 8 })
   }
 
