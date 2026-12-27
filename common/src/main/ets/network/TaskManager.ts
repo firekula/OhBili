@@ -43,7 +43,7 @@ import { SpaceAccInfoResponse } from '../model/response/SpaceAccInfoResponse';
 import { SpaceArcSearchResponse } from '../model/response/SpaceArcSearchResponse';
 import { SeriesArchivesResponse } from '../model/response/SeriesArchivesResponse';
 import { HistoryResponse } from '../model/response/HistoryResponse';
-import { PlayerV2Response } from '../model/response/PlayerV2Response';
+import { PlayerV2Response, SubtitleBodyResult } from '../model/response/PlayerV2Response';
 import { FavFolderResponse } from '../model/response/FavFolderResponse';
 import { FavResourceResponse } from '../model/response/FavResourceResponse';
 import { WatchLaterResponse } from '../model/response/WatchLaterResponse';
@@ -433,6 +433,21 @@ export class TaskManager {
     var task = new taskPool.Task(requestPlayerV2Task, cookie, bvid, cid, wRid, wts);
     var response = await taskPool.execute(task) as ApiResponse<PlayerV2Response>;
     return response;
+  }
+
+  /**
+   * 字幕文本下载（subtitle_url 指向的 JSON，可为 // 开头的协议相对 URL）。
+   * 下载失败返回 success=false（不抛异常），调用方按无字幕处理。
+   */
+  async requestSubtitleBody(url: string): Promise<SubtitleBodyResult> {
+    var task = new taskPool.Task(requestSubtitleBodyTask, url);
+    try {
+      var response = await taskPool.execute(task) as SubtitleBodyResult;
+      return response;
+    } catch (err) {
+      console.error("OhBili requestSubtitleBody err:" + err);
+      return new SubtitleBodyResult();
+    }
   }
 
   async likeVideo(cookie: string, aid: number, like: number,
@@ -1774,6 +1789,41 @@ async function requestPlayerV2Task(cookie: string, bvid: string, cid: number,
     message = err + "";
   }
   return new ApiResponse(result, code, message);
+}
+
+/**
+ * 字幕文本下载：subtitle_url 为协议相对 URL（// 开头）时补 https:，
+ * 以浏览器上下文 GET 原始 JSON；失败返回 success=false（不抛异常）。
+ */
+async function requestSubtitleBodyTask(url: string): Promise<SubtitleBodyResult> {
+  "use concurrent"
+  let result: SubtitleBodyResult = new SubtitleBodyResult();
+  let fullUrl: string = url;
+  if (fullUrl.startsWith('//')) {
+    fullUrl = 'https:' + fullUrl;
+  }
+  let httpRequest = http.createHttp();
+  try {
+    let options: http.HttpRequestOptions = {
+      method: http.RequestMethod.GET,
+      header: {
+        'User-Agent': ApiConstants.userAgent,
+        'Referer': ApiConstants.biliBase
+      },
+      connectTimeout: 10000,
+      readTimeout: 15000
+    };
+    let response = await httpRequest.request(fullUrl, options);
+    if (response.responseCode === 200 && typeof response.result === 'string') {
+      result.body = response.result as string;
+      result.success = true;
+    }
+  } catch (err) {
+    console.error("OhBili requestSubtitleBodyTask err:" + err);
+  } finally {
+    httpRequest.destroy();
+  }
+  return result;
 }
 
 async function likeVideoTask(cookie: string, aid: number, like: number,

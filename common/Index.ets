@@ -62,7 +62,8 @@ export { SeriesArchivesResponse, SeriesArchivesData, SeriesArchiveItem, SeriesSt
   SeriesOwner } from './src/main/ets/model/response/SeriesArchivesResponse'
 export { HistoryResponse, HistoryItem, HistoryEntry, HistoryResult,
   isPlayableHistoryItem } from './src/main/ets/model/response/HistoryResponse'
-export { PlayerV2Response, PlayerV2Data, PlayerV2Info } from './src/main/ets/model/response/PlayerV2Response'
+export { PlayerV2Response, PlayerV2Data, PlayerV2Info, SubtitleItem, SubtitleData,
+  SubtitleCue, SubtitleBodyResult } from './src/main/ets/model/response/PlayerV2Response'
 export { TagArchiveResponse, TagArchiveTag } from './src/main/ets/model/response/TagArchiveResponse'
 export { FavFolderResponse, FavFolderData, FavFolder } from './src/main/ets/model/response/FavFolderResponse'
 export { FavResourceResponse, FavResourceData, FavResourceInfo, FavMedia, FavPageData, FavUpper,

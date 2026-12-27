@@ -44,7 +44,8 @@ import { SpaceUserProfile } from '../model/response/SpaceAccInfoResponse';
 import { SpaceArcItem, SpaceArcResult } from '../model/response/SpaceArcSearchResponse';
 import { SeriesArchiveItem } from '../model/response/SeriesArchivesResponse';
 import { HistoryItem, HistoryResult } from '../model/response/HistoryResponse';
-import { PlayerV2Data, PlayerV2Info, PlayerV2Response } from '../model/response/PlayerV2Response';
+import { PlayerV2Data, PlayerV2Info, PlayerV2Response, SubtitleBody, SubtitleBodyItem,
+  SubtitleBodyResult, SubtitleCue, SubtitleItem } from '../model/response/PlayerV2Response';
 import { FavFolderData } from '../model/response/FavFolderResponse';
 import { FavMedia, FavPageData, FavResourceResult } from '../model/response/FavResourceResponse';
 import { WatchLaterResult } from '../model/response/WatchLaterResponse';
@@ -368,6 +369,101 @@ export class ApiManager {
     // last_play_time 原始单位为毫秒（B 站 x/player/wbi/v2 语义），此处归一化为秒，
     // 与 last_play_cid（分 P cid）一并供续播阈值判定/合成 startAt
     return new PlayerV2Info(Math.floor((data.last_play_time ?? 0) / 1000), data.last_play_cid ?? 0);
+  }
+
+  /**
+   * 字幕列表：WBI 签名的 x/player/wbi/v2 中的 data.subtitle。
+   * 未登录也请求（AI 字幕匿名可见）；失败（网络/业务码/超时）返回空数组，
+   * 8s 超时竞速包住整个取数流程（含 signParams），避免调用方无限等待。
+   */
+  async requestPlayerSubtitles(bvid: string, cid: number): Promise<SubtitleItem[]> {
+    let workPromise: Promise<SubtitleItem[]> = this.fetchPlayerSubtitles(bvid, cid);
+    let timeoutPromise: Promise<never> = new Promise<never>((resolve, reject) => {
+      setTimeout(() => {
+        reject(new Error('requestPlayerSubtitles timeout 8s'));
+      }, 8000);
+    });
+    try {
+      return await Promise.race([workPromise, timeoutPromise]);
+    } catch (err) {
+      BLog.w("requestPlayerSubtitles err=" + err);
+      return [];
+    }
+  }
+
+  /**
+   * x/player/wbi/v2 字幕列表实际取数：WBI 签名 → 请求 → 取 data.subtitle.subtitles。
+   * 独立成方法使超时竞速能包住整个流程（含 signParams 的取钥链路）。
+   */
+  private async fetchPlayerSubtitles(bvid: string, cid: number): Promise<SubtitleItem[]> {
+    let cookie: string = LoginHelper.buildCookieHeader();
+    let signed: Record<string, string> = await WbiSigner.signParams({
+      'bvid': bvid,
+      'cid': cid.toString()
+    });
+    let wRid: string = signed['w_rid'] ?? '';
+    if (wRid === '') {
+      BLog.w("fetchPlayerSubtitles: no wbi signature, skip");
+      return [];
+    }
+    let response: ApiResponse<PlayerV2Response> = await TaskManager.getInstance()
+      .requestPlayerV2(cookie, bvid, cid, wRid, signed['wts'] ?? '');
+    if (response.code == -1) {
+      BLog.e("fetchPlayerSubtitles err=" + response.message);
+      return [];
+    }
+    if (response.result == null || response.result.data == null) {
+      return [];
+    }
+    // retrofit 的 code() 为 HTTP 状态码；B 站业务码在响应体（result.code），非 0 视为失败
+    if (response.result.code != 0) {
+      BLog.e("fetchPlayerSubtitles biz err, code=" + response.result.code
+        + ", msg=" + response.result.message);
+      return [];
+    }
+    let data: PlayerV2Data = response.result.data;
+    return data.subtitle?.subtitles ?? [];
+  }
+
+  /**
+   * 字幕句解析：下载 subtitle_url 原始 JSON，归一化为按开始时间升序的 SubtitleCue。
+   * 仅保留 to > from 且 content 非空的合法项；下载/解析失败返回空数组。
+   */
+  async requestSubtitleCues(url: string): Promise<SubtitleCue[]> {
+    if (url == null || url === '') {
+      return [];
+    }
+    try {
+      let result: SubtitleBodyResult = await TaskManager.getInstance().requestSubtitleBody(url);
+      if (!result.success || result.body === '') {
+        return [];
+      }
+      let body: SubtitleBody = JSON.parse(result.body) as SubtitleBody;
+      let items: SubtitleBodyItem[] = body.body ?? [];
+      let cues: SubtitleCue[] = [];
+      for (let i = 0; i < items.length; i++) {
+        let item: SubtitleBodyItem = items[i];
+        let fromVal: number | undefined = item.from;
+        let toVal: number | undefined = item.to;
+        let contentVal: string = item.content ?? '';
+        if (fromVal == null || toVal == null) {
+          continue;
+        }
+        if (toVal > fromVal && contentVal !== '') {
+          let cue: SubtitleCue = {
+            from: fromVal,
+            to: toVal,
+            content: contentVal
+          };
+          cues.push(cue);
+        }
+      }
+      cues.sort((a: SubtitleCue, b: SubtitleCue): number => a.from - b.from);
+      return cues;
+    } catch (err) {
+      BLog.w("requestSubtitleCues err=" + err);
+      return [];
+    }
   }
 
   async requestReply(oid: string, next: number,
