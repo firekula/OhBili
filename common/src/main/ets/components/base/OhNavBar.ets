@@ -14,18 +14,18 @@ import { theme } from '../../theme/ThemeManager';
 
 @Component
 export struct OhNavBar {
-  private isTitleCenter = false;
-  private isBack = true;
-  private title: string = '';
+  @Prop isTitleCenter: boolean = false;
+  @Prop isBack: boolean = true;
+  @Prop title: string = '';
   /** 背景色，未传时用主题 surface（渲染期取值，切皮肤即时变色） */
-  private bgColor?: ResourceColor;
+  @Prop bgColor?: ResourceColor;
   /** 一级页使用页面底色作背景（渲染期读主题，切皮肤/深浅即时变色） */
-  private usePageBg?: boolean;
-  private shadowRadius: number = 0;
+  @Prop usePageBg?: boolean;
+  @Prop shadowRadius: number = 0;
   transparent: boolean = false;
-  rightText?: string;
-  rightColor?: ResourceColor;
-  showRight?: boolean;
+  @Prop rightText?: string;
+  @Prop rightColor?: ResourceColor;
+  @Prop showRight?: boolean;
   onRightClick?: () => void;
   build() {
     Stack() {
