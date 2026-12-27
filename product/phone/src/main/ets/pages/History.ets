@@ -37,6 +37,7 @@ struct History {
   @State state: LoadState = LoadState.Loading;
   @State hasMore: boolean = true;
   @State isRefreshing: boolean = false;
+  @State canClear: boolean = false;
   /** 上拉加载更多锁（防止滚动抖动重复请求） */
   private loadingMoreLock: boolean = false;
   private pn: number = 1;
@@ -51,6 +52,10 @@ struct History {
   }
 
   onLoginStateChanged() {
+    if (!this.loginState) {
+      this.canClear = false;
+      return;
+    }
     if (this.loginState && this.source().totalCount() == 0 && this.state != LoadState.Loading) {
       this.loadFirst();
     }
@@ -160,7 +165,7 @@ struct History {
       title: '历史记录',
       rightText: '清空',
       rightColor: theme.danger,
-      showRight: this.loginState && this.source().totalCount() > 0,
+      showRight: this.loginState && this.canClear,
       onRightClick: () => {
         this.confirmClear();
       }
@@ -265,6 +270,7 @@ struct History {
   private handleResult(result: HistoryResult, isFirst: boolean): void {
     if (result.success) {
       this.hasMore = result.hasMore;
+      this.canClear = this.source().totalCount() > 0;
       this.state = LoadState.Content;
       return;
     }
@@ -282,6 +288,7 @@ struct History {
     ApiManager.getInstance().requestHistory(1, HISTORY_PAGE_SIZE).then((result: HistoryResult) => {
       if (result.success) {
         this.hasMore = result.hasMore;
+        this.canClear = this.source().totalCount() > 0;
       }
       this.isRefreshing = false;
     }).catch(() => {
@@ -304,6 +311,7 @@ struct History {
       if (result.success) {
         this.pn = nextPn;
         this.hasMore = result.hasMore;
+        this.canClear = this.source().totalCount() > 0;
       }
     } catch (err) {
       // 网络异常时静默，下次触底重试
@@ -416,6 +424,7 @@ struct History {
       if (ok) {
         this.source().setData([]);
         this.hasMore = false;
+        this.canClear = false;
       } else {
         this.showToast('清空失败，请重试');
       }
