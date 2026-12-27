@@ -17,6 +17,7 @@ import { BaseVideo } from './../../model/response/Response'
 import { BLog } from './../../utils/BLog'
 import { StringUtil } from './../../utils/StringUtil'
 import { theme } from '../../theme/ThemeManager'
+import { SpatialMaterial } from '../../spatial/SpatialMaterial'
 
 @Component
 export struct RecommendItemView {
@@ -37,7 +38,7 @@ export struct RecommendItemView {
       .onClick(() => {
         this.goVideo()
       })
-      .bindContextMenu(this.DislikeMenuBuilder(), ResponseType.LongPress)
+      .bindContextMenu(this.DislikeMenuBuilder(), ResponseType.LongPress, { systemMaterial: SpatialMaterial.menu() })
       .borderRadius(4)
       .backgroundColor(theme.surface)
       .shadow({radius: 3, color: theme.mask})
@@ -133,7 +134,7 @@ export struct RecommendItemView {
           .onClick(() => {
             // 空实现消费点击，避免冒泡到卡片 onClick 触发跳转；菜单由 bindMenu 弹出
           })
-          .bindMenu(this.DislikeMenuBuilder())
+          .bindMenu(this.DislikeMenuBuilder(), { systemMaterial: SpatialMaterial.menu() })
       }
     }
     .width('100%')

@@ -17,6 +17,7 @@ import { OhNavBar } from '@ohos/common'
 import { ThemeUtil } from '@ohos/common'
 import { theme, ThemeManager } from '@ohos/common'
 import { SKINS, SkinDef, SkinValues } from '@ohos/common'
+import { SpatialMaterial } from '@ohos/common'
 
 @Entry
 @Component
@@ -101,7 +102,7 @@ struct Setting {
       }
       .width('100%')
       .height(50)
-      .bindMenu(this.SkinMenuBuilder)
+      .bindMenu(this.SkinMenuBuilder, { systemMaterial: SpatialMaterial.menu() })
     }.borderRadius(18)
     .padding({ left: 16, right: 16 })
     .margin({ top: 24 })

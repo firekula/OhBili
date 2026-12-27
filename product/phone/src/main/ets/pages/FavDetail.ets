@@ -14,7 +14,7 @@ import router from '@ohos.router';
 import { ApiManager, BaseVideo, DataSourceManager, EmptyBaseVideo,
   EmptyStat, FavMedia, FavMediaDataSource, FavPageData, FavPager, FavSort,
   favSortLabel, isFavMediaInvalid, OhNavBar, Owner, PlaylistController,
-  PlaylistEntry, Stat, StringUtil, theme } from '@ohos/common';
+  PlaylistEntry, SpatialMaterial, Stat, StringUtil, theme } from '@ohos/common';
 
 /** 收藏夹内容每页项数 */
 let FAV_PAGE_SIZE: number = 20;
@@ -188,7 +188,7 @@ struct FavDetail {
           .objectFit(ImageFit.Contain)
       }
       .alignItems(VerticalAlign.Center)
-      .bindMenu(this.SortMenuBuilder)
+      .bindMenu(this.SortMenuBuilder, { systemMaterial: SpatialMaterial.menu() })
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 8, bottom: 8 })

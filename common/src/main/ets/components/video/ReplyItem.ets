@@ -15,6 +15,7 @@ import { StringUtil } from './../../utils/StringUtil';
 import { LoginHelper } from './../../utils/LoginHelper';
 import { NavHelper } from './../../utils/NavHelper';
 import { theme } from '../../theme/ThemeManager';
+import { SpatialMaterial } from '../../spatial/SpatialMaterial';
 import { ReplyTextView } from './ReplyTextView';
 
 @Component
@@ -179,7 +180,7 @@ export struct ReplyItemView {
     .alignItems(VerticalAlign.Top)
     .margin({ top: 8, bottom: 8 })
     // 长按评论弹出操作菜单：复制；本人评论额外显示删除
-    .bindContextMenu(this.ReplyMenuBuilder(), ResponseType.LongPress)
+    .bindContextMenu(this.ReplyMenuBuilder(), ResponseType.LongPress, { systemMaterial: SpatialMaterial.menu() })
   }
 
   /** 是否本人评论（长按菜单"删除"项显示条件） */
