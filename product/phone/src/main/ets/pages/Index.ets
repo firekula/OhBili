@@ -12,13 +12,14 @@
 
 import { HomeView } from './Home';
 import { MineView } from './Mine';
-import { theme, ThemeUtil } from '@ohos/common';
+import { SpatialLayout, SpatialMaterial, theme, ThemeUtil } from '@ohos/common';
 import { MomentsView } from './Moments';
+import { HdsTabs, HdsTabsController } from '@kit.UIDesignKit';
 
 @Entry
 @Component
 struct Index {
-  private tabsController: TabsController = new TabsController()
+  private tabsController: HdsTabsController = new HdsTabsController()
   @State currentIndex: number = 0;
   @StorageLink("isShowPage") isShowPage: boolean = true;
 
@@ -36,8 +37,6 @@ struct Index {
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
-    .backgroundColor(theme.pageBg)
-    .border({width: {top: 0.5}, color: theme.border})
   }
 
   onPageShow() {
@@ -50,7 +49,8 @@ struct Index {
   }
 
   build() {
-    Tabs({ barPosition: BarPosition.End, controller: this.tabsController }) {
+    Column() {
+    HdsTabs({ barPosition: BarPosition.End, controller: this.tabsController }) {
       TabContent() {
         HomeView()
       }
@@ -72,6 +72,15 @@ struct Index {
       .tabBar(this.TabBuilder($r('app.string.mine'), 2, $r('app.media.ic_tab_bar_mine')))
     }.scrollable(false)
     .barMode(BarMode.Fixed)
+    .barOverlap(true)
+    .vertical(false)
+    .barPosition(BarPosition.End)
+    .barFloatingStyle({
+      adaptToHandedness: true,
+      barBottomMargin: SpatialLayout.TAB_BAR_BOTTOM_MARGIN,
+      gradientMask: { maskColor: SpatialLayout.tabBarMask(), maskHeight: SpatialLayout.TAB_BAR_INSET },
+      systemMaterialEffect: SpatialMaterial.isSupported() ? SpatialMaterial.hdsTabBarEffect() : undefined
+    })
     .onTabBarClick((index: number) => {
       // 点击页签即同步选中态：不等切换动画结束后的 onChange，
       // 避免图标/文字颜色滞后于手指操作
@@ -80,5 +89,10 @@ struct Index {
     .onChange((index) => {
       this.currentIndex = index
     })
+    .width('100%')
+    .height('100%')
+    }
+    .width('100%')
+    .height('100%')
   }
 }
