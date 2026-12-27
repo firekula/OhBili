@@ -11,7 +11,8 @@
  */
 
 import router from '@ohos.router';
-import { ApiManager, FavFolder, FavFolderData, NavHelper, OhNavBar, StringUtil, theme } from '@ohos/common';
+import { ApiManager, FavFolder, FavFolderData, NavHelper, OhPageTitle, SpatialLayout,
+  StringUtil, theme } from '@ohos/common';
 
 /** 页面加载状态 */
 enum LoadState {
@@ -54,10 +55,11 @@ struct Favorite {
     }
   }
 
-  build() {
-    Column() {
-      OhNavBar({ title: "我的收藏", isBack: true })
+  private pageNavStack: NavPathStack = new NavPathStack();
 
+  build() {
+    Navigation(this.pageNavStack) {
+      Column() {
       if (!this.loginState) {
         // 未登录：页内登录引导，不发起收藏夹请求
         Column() {
@@ -118,6 +120,24 @@ struct Favorite {
         .scrollBar(BarState.Off)
       }
     }.width('100%').height('100%').backgroundColor(theme.pageBg)
+    }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(false)
+    .hideToolBar(true)
+    .hideBackButton(true)
+    .title({ builder: this.NavTitleBar, height: SpatialLayout.TITLE_BAR_HEIGHT }, { barStyle: BarStyle.STANDARD })
+    .expandSafeArea([], [])
+    .ignoreLayoutSafeArea(
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaType.SYSTEM] : [],
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaEdge.TOP] : [])
+    .background(SpatialLayout.titleFallback(false))
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  NavTitleBar() {
+    OhPageTitle({ title: "我的收藏", isBack: true })
   }
 
   /**

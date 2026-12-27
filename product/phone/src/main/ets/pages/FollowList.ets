@@ -11,8 +11,8 @@
  */
 
 import router from '@ohos.router';
-import { ApiManager, ApiResponse, NavHelper, OhNavBar,
-  RelationListResponse, RelationUser, theme } from '@ohos/common';
+import { ApiManager, ApiResponse, NavHelper, OhPageTitle,
+  RelationListResponse, RelationUser, SpatialLayout, theme } from '@ohos/common';
 
 /** 页面加载状态 */
 enum LoadState {
@@ -55,10 +55,11 @@ struct FollowList {
     this.loadFirst();
   }
 
-  build() {
-    Column() {
-      OhNavBar({ title: this.navTitle(), isBack: true })
+  private pageNavStack: NavPathStack = new NavPathStack();
 
+  build() {
+    Navigation(this.pageNavStack) {
+      Column() {
       if (this.state == LoadState.Loading) {
         Column() {
           LoadingProgress()
@@ -119,6 +120,24 @@ struct FollowList {
         })
       }
     }.width('100%').height('100%').backgroundColor(theme.pageBg)
+    }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(false)
+    .hideToolBar(true)
+    .hideBackButton(true)
+    .title({ builder: this.NavTitleBar, height: SpatialLayout.TITLE_BAR_HEIGHT }, { barStyle: BarStyle.STANDARD })
+    .expandSafeArea([], [])
+    .ignoreLayoutSafeArea(
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaType.SYSTEM] : [],
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaEdge.TOP] : [])
+    .background(SpatialLayout.titleFallback(false))
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  NavTitleBar() {
+    OhPageTitle({ title: this.navTitle(), isBack: true })
   }
 
   /**

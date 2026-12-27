@@ -13,8 +13,8 @@
 import router from '@ohos.router';
 import { ApiManager, BaseVideo, DataSourceManager, EmptyBaseVideo,
   EmptyStat, FavMedia, FavMediaDataSource, FavPageData, FavPager, FavSort,
-  favSortLabel, isFavMediaInvalid, OhNavBar, Owner, PlaylistController,
-  PlaylistEntry, SpatialMaterial, Stat, StringUtil, theme } from '@ohos/common';
+  favSortLabel, isFavMediaInvalid, OhPageTitle, Owner, PlaylistController,
+  PlaylistEntry, SpatialLayout, SpatialMaterial, Stat, StringUtil, theme } from '@ohos/common';
 
 /** 收藏夹内容每页项数 */
 let FAV_PAGE_SIZE: number = 20;
@@ -69,10 +69,11 @@ struct FavDetail {
     DataSourceManager.deleteFavMediaSource(this.mediaId.toString());
   }
 
-  build() {
-    Column() {
-      OhNavBar({ title: this.title === '' ? '收藏夹' : this.title, isBack: true })
+  private pageNavStack: NavPathStack = new NavPathStack();
 
+  build() {
+    Navigation(this.pageNavStack) {
+      Column() {
       if (this.state == LoadState.Content) {
         this.SortBar()
       }
@@ -143,6 +144,24 @@ struct FavDetail {
         .layoutWeight(1)
       }
     }.width('100%').height('100%').backgroundColor(theme.pageBg)
+    }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(false)
+    .hideToolBar(true)
+    .hideBackButton(true)
+    .title({ builder: this.NavTitleBar, height: SpatialLayout.TITLE_BAR_HEIGHT }, { barStyle: BarStyle.STANDARD })
+    .expandSafeArea([], [])
+    .ignoreLayoutSafeArea(
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaType.SYSTEM] : [],
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaEdge.TOP] : [])
+    .background(SpatialLayout.titleFallback(false))
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  NavTitleBar() {
+    OhPageTitle({ title: this.title === '' ? '收藏夹' : this.title, isBack: true })
   }
 
   /**

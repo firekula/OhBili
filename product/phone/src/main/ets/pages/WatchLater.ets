@@ -12,7 +12,7 @@
 
 import router from '@ohos.router';
 import { ApiManager, BaseVideo, DataSourceManager, EmptyBaseVideo, EmptyStat,
-  isWatchLaterItemInvalid, NavHelper, OhNavBar, Owner, Stat, StringUtil,
+  isWatchLaterItemInvalid, NavHelper, OhPageTitle, Owner, SpatialLayout, Stat, StringUtil,
   WatchLaterDataSource, WatchLaterItem, WatchLaterResult, theme } from '@ohos/common';
 
 /** 页面加载状态 */
@@ -59,10 +59,11 @@ struct WatchLater {
     }
   }
 
-  build() {
-    Column() {
-      OhNavBar({ title: "稍后再看", isBack: true })
+  private pageNavStack: NavPathStack = new NavPathStack();
 
+  build() {
+    Navigation(this.pageNavStack) {
+      Column() {
       if (!this.loginState) {
         // 未登录：页内登录引导，不发起稍后再看请求
         Column() {
@@ -130,6 +131,24 @@ struct WatchLater {
         .layoutWeight(1)
       }
     }.width('100%').height('100%').backgroundColor(theme.pageBg)
+    }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(false)
+    .hideToolBar(true)
+    .hideBackButton(true)
+    .title({ builder: this.NavTitleBar, height: SpatialLayout.TITLE_BAR_HEIGHT }, { barStyle: BarStyle.STANDARD })
+    .expandSafeArea([], [])
+    .ignoreLayoutSafeArea(
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaType.SYSTEM] : [],
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaEdge.TOP] : [])
+    .background(SpatialLayout.titleFallback(false))
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  NavTitleBar() {
+    OhPageTitle({ title: "稍后再看", isBack: true })
   }
 
   /**

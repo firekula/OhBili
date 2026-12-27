@@ -11,9 +11,9 @@
  */
 
 import { ApiManager, BaseVideo, DataSourceManager, DynamicFeedResult, DynamicItem,
-  DynamicItemView, EmptyBaseVideo, NavHelper, EmptyStat, OhNavBar, Owner,
+  DynamicItemView, EmptyBaseVideo, NavHelper, EmptyStat, OhPageTitle, Owner,
   parseDurationTextToSeconds, RecommendItemView, SlideTabBar, SpaceArcDataSource,
-  SpaceArcItem, SpaceArcResult, SpaceDynamicDataSource, SpaceUserProfile, Stat,
+  SpaceArcItem, SpaceArcResult, SpaceDynamicDataSource, SpaceUserProfile, SpatialLayout, Stat,
   StringUtil, theme } from '@ohos/common'
 import router from '@ohos.router';
 
@@ -105,10 +105,11 @@ struct UserSpace {
     DataSourceManager.deleteSpaceDynamicSource(this.mid.toString());
   }
 
-  build() {
-    Column() {
-      OhNavBar({ title: this.navTitle(), isBack: true })
+  private pageNavStack: NavPathStack = new NavPathStack();
 
+  build() {
+    Navigation(this.pageNavStack) {
+      Column() {
       if (this.state == LoadState.Loading) {
         Column() {
           LoadingProgress()
@@ -335,6 +336,24 @@ struct UserSpace {
         })
       }
     }.width('100%').height('100%').backgroundColor(theme.pageBg)
+    }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(false)
+    .hideToolBar(true)
+    .hideBackButton(true)
+    .title({ builder: this.NavTitleBar, height: SpatialLayout.TITLE_BAR_HEIGHT }, { barStyle: BarStyle.STANDARD })
+    .expandSafeArea([], [])
+    .ignoreLayoutSafeArea(
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaType.SYSTEM] : [],
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaEdge.TOP] : [])
+    .background(SpatialLayout.titleFallback(false))
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  NavTitleBar() {
+    OhPageTitle({ title: this.navTitle(), isBack: true })
   }
 
   /**

@@ -18,7 +18,8 @@ import {
   ChatMessage,
   ChatMessagesResponse,
   extractChatText,
-  OhNavBar,
+  OhPageTitle,
+  SpatialLayout,
   theme
 } from '@ohos/common';
 
@@ -258,10 +259,11 @@ struct ChatPage {
     this.getUIContext().getPromptAction().showToast({ message: message });
   }
 
-  build() {
-    Column() {
-      OhNavBar({ title: this.chatTitle, isBack: true })
+  private pageNavStack: NavPathStack = new NavPathStack();
 
+  build() {
+    Navigation(this.pageNavStack) {
+      Column() {
       if (this.state == LoadState.Loading) {
         Column() {
           LoadingProgress()
@@ -343,6 +345,24 @@ struct ChatPage {
     .width('100%')
     .height('100%')
     .backgroundColor(theme.pageBg)
+    }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(false)
+    .hideToolBar(true)
+    .hideBackButton(true)
+    .title({ builder: this.NavTitleBar, height: SpatialLayout.TITLE_BAR_HEIGHT }, { barStyle: BarStyle.STANDARD })
+    .expandSafeArea([], [])
+    .ignoreLayoutSafeArea(
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaType.SYSTEM] : [],
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaEdge.TOP] : [])
+    .background(SpatialLayout.titleFallback(false))
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  NavTitleBar() {
+    OhPageTitle({ title: this.chatTitle, isBack: true })
   }
 
   /** 底部输入行：输入框 + 发送按钮 */
