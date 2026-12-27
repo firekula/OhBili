@@ -7,6 +7,8 @@ export { StringUtil, RichString, RichStringType } from './src/main/ets/utils/Str
 export { WindowManager } from './src/main/ets/utils/WindowManager'
 export { ThemeUtil } from './src/main/ets/utils/ThemeUtil'
 export { theme, ThemeManager, ThemePalette } from './src/main/ets/theme/ThemeManager'
+export { SpatialMaterial } from './src/main/ets/spatial/SpatialMaterial'
+export { SpatialLayout } from './src/main/ets/spatial/SpatialLayout'
 export { SkinDef, SkinValues, SKINS, DEFAULT_SKIN_ID } from './src/main/ets/theme/SkinDefs'
 export { HistoryLocalStore, LocalHistoryEntry } from './src/main/ets/utils/HistoryLocalStore'
 export { SearchHistoryStore } from './src/main/ets/utils/SearchHistoryStore'
