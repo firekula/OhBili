@@ -11,7 +11,7 @@
  */
 
 import { ApiManager, DataSourceManager, DynamicDataSource, DynamicFeedResult,
-  DynamicItem, DynamicItemView, HomePullToRefresh, OhNavBar, SlideTabBar, SpatialLayout, theme } from '@ohos/common'
+  DynamicItem, DynamicItemView, HomePullToRefresh, OhPageTitle, SlideTabBar, SpatialLayout, theme } from '@ohos/common'
 import router from '@ohos.router';
 
 /** 视频标签单次加载的翻页兜底上限：一页可能被过滤到 0 条，循环拉取直到有新增或翻尽 */
@@ -69,10 +69,11 @@ export struct MomentsView {
     this.loadFirst(1);
   }
 
-  build() {
-    Column() {
-      OhNavBar({ title: "动态", isBack: false, isTitleCenter: true, usePageBg: true })
+  private pageNavStack: NavPathStack = new NavPathStack();
 
+  build() {
+    Navigation(this.pageNavStack) {
+      Column() {
       if (this.loginState) {
         SlideTabBar({
           tabTitles: ["全部", "视频"],
@@ -128,6 +129,24 @@ export struct MomentsView {
         })
       }
     }.width('100%').height('100%').backgroundColor(theme.pageBg)
+    }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(false)
+    .hideToolBar(true)
+    .hideBackButton(true)
+    .title({ builder: this.NavTitleBar, height: SpatialLayout.TITLE_BAR_HEIGHT }, { barStyle: BarStyle.STANDARD })
+    .expandSafeArea([], [])
+    .ignoreLayoutSafeArea(
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaType.SYSTEM] : [],
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaEdge.TOP] : [])
+    .background(SpatialLayout.titleFallback(true))
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  NavTitleBar() {
+    OhPageTitle({ title: "动态", isBack: false, isTitleCenter: true, usePageBg: true })
   }
 
   /**

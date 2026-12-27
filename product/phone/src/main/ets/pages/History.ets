@@ -13,7 +13,7 @@
 import router from '@ohos.router';
 import { ApiManager, BaseVideo, DataSourceManager, EmptyBaseVideo,
   EmptyStat, HistoryDataSource, HistoryItem, HistoryResult, isPlayableHistoryItem,
-  Owner, Stat, StringUtil, theme } from '@ohos/common';
+  OhPageTitle, Owner, SpatialLayout, Stat, StringUtil, theme } from '@ohos/common';
 
 /** 历史记录每页项数 */
 let HISTORY_PAGE_SIZE: number = 20;
@@ -56,10 +56,11 @@ struct History {
     }
   }
 
-  build() {
-    Column() {
-      this.HeaderBar()
+  private pageNavStack: NavPathStack = new NavPathStack();
 
+  build() {
+    Navigation(this.pageNavStack) {
+      Column() {
       if (!this.loginState) {
         // 未登录：页内登录引导，不发起历史请求
         Column() {
@@ -138,42 +139,32 @@ struct History {
         .layoutWeight(1)
       }
     }.width('100%').height('100%').backgroundColor(theme.pageBg)
+    }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(false)
+    .hideToolBar(true)
+    .hideBackButton(true)
+    .title({ builder: this.NavTitleBar, height: SpatialLayout.TITLE_BAR_HEIGHT }, { barStyle: BarStyle.STANDARD })
+    .expandSafeArea([], [])
+    .ignoreLayoutSafeArea(
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaType.SYSTEM] : [],
+      SpatialLayout.USE_EDGE_TO_EDGE_TITLE ? [LayoutSafeAreaEdge.TOP] : [])
+    .background(SpatialLayout.titleFallback(false))
+    .width('100%')
+    .height('100%')
   }
 
-  /**
-   * 头部栏：返回 + 标题 + 右上角"清空"入口（OhNavBar 无右槽，页内自绘同款栏）
-   */
   @Builder
-  private HeaderBar() {
-    Row() {
-      Image($r('app.media.ic_page_back'))
-        .width(42).height(42)
-        .margin({ left: 16 })
-        .objectFit(ImageFit.Contain)
-        .padding(12)
-        .onClick(() => {
-          router.back();
-        })
-      Text("历史记录")
-        .fontSize(16)
-        .fontColor(theme.textPrimary)
-        .fontWeight(FontWeight.Medium)
-        .padding({ left: 12, right: 12 })
-      Blank()
-      if (this.loginState && this.source().totalCount() > 0) {
-          Text("清空")
-            .fontSize(14)
-            .fontColor(theme.danger)
-          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-          .onClick(() => {
-            this.confirmClear();
-          })
+  NavTitleBar() {
+    OhPageTitle({
+      title: '历史记录',
+      rightText: '清空',
+      rightColor: theme.danger,
+      showRight: this.loginState && this.source().totalCount() > 0,
+      onRightClick: () => {
+        this.confirmClear();
       }
-    }
-    .width('100%')
-    .height(48)
-    .border({ width: { bottom: 0.5 }, color: theme.border })
-    .backgroundColor(theme.surface)
+    })
   }
 
   /**
