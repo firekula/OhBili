@@ -21,6 +21,7 @@ import { IPlayer } from '../../player/IPlayer';
 import { AvPlayer } from '../../player/AvPlayer';
 import { IjkPlayer } from '../../player/IjkPlayer';
 import { IPlayStatus } from '../../player/IPlayStatus';
+import { BufferingKind } from '../../player/IPlayerCallback';
 import { LocalDashServer } from '../../player/LocalDashServer';
 import { DashMpdBuilder, DashMpdOptions } from '../../player/DashMpdBuilder';
 import { media } from '@kit.MediaKit';
@@ -200,6 +201,12 @@ export struct PlayerView {
   @State currentTime: string = "00:00";
   @State totalTime: string = "00:00";
   @State loadingVisible: boolean = false;
+  /** 播放中缓冲中（bufferingUpdate START/END 驱动，缓冲胶囊显隐） */
+  @State mBuffering: boolean = false;
+  /** 缓冲进度百分比（0-100，缓冲胶囊与进度条缓冲轨道） */
+  @State mBufferPercent: number = 0;
+  /** 起播超过 5s 未就绪（loading 遮罩追加"网络较慢"提示） */
+  @State mLoadSlow: boolean = false;
   @State replayVisible: boolean = false;
   /** 播完端屏相关推荐（当前视频 bvid 的相关源，已过滤内部占位项） */
   @State private mReplayRelated: BaseVideo[] = [];
@@ -298,6 +305,10 @@ export struct PlayerView {
   private mHideCheckTimer: number = -1;
   /** 控制栏 3s 自动隐藏定时器 id（-1 无） */
   private mCtlAutoHideTimer: number = -1;
+  /** 起播看门狗定时器 id（15s 未就绪触发超时恢复，-1 无） */
+  private mLoadWatchdog: number = -1;
+  /** 起播慢提示定时器 id（5s 未就绪置 mLoadSlow，-1 无） */
+  private mLoadSlowTimer: number = -1;
   /** 三点菜单/清晰度弹层打开中（PlayerControlView 经 onSheetVisibleChanged 同步）：打开时控制栏不自动隐藏 */
   private mSheetOpen: boolean = false;
   /** DASH 管线已接管当前播放 */
@@ -432,6 +443,7 @@ export struct PlayerView {
       this.mHideCheckTimer = -1;
     }
     this.clearCtlHideTimer();
+    this.clearLoadWatchdog();
     if (this.mWindow != null) {
       this.mWindow.off('windowSizeChange', this.mSizeCb);
       this.mWindow = null;
@@ -913,6 +925,7 @@ export struct PlayerView {
         loadingVisible: $loadingVisible,
         replayVisible: $replayVisible,
         progressValue: $progressValue,
+        bufferPercent: $mBufferPercent,
         currentTime: $currentTime,
         totalTime: $totalTime,
         slideEnable: $slideEnable,
@@ -1057,18 +1070,35 @@ export struct PlayerView {
       }
 
       if (this.loadingVisible) {
-        Column() {
-          Image($r('app.media.icon_load'))
-            .objectFit(ImageFit.Auto)
-            .width(48)
-            .height(48)
-            .border({ width: 0 })
-            .borderStyle(BorderStyle.Dashed)
+        Column({ space: 8 }) {
+          LoadingProgress()
+            .width(36)
+            .height(36)
+            .color('#FFFFFF')
+          Text('加载中…')
+            .fontSize(13)
+            .fontColor('#FFFFFF')
+          if (this.mLoadSlow) {
+            Text('网络较慢，请稍候')
+              .fontSize(12)
+              .fontColor('#B3FFFFFF')
+          }
         }.width('100%').height('100%')
         .backgroundColor(theme.playerControlBg)
         .justifyContent(FlexAlign.Center)
         // 透传模式（与重播/错误遮罩一致）：加载中不拦截下层手势/控制视图的触摸，
         // 修复加载期间点击无响应；动画自身无点击语义，纯展示
+        .hitTestBehavior(HitTestMode.Transparent)
+      }
+
+      if (this.mBuffering && !this.loadingVisible && this.mState == IPlayStatus.PLAY) {
+        Row({ space: 6 }) {
+          LoadingProgress().width(18).height(18)
+          Text('缓冲中 ' + Math.round(this.mBufferPercent) + '%').fontSize(12).fontColor('#FFFFFF')
+        }
+        .padding({ left: 10, right: 12, top: 6, bottom: 6 })
+        .borderRadius(14)
+        .backgroundColor(theme.playerControlBg)
         .hitTestBehavior(HitTestMode.Transparent)
       }
 
@@ -1352,13 +1382,25 @@ export struct PlayerView {
           this.showElecExclusiveMask();
           BLog.i('BiliPlayer elec exclusive hit on durl, bvid=' + bvid
             + ', bizCode=' + resp.code + ', msg=' + (resp.message ?? ''));
+          return;
         }
+        // 其余空响应曾静默 return 致无限 loading：收敛重试遮罩提供恢复入口
+        BLog.e('BiliPlayer fetchDurlPlay empty resp, bvid=' + bvid);
+        this.hideLoadIng();
+        this.mErrorRetryVisible = true;
         return;
       }
       this.updateQualityInfo(resp.data);
       this.mPlayUrl = resp.data.durl[0].url.replace(/\\u0026/g, '&')
       BLog.i("requestPlayUrl Response Data url=" + this.mPlayUrl);
       this.initPlay(this.mPlayUrl);
+    }).catch((err: BusinessError) => {
+      if (this.mDestroyed) {
+        return;
+      }
+      BLog.e('BiliPlayer fetchDurlPlay failed: ' + JSON.stringify(err));
+      this.hideLoadIng();
+      this.mErrorRetryVisible = true;
     });
   }
 
@@ -1400,6 +1442,14 @@ export struct PlayerView {
         this.mPlayUrl = url;
         BLog.i("requestBangumiPlayUrl Response Data url=" + this.mPlayUrl);
         this.initPlay(this.mPlayUrl);
+      })
+      .catch((err: BusinessError) => {
+        if (this.mDestroyed) {
+          return;
+        }
+        BLog.e('BiliPlayer getBangumiPlayUrl failed: ' + JSON.stringify(err));
+        this.hideLoadIng();
+        this.mErrorRetryVisible = true;
       });
   }
 
@@ -1852,6 +1902,8 @@ export struct PlayerView {
 
   /** 记忆播放位置 + 弹幕分段对齐后带请求头切换数据源（切清晰度共用） */
   private switchSourceResume(curMs: number): void {
+    // 换源同样走 prepare：重启起播看门狗，弱网停滞时收敛到回退/重试
+    this.startLoadWatchdog();
     // 关键事件：清晰度/解码重建切换前立即上报当前位置（换源后位置续接，上报不丢段）
     this.reportProgress(curMs, this.player.getDuration());
     this.startAt = curMs / 1000.0;
@@ -2101,6 +2153,61 @@ export struct PlayerView {
   }
 
   /**
+   * 启动起播看门狗：5s 未见就绪提示"网络较慢"，15s 未见就绪触发超时恢复。
+   * 真机事故：DASH 源 AVPlayer 永不 prepared 且无超时，曾卡 loading 5.5 分钟，
+   * 直到系统 5400106 才被动回退——看门狗把该等待收敛到 15s。
+   */
+  private startLoadWatchdog(): void {
+    this.clearLoadWatchdog();
+    this.mLoadSlowTimer = setTimeout(() => {
+      this.mLoadSlowTimer = -1;
+      if (this.mDestroyed) {
+        return;
+      }
+      this.mLoadSlow = true;
+    }, 5000);
+    this.mLoadWatchdog = setTimeout(() => {
+      this.mLoadWatchdog = -1;
+      if (this.mDestroyed) {
+        return;
+      }
+      this.onLoadTimeout();
+    }, 15000);
+  }
+
+  /** 清理起播看门狗（就绪/失败/销毁）：两个定时器全清并复位慢提示 */
+  private clearLoadWatchdog(): void {
+    if (this.mLoadSlowTimer >= 0) {
+      clearTimeout(this.mLoadSlowTimer);
+      this.mLoadSlowTimer = -1;
+    }
+    if (this.mLoadWatchdog >= 0) {
+      clearTimeout(this.mLoadWatchdog);
+      this.mLoadWatchdog = -1;
+    }
+    this.mLoadSlow = false;
+  }
+
+  /**
+   * 起播超时恢复：重试遮罩已显示则不再叠加；
+   * DASH 激活且未回退过 → 自动回退 durl 续播，否则收敛重试遮罩并提示网络异常
+   */
+  private onLoadTimeout(): void {
+    if (this.mErrorRetryVisible) {
+      return;
+    }
+    BLog.e('BiliPlayer load timeout bvid=' + this.bvid + ', dash=' + this.mDashActive
+      + ', fallbackUsed=' + this.mDashFallbackUsed);
+    if (this.mDashActive && !this.mDashFallbackUsed) {
+      this.fallbackFromDashOnError();
+      return;
+    }
+    this.hideLoadIng();
+    this.mErrorRetryVisible = true;
+    this.getUIContext().getPromptAction().showToast({ message: '加载超时，请检查网络' });
+  }
+
+  /**
    * 恢复播放时恢复弹幕：换源续播（切清晰度）存在挂起点则对齐到该点起播，
    * 避免重载期间弹幕继续推进造成的重复/时间轴漂移；无挂起点按暂停位置恢复
    */
@@ -2169,6 +2276,8 @@ export struct PlayerView {
 
   private initPlay(url: string, strategy?: media.PlaybackStrategy) {
     let thisClass = this;
+    // 起播看门狗：prepare 不回调/弱网停滞时 15s 内收敛到回退或重试，不再无限 loading
+    this.startLoadWatchdog();
     // 全新起播：清掉历史换源挂起点
     this.mDanmakuResumeAtMs = -1;
     // 全新起播：历史进度心跳重新计窗
@@ -2210,6 +2319,27 @@ export struct PlayerView {
         }
       }
     });
+    this.player.setOnBufferingUpdateCallback({
+      onBufferingUpdate(kind: BufferingKind, value: number) {
+        if (thisClass.mDestroyed) {
+          return;
+        }
+        if (kind == BufferingKind.START) {
+          thisClass.mBuffering = true;
+        } else if (kind == BufferingKind.END) {
+          thisClass.mBuffering = false;
+        } else if (kind == BufferingKind.PERCENT) {
+          thisClass.mBufferPercent = value;
+        } else if (kind == BufferingKind.CACHED_DURATION) {
+          // 已缓存时长相对当前位置（ms）：缓冲轨道终点 = 当前位置 + 缓存量
+          let duration: number = thisClass.player.getDuration();
+          if (duration > 0) {
+            let pct: number = (thisClass.player.getCurrentTime() + value) / duration * 100;
+            thisClass.mBufferPercent = Math.min(100, pct);
+          }
+        }
+      }
+    });
     this.player.setOnStateChangeCallback({
       OnStateChange(status: IPlayStatus) {
         if (thisClass.mDestroyed) {
@@ -2222,6 +2352,7 @@ export struct PlayerView {
           thisClass.showLoadIng();
         } else if (status == IPlayStatus.PREPARED) {
           thisClass.mFirst = false;
+          thisClass.clearLoadWatchdog();
           thisClass.hideLoadIng();
           if (thisClass.mSpeed != 1.0) {
             thisClass.player.setSpeed(thisClass.mSpeed);
@@ -2236,6 +2367,8 @@ export struct PlayerView {
             thisClass.startAt = 0;
           }
         } else if (status == IPlayStatus.PLAY) {
+          thisClass.clearLoadWatchdog();
+          thisClass.mBuffering = false;
           thisClass.hideLoadIng();
           thisClass.resumeDanmakuAfterSourceSwitch();
           thisClass.ensureAVSession();
@@ -2244,6 +2377,7 @@ export struct PlayerView {
           thisClass.updateAVPlaybackState(true);
           thisClass.startBackgroundTaskIfBackground();
         } else if (status == IPlayStatus.PAUSE) {
+          thisClass.mBuffering = false;
           thisClass.hideLoadIng();
           thisClass.mDanmakuModel.pause();
           // 关键事件：暂停立即上报当前进度（手动暂停与页内跳转/退出前的暂停收敛于此）
@@ -2251,6 +2385,8 @@ export struct PlayerView {
           thisClass.updateAVPlaybackState(false);
           thisClass.stopBackgroundTask();
         } else if (status == IPlayStatus.ERROR) {
+          thisClass.clearLoadWatchdog();
+          thisClass.mBuffering = false;
           thisClass.hideLoadIng();
           // 弹幕与画面同步停止：ERROR 后不再渲染任何弹幕帧（SC-004，防"只有弹幕在动"）
           thisClass.mDanmakuModel.pause();
@@ -2264,6 +2400,8 @@ export struct PlayerView {
             thisClass.mErrorRetryVisible = true;
           }
         } else if (status == IPlayStatus.DONE) {
+          thisClass.clearLoadWatchdog();
+          thisClass.mBuffering = false;
           thisClass.updateAVPlaybackState(false);
           if (!thisClass.onPlayFinished()) {
             // 未被切歌接管：释放长时任务并显示重播遮罩（现状行为）；接管时遮罩由换源流程 replayVisible=false 复位
@@ -2562,6 +2700,8 @@ struct PlayerControlView {
   @Link loadingVisible: boolean;
   @Link replayVisible: boolean;
   @Link progressValue: number;
+  /** 缓冲进度百分比（0-100，进度条底层缓冲轨道） */
+  @Link bufferPercent: number;
   @Link currentTime: string;
   @Link totalTime: string;
   @Link slideEnable: boolean;
@@ -2898,35 +3038,50 @@ struct PlayerControlView {
               .margin({ right: 8 })
               .fontColor('#FFFFFF')
 
-            Slider({
-              value: this.progressValue,
-              min: 0,
-              max: PROGRESS_MAX_VALUE,
-              step: 1,
-              style: SliderStyle.OutSet
-            })
-              .layoutWeight(1)
-              .blockColor('#FFFFFF')
-              .trackColor('#66FFFFFF')
-              .trackThickness(2)
-              .selectedColor(theme.brandPrimary)
-              .showSteps(true)
-              .showTips(true)
-              .enabled(this.slideEnable)
-              .onChange((value: number, mode: SliderChangeMode) => {
-                this.onCtlInteract();
-                this.player.pause();
-                this.showLoadIng();
-                // 手动 seek 覆盖换源挂起点：弹幕按下方 seek 对齐逻辑走
-                this.onUserSeekOverride();
-                let seekValue = value * (this.player.getDuration() / 100);
-                this.player.seekTo(seekValue);
-                if ((this.danmakuPn-1) * DANMAKU_TIME <= seekValue && this.danmakuPn * DANMAKU_TIME > seekValue ) {
-                  this.mDanmakuModel.seekTo(seekValue - (this.danmakuPn-1) * DANMAKU_TIME);
-                } else {
-                  this.danmakuPn = Math.floor(seekValue / DANMAKU_TIME) + 1;
-                }
+            Stack() {
+              // 底层：完整轨道（theme.divider）；中层：缓冲进度；顶层：可交互 Slider（轨道透明）
+              Progress({ value: 100, total: 100, type: ProgressType.Linear })
+                .color(theme.divider)
+                .backgroundColor(Color.Transparent)
+                .width('100%')
+                .height(2)
+              Progress({ value: this.bufferPercent, total: 100, type: ProgressType.Linear })
+                .color('#B3FFFFFF')
+                .backgroundColor(Color.Transparent)
+                .width('100%')
+                .height(2)
+              Slider({
+                value: this.progressValue,
+                min: 0,
+                max: PROGRESS_MAX_VALUE,
+                step: 1,
+                style: SliderStyle.OutSet
               })
+                .width('100%')
+                .blockColor('#FFFFFF')
+                .trackColor(Color.Transparent)
+                .trackThickness(2)
+                .selectedColor(theme.brandPrimary)
+                .showSteps(true)
+                .showTips(true)
+                .enabled(this.slideEnable)
+                .onChange((value: number, mode: SliderChangeMode) => {
+                  this.onCtlInteract();
+                  this.player.pause();
+                  this.showLoadIng();
+                  // 手动 seek 覆盖换源挂起点：弹幕按下方 seek 对齐逻辑走
+                  this.onUserSeekOverride();
+                  let seekValue = value * (this.player.getDuration() / 100);
+                  this.player.seekTo(seekValue);
+                  if ((this.danmakuPn-1) * DANMAKU_TIME <= seekValue && this.danmakuPn * DANMAKU_TIME > seekValue ) {
+                    this.mDanmakuModel.seekTo(seekValue - (this.danmakuPn-1) * DANMAKU_TIME);
+                  } else {
+                    this.danmakuPn = Math.floor(seekValue / DANMAKU_TIME) + 1;
+                  }
+                })
+            }
+            .layoutWeight(1)
+            .height(24)
 
             if (!this.mIsFullScreen) {
               Image($r('app.media.ic_player_toggle_zoom'))

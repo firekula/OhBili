@@ -59,6 +59,10 @@ export class AvPlayer extends IPlayer {
                 thisClass.avPlayer = player;
                 thisClass.setAVPlayerCallback();
                 resolve();
+            }).catch((err: BusinessError) => {
+                // 创建实例失败曾致 Promise 永挂：起播链路无限等待（看门狗除外无其他兜底）
+                console.error(`AvPlayer createAVPlayer failed, code is ${err.code}, message is ${err.message}`);
+                reject(err);
             });
         });
         return promise;
@@ -362,6 +366,13 @@ export class AvPlayer extends IPlayer {
 
     // 注册avplayer回调函数
     private setAVPlayerCallback() {
+        // 缓冲事件回调：START/END/PERCENT/CACHED_DURATION 透传上层（缓冲胶囊与进度条缓冲轨道）
+        this.avPlayer.on('bufferingUpdate', (infoType: media.BufferingInfoType, value: number) => {
+            if (this.isReleased || this.mOnBufferingUpdateCallback == undefined) {
+                return;
+            }
+            this.mOnBufferingUpdateCallback.onBufferingUpdate(infoType as number, value);
+        })
         // seek操作结果回调函数
         this.avPlayer.on('seekDone', (seekDoneTime) => {
             console.info(`AVPlayer seek succeeded, seek time is ${seekDoneTime}`);
@@ -411,6 +422,8 @@ export class AvPlayer extends IPlayer {
                         console.info('AVPlayer prepare succeeded.');
                     }, (err) => {
                         console.error(`Invoke prepare failed, code is ${err.code}, message is ${err.message}`);
+                        // prepare 静默失败曾致上层永久停留 loading：上报 ERROR 走回退/重试链路
+                        this.updateState(IPlayStatus.ERROR);
                     });
                     break;
                 case 'prepared': // prepare调用成功后上报该状态机

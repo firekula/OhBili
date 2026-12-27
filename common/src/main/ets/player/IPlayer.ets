@@ -11,7 +11,7 @@
  */
 
 import { OnTimeUpdateCallback, OnTimeStrUpdateCallback,
-    OnStateChangeCallback, OnSizeChangeCallback } from './IPlayerCallback';
+    OnStateChangeCallback, OnSizeChangeCallback, OnBufferingUpdateCallback } from './IPlayerCallback';
 import { media } from '@kit.MediaKit';
 
 export abstract class IPlayer {
@@ -19,6 +19,7 @@ export abstract class IPlayer {
     protected mOnTimeStrUpdateCallback: OnTimeStrUpdateCallback;
     protected mOnStateChangeCallback: OnStateChangeCallback;
     protected mOnSizeChangeCallback: OnSizeChangeCallback;
+    protected mOnBufferingUpdateCallback: OnBufferingUpdateCallback;
 
     setOnTimeUpdateCallback(callback: OnTimeUpdateCallback) {
         this.mOnTimeUpdateCallback = callback;
@@ -34,6 +35,10 @@ export abstract class IPlayer {
 
     setOnSizeChangeCallback(callback: OnSizeChangeCallback) {
         this.mOnSizeChangeCallback = callback;
+    }
+
+    setOnBufferingUpdateCallback(callback: OnBufferingUpdateCallback) {
+        this.mOnBufferingUpdateCallback = callback;
     }
 
     abstract initPlay(context: object): Promise<void>

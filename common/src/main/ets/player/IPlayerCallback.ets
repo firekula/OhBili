@@ -27,3 +27,15 @@ export interface OnStateChangeCallback {
 export interface OnSizeChangeCallback {
     OnSizeChange(width: number, height: number);
 }
+
+/** 缓冲事件类型（与 media.BufferingInfoType 数值一致） */
+export enum BufferingKind {
+    START = 1,
+    END = 2,
+    PERCENT = 3,
+    CACHED_DURATION = 4
+}
+
+export interface OnBufferingUpdateCallback {
+    onBufferingUpdate(kind: BufferingKind, value: number): void;
+}
