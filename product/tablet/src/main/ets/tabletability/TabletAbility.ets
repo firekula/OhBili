@@ -1,6 +1,7 @@
 import UIAbility from '@ohos.app.ability.UIAbility';
 import hilog from '@ohos.hilog';
 import window from '@ohos.window';
+import { display } from '@kit.ArkUI';
 import { Configuration, ConfigurationConstant } from '@kit.AbilityKit';
 import { WindowManager } from '@ohos/common';
 import { ThemeUtil } from '@ohos/common';
@@ -14,6 +15,7 @@ import bundleManager from '@ohos.bundle.bundleManager';
 
 export default class TabletAbility extends UIAbility {
   private netConn: connection.NetConnection;
+  private statusWindow: window.Window | null = null;
 
   onCreate(want, launchParam) {
     hilog.info(0x0000, 'testTag', '%{public}s', 'Ability onCreate');
@@ -33,6 +35,7 @@ export default class TabletAbility extends UIAbility {
     // Main window is created, set main page for this ability
     hilog.info(0x0000, 'testTag', '%{public}s', 'Ability onWindowStageCreate');
     globalThis.windowStage = windowStage;
+    this.bindStatusBarHeight(windowStage);
     globalThis.filesDir = this.context.filesDir;
     BLog.init(this.context.filesDir);
     // 播放列表：启动恢复持久化播放模式（fire-and-forget）
@@ -57,6 +60,7 @@ export default class TabletAbility extends UIAbility {
   onWindowStageDestroy() {
     // Main window is destroyed, release UI related resources
     hilog.info(0x0000, 'testTag', '%{public}s', 'Ability onWindowStageDestroy');
+    this.unbindStatusBarHeight();
   }
 
   onConfigurationUpdate(newConfig: Configuration): void {
@@ -79,6 +83,53 @@ export default class TabletAbility extends UIAbility {
   onBackground() {
     // Ability has back to background
     hilog.info(0x0000, 'testTag', '%{public}s', 'Ability onBackground');
+  }
+
+  private bindStatusBarHeight(windowStage: window.WindowStage): void {
+    try {
+      const win: window.Window = windowStage.getMainWindowSync();
+      this.statusWindow = win;
+      this.updateStatusBarHeight();
+      win.on('windowSizeChange', () => {
+        this.updateStatusBarHeight();
+      });
+      win.on('avoidAreaChange', () => {
+        this.updateStatusBarHeight();
+      });
+    } catch (err) {
+    }
+  }
+
+  private unbindStatusBarHeight(): void {
+    if (this.statusWindow == null) {
+      return;
+    }
+    try {
+      this.statusWindow.off('windowSizeChange');
+      this.statusWindow.off('avoidAreaChange');
+    } catch (err) {
+    }
+    this.statusWindow = null;
+  }
+
+  private updateStatusBarHeight(): void {
+    if (this.statusWindow == null) {
+      return;
+    }
+    try {
+      const avoid: window.AvoidArea = this.statusWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+      const px: number = avoid.topRect.height;
+      const density: number = display.getDefaultDisplaySync().densityPixels;
+      if (px <= 0 || density <= 0) {
+        return;
+      }
+      const vp: number = px / density;
+      const old: number | undefined = AppStorage.get<number>('ohBiliStatusBarHeightVp');
+      if (old === undefined || Math.abs(old - vp) > 0.5) {
+        AppStorage.setOrCreate('ohBiliStatusBarHeightVp', vp);
+      }
+    } catch (err) {
+    }
   }
 
   netConnRegister() {
