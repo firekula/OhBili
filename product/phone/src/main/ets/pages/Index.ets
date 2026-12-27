@@ -12,7 +12,7 @@
 
 import { HomeView } from './Home';
 import { MineView } from './Mine';
-import { SpatialLayout, SpatialMaterial, theme, ThemeUtil } from '@ohos/common';
+import { HandednessService, SpatialLayout, SpatialMaterial, theme, ThemeUtil } from '@ohos/common';
 import { MomentsView } from './Moments';
 import { HdsTabs, HdsTabsController } from '@kit.UIDesignKit';
 
@@ -37,15 +37,30 @@ struct Index {
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
+    .backgroundColor(SpatialMaterial.isSupported() ? Color.Transparent : theme.pageBg)
+    .border({
+      width: { top: SpatialMaterial.isSupported() ? 0 : 0.5 },
+      color: theme.border
+    })
   }
 
   onPageShow() {
     this.isShowPage = true;
     ThemeUtil.applyThemeBars();
+    this.syncHandedness();
   }
 
   onPageHide() {
     this.isShowPage = false;
+    HandednessService.stop();
+  }
+
+  private syncHandedness(): void {
+    if (this.currentIndex === 0) {
+      HandednessService.start();
+    } else {
+      HandednessService.stop();
+    }
   }
 
   build() {
@@ -85,9 +100,11 @@ struct Index {
       // 点击页签即同步选中态：不等切换动画结束后的 onChange，
       // 避免图标/文字颜色滞后于手指操作
       this.currentIndex = index;
+      this.syncHandedness();
     })
     .onChange((index) => {
       this.currentIndex = index
+      this.syncHandedness();
     })
     .width('100%')
     .height('100%')

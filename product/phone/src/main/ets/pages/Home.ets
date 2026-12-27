@@ -10,11 +10,12 @@
  * See the Mulan PSL v2 for more details.
  */
 
+import { curves } from '@kit.ArkUI';
 import { RecommendView } from './Recommend'
 import { PopularView } from './Popular'
 import { BingeWatchView } from './BingeWatch';
 import { HomeSearchBar, SlideTabBar } from '@ohos/common'
-import { HandednessService, HomeQuickActions, HomeQuickActionBridge } from '@ohos/common'
+import { HomeQuickActions, HomeQuickActionBridge } from '@ohos/common'
 import { ApiManager } from '@ohos/common';
 import { SpatialLayout, theme } from '@ohos/common';
 
@@ -35,17 +36,23 @@ export struct HomeView {
   @State homeHeight: number = 0;
   @StorageLink("searchBarHeight") searchBarHeight: number = 0;
   @StorageLink("netIsAvailable") netIsAvailable: boolean = true;
-  @StorageLink('ohBiliIsRightHand') isRightHand: boolean = true;
+  @StorageLink('ohBiliIsRightHand') @Watch('onHandChanged') isRightHand: boolean = true;
+  @State handRight: boolean = true;
 
   aboutToAppear() {
-    HandednessService.start();
+    this.handRight = this.isRightHand;
     ApiManager.getInstance().requestSearchDefault().then((name) => {
       this.searchDefault = name;
     })
   }
 
+  onHandChanged(): void {
+    this.getUIContext().animateTo({ curve: curves.interpolatingSpring(0, 1, 170, 17) }, () => {
+      this.handRight = this.isRightHand;
+    });
+  }
+
   aboutToDisappear() {
-    HandednessService.stop();
   }
 
   onPosYUpdated(propName: string): void {
@@ -159,8 +166,8 @@ export struct HomeView {
             }
           })
             .margin({
-              left: this.isRightHand ? 0 : 16,
-              right: this.isRightHand ? 16 : 0,
+              left: this.handRight ? 0 : 16,
+              right: this.handRight ? 16 : 0,
               bottom: SpatialLayout.TAB_BAR_INSET + SpatialLayout.QUICK_ACTION_GAP
             })
         }
@@ -168,7 +175,7 @@ export struct HomeView {
       .width('100%')
       .height('100%')
       .justifyContent(FlexAlign.End)
-      .alignItems(this.isRightHand ? HorizontalAlign.End : HorizontalAlign.Start)
+      .alignItems(this.handRight ? HorizontalAlign.End : HorizontalAlign.Start)
       // 透明层自身与空白区域不拦截事件，仅角标/展开按钮响应点击
       .hitTestBehavior(HitTestMode.Transparent)
     }

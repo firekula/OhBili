@@ -38,6 +38,11 @@ struct Index {
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
+    .backgroundColor(SpatialMaterial.isSupported() ? Color.Transparent : $r('app.color.page_bg'))
+    .border({
+      width: { top: SpatialMaterial.isSupported() ? 0 : 0.5 },
+      color: $r('app.color.border')
+    })
   }
 
   onPageShow() {
