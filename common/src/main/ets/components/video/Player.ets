@@ -95,7 +95,6 @@ let playerType = "AvPlayer";
 /** DASH 会话 sid 自增序号：sid = bvid + '-' + 序号，跨 PlayerView 实例进程级唯一 */
 let gDashSidSeq: number = 0;
 
-/** qn → 清晰度描述静态兜底（playurl 描述表缺失时使用） */
 function qnDescriptionFallback(qn: number): string {
   if (qn >= 127) {
     return '8K 超高清';
@@ -130,7 +129,6 @@ function qnDescriptionFallback(qn: number): string {
   return '360P 流畅';
 }
 
-/** qn → 描述：优先 playurl 返回的描述表，缺失时静态兜底 */
 function describeQuality(qn: number, acceptQuality: number[], acceptDesc: string[]): string {
   let idx: number = acceptQuality.indexOf(qn);
   if (idx >= 0 && idx < acceptDesc.length) {
@@ -436,7 +434,6 @@ export struct PlayerView {
   @State mSheetVisible: boolean = false;
   /** 设置弹层当前页：menu | danmaku | quality | subtitle | speed | codec */
   @State mSheetMode: string = 'menu';
-  /** 横屏右侧设置面板（phone 横屏）：AppStorage 供页面 onBackPress 关闭 */
   @StorageLink('playerSidePanelVisible') @Watch('onSidePanelVisibleChanged') mSidePanelVisible: boolean =
     false;
   private mSidePanelWidth: number = 320;
@@ -1055,12 +1052,10 @@ export struct PlayerView {
     this.scheduleDanmakuScaleRefresh();
   }
 
-  /** phone 横屏门禁：手机横屏才启用右侧设置面板（竖屏/平板保持底部弹层） */
   private isPhoneLandscape(): boolean {
     return deviceInfo.deviceType === 'phone' && this.mWinW > this.mWinH;
   }
 
-  /** 打开设置：phone 横屏用右侧面板，其余保持底部弹层 */
   private openSettings(mode: string): void {
     this.mSheetMode = mode;
     this.mSheetOpen = true;
@@ -1072,7 +1067,6 @@ export struct PlayerView {
     this.mSheetVisible = true;
   }
 
-  /** 关闭设置（弹层/侧面板共用）：恢复控制栏自动隐藏倒计时 */
   private closeSettings(): void {
     this.mSidePanelVisible = false;
     this.mSheetVisible = false;
@@ -1083,7 +1077,6 @@ export struct PlayerView {
     }
   }
 
-  /** 返回键等外部入口关闭侧面板后，同步解除控制栏排除态 */
   onSidePanelVisibleChanged(): void {
     if (!this.mSidePanelVisible) {
       this.mSheetMode = 'menu';
@@ -1094,7 +1087,6 @@ export struct PlayerView {
     }
   }
 
-  /** 旋转时关闭不匹配的设置承载形态：竖屏关面板，横屏关底部弹层（防系统 sheet 残留） */
   onWindowSizeChangedForSettings(): void {
     if (!this.isPhoneLandscape()) {
       if (this.mSidePanelVisible) {
@@ -1676,7 +1668,7 @@ export struct PlayerView {
           Column() {
             Row() {
               if (this.mSheetMode !== 'menu') {
-                Image($r('app.media.ic_page_back'))
+                Image(theme.isDark ? $r('app.media.ic_page_back_light') : $r('app.media.ic_page_back'))
                   .width(20)
                   .height(20)
                   .onClick(() => {
@@ -3652,7 +3644,6 @@ export struct PlayerView {
     .backgroundColor(theme.surfaceElevated)
   }
 
-  /** 设置页内容（弹层与横屏右侧面板共用）：按当前子页渲染对应 pane */
   @Builder
   settingsPanes() {
     Scroll() {
@@ -4354,7 +4345,6 @@ struct PlayerControlView {
   /** 弹幕输入拉起请求（PlayerView 打开弹幕输入条） */
   onRequestDanmakuInput: () => void = () => {
   };
-  /** 打开播放设置（mode=menu/quality；由 PlayerView 决定底部弹层或横屏右侧面板） */
   onOpenSettings: (mode: string) => void = (mode: string) => {
   };
   /** 用户手动 seek（滑条/拖动）：清除 PlayerView 侧换源弹幕挂起点 */
