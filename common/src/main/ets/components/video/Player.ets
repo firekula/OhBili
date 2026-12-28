@@ -26,6 +26,8 @@ import { LocalDashServer } from '../../player/LocalDashServer';
 import { DashMpdBuilder, DashMpdOptions } from '../../player/DashMpdBuilder';
 import { media } from '@kit.MediaKit';
 import { audio, AVVolumePanel, AVVolumePanelParameter } from '@kit.AudioKit';
+import { http } from '@kit.NetworkKit';
+import { image } from '@kit.ImageKit';
 
 import {
   DanmakuView,
@@ -110,13 +112,18 @@ export class SwitchRequest {
   public aid: number = 0;
   /** 新视频标题（AVSession 元数据） */
   public title: string = '';
+  public cover: string = '';
+  public upName: string = '';
 
-  constructor(bvid: string, cid: number, startAt: number, aid: number, title: string) {
+  constructor(bvid: string, cid: number, startAt: number, aid: number, title: string,
+              cover: string, upName: string) {
     this.bvid = bvid;
     this.cid = cid;
     this.startAt = startAt;
     this.aid = aid;
     this.title = title;
+    this.cover = cover;
+    this.upName = upName;
   }
 }
 
@@ -132,11 +139,17 @@ export class BangumiEpisodeRequest {
   public cid: number = 0;
   /** 目标集 aid（发弹幕/进度上报用） */
   public aid: number = 0;
+  public title: string = '';
+  public cover: string = '';
+  public upName: string = '';
 
-  constructor(epId: number, cid: number, aid: number) {
+  constructor(epId: number, cid: number, aid: number, title: string, cover: string, upName: string) {
     this.epId = epId;
     this.cid = cid;
     this.aid = aid;
+    this.title = title;
+    this.cover = cover;
+    this.upName = upName;
   }
 }
 
@@ -190,12 +203,14 @@ export struct PlayerView {
   /** 番剧集 aid（发弹幕接口需要，来自 BangumiEpisode.aid）：跟随 bangumiEpisode 快照更新 */
   private bangumiAid: number = 0;
   /** 番剧切集快照：Bangumi.ets 每次切集整体替换触发 onBangumiEpChanged（初始哨兵不触发） */
-  @Prop @Watch('onBangumiEpChanged') bangumiEpisode: BangumiEpisodeRequest = new BangumiEpisodeRequest(0, 0, 0);
+  @Prop @Watch('onBangumiEpChanged') bangumiEpisode: BangumiEpisodeRequest =
+    new BangumiEpisodeRequest(0, 0, 0, '', '', '');
   /** 页内切歌快照：Video.ets 每次切歌整体替换触发 onSwitchVideoChanged（初始哨兵不触发） */
-  @Prop @Watch('onSwitchVideoChanged') switchRequest: SwitchRequest = new SwitchRequest('', 0, 0, 0, '');
+  @Prop @Watch('onSwitchVideoChanged') switchRequest: SwitchRequest =
+    new SwitchRequest('', 0, 0, 0, '', '', '');
   /** 本页是否绑定播放会话（控制上一曲/下一曲按钮显隐；模式按钮恒显；
    * @Prop 随会话建立（无会话进入后点选集）同步更新） */
-  @Prop playlistActive: boolean = false;
+  @Prop @Watch('syncAVSessionPlaylistCommands') playlistActive: boolean = false;
   /** 播完回调：返回 true 表示已接管（切歌中），播放器不再显示重播遮罩 */
   onPlayFinished: () => boolean = (): boolean => false;
   onPrevTrack: () => void = (): void => {
@@ -324,8 +339,14 @@ export struct PlayerView {
   private mLastReportSec: number = -1;
   /** 视频标题（AVSession 元数据展示用） */
   private videoTitle: string = '';
+  private videoCover: string = '';
+  private videoUpName: string = '';
   /** 媒体会话（媒体播控中心播控，后台播放必备） */
   private mAVSession: avSession.AVSession | null = null;
+  private mCoverPixelMap: image.PixelMap | null = null;
+  private mCoverUrl: string = '';
+  private mCachedMs: number = 0;
+  private mAVStatePushMs: number = 0;
   /** audioPlayback 长时任务运行中 */
   private mBgTaskRunning: boolean = false;
   /** onPageHide 延迟判定定时器 id（区分页内跳转/应用退后台） */
@@ -655,6 +676,26 @@ export struct PlayerView {
             this.player.pause();
           }
         });
+        session.on('seek', (time: number) => {
+          if (!this.mDestroyed) {
+            this.player.seekTo(this.clampSeekMs(time));
+            this.updateAVPlaybackState(this.mState == IPlayStatus.PLAY);
+          }
+        });
+        session.on('fastForward', (time?: number) => {
+          if (!this.mDestroyed) {
+            this.player.seekTo(this.clampSeekMs(this.player.getCurrentTime() + 15000));
+            this.updateAVPlaybackState(this.mState == IPlayStatus.PLAY);
+          }
+        });
+        session.on('rewind', (time?: number) => {
+          if (!this.mDestroyed) {
+            this.player.seekTo(this.clampSeekMs(this.player.getCurrentTime() - 15000));
+            this.updateAVPlaybackState(this.mState == IPlayStatus.PLAY);
+          }
+        });
+        this.syncAVSessionPlaylistCommands();
+        this.updateAVPlaybackState(this.mState == IPlayStatus.PLAY);
         session.activate().catch((err: BusinessError) => {
           BLog.e('BiliPlayer activate AVSession failed: ' + err.code);
         });
@@ -664,18 +705,133 @@ export struct PlayerView {
       });
   }
 
+  private syncAVSessionPlaylistCommands(): void {
+    if (this.mAVSession == null) {
+      return;
+    }
+    let session: avSession.AVSession = this.mAVSession;
+    try {
+      session.off('playNext');
+      session.off('playPrevious');
+      if (!this.playlistActive) {
+        return;
+      }
+      session.on('playNext', () => {
+        if (!this.mDestroyed) {
+          this.onNextTrack();
+        }
+      });
+      session.on('playPrevious', () => {
+        if (!this.mDestroyed) {
+          this.onPrevTrack();
+        }
+      });
+    } catch (err) {
+      BLog.e('BiliPlayer sync playlist commands failed: ' + JSON.stringify(err));
+    }
+  }
+
+  private clampSeekMs(targetMs: number): number {
+    let clamped: number = Math.floor(targetMs);
+    if (clamped < 0) {
+      return 0;
+    }
+    let duration: number = this.player.getDuration();
+    if (duration > 0 && clamped > duration) {
+      return duration;
+    }
+    return clamped;
+  }
+
   /** 推送当前视频元数据到媒体播控中心（首次建会话与每次切歌后调用，标题随切歌更新） */
   private updateAVSessionMetadata(): void {
+    if (this.videoCover == '') {
+      this.releaseCoverPixelMap();
+    } else if (this.videoCover != this.mCoverUrl) {
+      this.loadCoverPixelMap(this.videoCover);
+    }
     if (this.mAVSession == null) {
       return;
     }
     let metadata: avSession.AVMetadata = {
-      assetId: this.bvid + '_' + this.cid,
-      title: this.videoTitle != '' ? this.videoTitle : this.bvid
+      assetId: this.epId > 0 ? 'ep_' + this.epId : this.bvid + '_' + this.cid,
+      title: this.videoTitle != '' ? this.videoTitle : this.bvid,
+      artist: this.videoUpName,
+      duration: this.player.getDuration(),
+      mediaImage: this.mCoverPixelMap ?? undefined
     };
     this.mAVSession.setAVMetadata(metadata).catch((err: BusinessError) => {
       BLog.e('BiliPlayer setAVMetadata failed: ' + err.code);
     });
+  }
+
+  private async loadCoverPixelMap(url: string): Promise<void> {
+    if (url == '' || url == this.mCoverUrl) {
+      return;
+    }
+    if (this.mCoverPixelMap != null) {
+      let stalePixelMap: image.PixelMap = this.mCoverPixelMap;
+      this.mCoverPixelMap = null;
+      stalePixelMap.release().catch((err: BusinessError) => {
+        BLog.e('BiliPlayer release cover pixelMap failed: ' + err.code);
+      });
+    }
+    this.mCoverUrl = url;
+    let httpRequest: http.HttpRequest = http.createHttp();
+    let source: image.ImageSource | null = null;
+    try {
+      let options: http.HttpRequestOptions = {
+        method: http.RequestMethod.GET,
+        expectDataType: http.HttpDataType.ARRAY_BUFFER,
+        connectTimeout: 10000,
+        readTimeout: 15000
+      };
+      let resp: http.HttpResponse = await httpRequest.request(url, options);
+      if (this.mDestroyed || this.mCoverUrl != url) {
+        return;
+      }
+      if (resp.responseCode != http.ResponseCode.OK || !(resp.result instanceof ArrayBuffer)) {
+        BLog.e('BiliPlayer cover download failed: ' + resp.responseCode);
+        return;
+      }
+      source = image.createImageSource(resp.result as ArrayBuffer);
+      let pixelMap: image.PixelMap = await source.createPixelMap();
+      if (this.mDestroyed || this.mCoverUrl != url) {
+        pixelMap.release().catch((err: BusinessError) => {
+          BLog.e('BiliPlayer release cover pixelMap failed: ' + err.code);
+        });
+        return;
+      }
+      if (this.mCoverPixelMap != null) {
+        let stalePixelMap: image.PixelMap = this.mCoverPixelMap;
+        this.mCoverPixelMap = null;
+        stalePixelMap.release().catch((err: BusinessError) => {
+          BLog.e('BiliPlayer release cover pixelMap failed: ' + err.code);
+        });
+      }
+      this.mCoverPixelMap = pixelMap;
+      this.updateAVSessionMetadata();
+    } catch (err) {
+      BLog.e('BiliPlayer load cover failed: ' + JSON.stringify(err));
+    } finally {
+      if (source != null) {
+        source.release().catch((err: BusinessError) => {
+          BLog.e('BiliPlayer release cover imageSource failed: ' + err.code);
+        });
+      }
+      httpRequest.destroy();
+    }
+  }
+
+  private releaseCoverPixelMap(): void {
+    let stalePixelMap: image.PixelMap | null = this.mCoverPixelMap;
+    this.mCoverPixelMap = null;
+    this.mCoverUrl = '';
+    if (stalePixelMap != null) {
+      stalePixelMap.release().catch((err: BusinessError) => {
+        BLog.e('BiliPlayer release cover pixelMap failed: ' + err.code);
+      });
+    }
   }
 
   /** 同步播放态到媒体播控中心 */
@@ -683,9 +839,16 @@ export struct PlayerView {
     if (this.mAVSession == null) {
       return;
     }
+    let position: avSession.PlaybackPosition = {
+      elapsedTime: this.player.getCurrentTime(),
+      updateTime: Date.now()
+    };
     let state: avSession.AVPlaybackState = {
       state: playing ? avSession.PlaybackState.PLAYBACK_STATE_PLAY
-        : avSession.PlaybackState.PLAYBACK_STATE_PAUSE
+        : avSession.PlaybackState.PLAYBACK_STATE_PAUSE,
+      speed: this.mSpeed,
+      position: position,
+      bufferedTime: this.mCachedMs > 0 ? this.mCachedMs : undefined
     };
     this.mAVSession.setAVPlaybackState(state).catch((err: BusinessError) => {
       BLog.e('BiliPlayer setAVPlaybackState failed: ' + err.code);
@@ -694,11 +857,24 @@ export struct PlayerView {
 
   /** 销毁 AVSession（页面销毁） */
   private destroyAVSession(): void {
+    this.releaseCoverPixelMap();
     if (this.mAVSession == null) {
       return;
     }
     let session: avSession.AVSession = this.mAVSession;
     this.mAVSession = null;
+    try {
+      session.off('play');
+      session.off('pause');
+      session.off('stop');
+      session.off('seek');
+      session.off('fastForward');
+      session.off('rewind');
+      session.off('playNext');
+      session.off('playPrevious');
+    } catch (err) {
+      BLog.e('BiliPlayer off AVSession commands failed: ' + JSON.stringify(err));
+    }
     session.destroy().catch((err: BusinessError) => {
       BLog.e('BiliPlayer destroy AVSession failed: ' + err.code);
     });
@@ -1586,15 +1762,20 @@ export struct PlayerView {
     }
     this.mCurSec = 0;
     this.mLastReportSec = -1;
+    this.mCachedMs = 0;
     this.epId = req.epId;
     this.bangumiAid = req.aid;
     this.cid = req.cid;
     this.mAid = req.aid;
     this.startAt = 0;
+    this.videoTitle = req.title;
+    this.videoCover = req.cover;
+    this.videoUpName = req.upName;
     this.progressValue = 0;
     this.currentTime = "00:00";
     this.totalTime = "00:00";
     this.danmakuPn = 1;
+    this.updateAVSessionMetadata();
     if (this.cid > 0) {
       this.getDanmaku(true);
     }
@@ -1652,8 +1833,11 @@ export struct PlayerView {
     this.mAid = 0;
     this.startAt = req.startAt;
     this.videoTitle = req.title;
+    this.videoCover = req.cover;
+    this.videoUpName = req.upName;
     this.mCurSec = 0;
     this.mLastReportSec = -1;
+    this.mCachedMs = 0;
     this.progressValue = 0;
     this.currentTime = "00:00";
     this.totalTime = "00:00";
@@ -2616,6 +2800,7 @@ export struct PlayerView {
     // 全新起播：历史进度心跳重新计窗
     this.mCurSec = 0;
     this.mLastReportSec = -1;
+    this.mCachedMs = 0;
     this.player.setOnTimeUpdateCallback({
       onTimeUpdate(current: number, total: number) {
         if (total > 0) {
@@ -2630,6 +2815,11 @@ export struct PlayerView {
           // 历史进度心跳：15s 间隔触发上报（<5s/片尾抑制与同秒去重在 reportProgress 内）；
           // 回退跳转（curSec < 上报秒）也触发一次，重置计窗防心跳长时间静默
           thisClass.mCurSec = Math.floor(current / 1000);
+          let nowMs: number = Date.now();
+          if (nowMs - thisClass.mAVStatePushMs >= 1000) {
+            thisClass.mAVStatePushMs = nowMs;
+            thisClass.updateAVPlaybackState(true);
+          }
           if (thisClass.mCurSec - thisClass.mLastReportSec >= HistoryProgressService.HEARTBEAT_INTERVAL_SEC
             || thisClass.mCurSec < thisClass.mLastReportSec) {
             thisClass.reportProgress(current, total);
@@ -2665,6 +2855,7 @@ export struct PlayerView {
           thisClass.mBufferPercent = value;
         } else if (kind == BufferingKind.CACHED_DURATION) {
           // 已缓存时长相对当前位置（ms）：缓冲轨道终点 = 当前位置 + 缓存量
+          thisClass.mCachedMs = value;
           let duration: number = thisClass.player.getDuration();
           if (duration > 0) {
             let pct: number = (thisClass.player.getCurrentTime() + value) / duration * 100;

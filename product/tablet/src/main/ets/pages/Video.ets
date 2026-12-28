@@ -333,6 +333,8 @@ struct VideoPlayer {
 
           PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
             aid: this.vInfo.aid ?? 0,
+            videoTitle: this.vInfo.title ?? '', videoCover: this.vInfo.pic ?? '',
+            videoUpName: this.vInfo.owner?.name ?? '',
             displayHeight: this.currentPlayerH(),
             onVideoRatioChange: (ratio: number) => {
               if (ratio > 0) {
@@ -355,7 +357,9 @@ struct VideoPlayer {
         })
       } else {
         PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
-          aid: this.vInfo.aid ?? 0 })
+          aid: this.vInfo.aid ?? 0,
+          videoTitle: this.vInfo.title ?? '', videoCover: this.vInfo.pic ?? '',
+          videoUpName: this.vInfo.owner?.name ?? '' })
       }
     }
     .width('100%').height('100%')    .ignoreLayoutSafeArea(this.playerFullScreen ? [LayoutSafeAreaType.SYSTEM] : [],

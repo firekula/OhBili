@@ -61,7 +61,7 @@ struct BangumiPage {
   /** 番剧切集请求快照：applyEpisode 整体替换，经 @Prop @Watch 驱动 PlayerView 切集。
    * 单对象原子同步：一次赋值携带 epId/cid/aid 全部字段，规避多 @Prop 分批同步时
    * epId 的 @Watch 先于 cid/aid 同步、读到旧值的同构时序缺陷（首次切集弹幕丢集） */
-  @State mEpisodeRequest: BangumiEpisodeRequest = new BangumiEpisodeRequest(0, 0, 0);
+  @State mEpisodeRequest: BangumiEpisodeRequest = new BangumiEpisodeRequest(0, 0, 0, '', '', '');
   @State mIsFollow: boolean = false;
   @State mFollowLoading: boolean = false;
   /** 简介展开 */
@@ -198,7 +198,10 @@ struct BangumiPage {
     this.mCurrentEpId = ep.ep_id ?? 0;
     this.mCurrentCid = ep.cid ?? 0;
     this.mAid = ep.aid ?? 0;
-    this.mEpisodeRequest = new BangumiEpisodeRequest(this.mCurrentEpId, this.mCurrentCid, this.mAid);
+    let title: string = (this.mSeason?.title ?? '') + ' ' + (ep.long_title ?? ep.index_title ?? '');
+    let cover: string = ep.cover ?? this.mSeason?.cover ?? '';
+    this.mEpisodeRequest = new BangumiEpisodeRequest(this.mCurrentEpId, this.mCurrentCid, this.mAid,
+      title, cover, this.mSeason?.title ?? '');
   }
 
   /**
@@ -450,6 +453,8 @@ struct BangumiPage {
       if (this.state == LoadState.Content) {
         PlayerView({
           cid: this.mCurrentCid, bvid: '', pageState: $pageState, startAt: 0,
+          videoTitle: this.mEpisodeRequest.title, videoCover: this.mEpisodeRequest.cover,
+          videoUpName: this.mEpisodeRequest.upName,
           bangumiEpisode: this.mEpisodeRequest,
           onBackNavigate: (): void => {
             router.back();

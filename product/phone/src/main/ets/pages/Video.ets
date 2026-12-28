@@ -77,7 +77,7 @@ struct VideoPlayer {
   /** 页内切歌请求快照：每次切歌整体替换，经 @Prop @Watch 驱动 PlayerView 换源。
    * 单对象原子同步：一次赋值携带全部切歌字段，规避多 @Prop 分批同步时
    * @Watch 读到未同步旧值导致 cid=0 走错链路的时序缺陷（P0 卡 loading） */
-  @State switchRequest: SwitchRequest = new SwitchRequest('', 0, 0, 0, '');
+  @State switchRequest: SwitchRequest = new SwitchRequest('', 0, 0, 0, '', '', '');
   /** 切歌执行中（防重入，兼防 prev/next 连点叠加切歌请求） */
   private switching: boolean = false;
   /** 连续切歌解析失败计数（≥3 停止连播） */
@@ -508,7 +508,8 @@ struct VideoPlayer {
       // 重拉评论/相关/UP 主卡片/点赞投币态
       this.loadVideoData();
       // 驱动播放器页内换源：单对象快照原子提交，@Watch 一次读到全部新值
-      this.switchRequest = new SwitchRequest(bvid, cid, startAt, aid, data.title ?? '');
+      this.switchRequest = new SwitchRequest(bvid, cid, startAt, aid, data.title ?? '',
+        data.pic ?? '', data.owner?.name ?? '');
     } finally {
       this.switching = false;
     }
@@ -751,6 +752,7 @@ struct VideoPlayer {
           if (this.resumeChecked) {
             PlayerView({ cid: this.vInfo.cid, bvid: this.vInfo.bvid, pageState: $pageState,
               startAt: this.startAt, localPath: this.localPath, videoTitle: this.vInfo.title ?? '',
+              videoCover: this.vInfo.pic ?? '', videoUpName: this.vInfo.owner?.name ?? '',
               aid: this.vInfo.aid ?? 0,
               playlistActive: this.sessionActive,
               switchRequest: this.switchRequest,
