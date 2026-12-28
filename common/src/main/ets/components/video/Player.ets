@@ -44,6 +44,7 @@ import {
   DanmakuUtils
 } from '@ohos/danmakuflamemaster'
 import display from '@ohos.display';
+import deviceInfo from '@ohos.deviceInfo';
 import { ProtoSource } from '../../model/proto/ProtoSource';
 import { DanmakuParser } from '../../model/proto/DanmakuParser';
 import { DanmakuCacheStuffer } from './DanmakuCacheStuffer';
@@ -93,6 +94,53 @@ let DANMAKU_STYLE_SHADOW: number = 1;
 let playerType = "AvPlayer";
 /** DASH 会话 sid 自增序号：sid = bvid + '-' + 序号，跨 PlayerView 实例进程级唯一 */
 let gDashSidSeq: number = 0;
+
+/** qn → 清晰度描述静态兜底（playurl 描述表缺失时使用） */
+function qnDescriptionFallback(qn: number): string {
+  if (qn >= 127) {
+    return '8K 超高清';
+  }
+  if (qn >= 126) {
+    return '杜比视界';
+  }
+  if (qn >= 125) {
+    return 'HDR 真彩';
+  }
+  if (qn >= 120) {
+    return '4K 超清';
+  }
+  if (qn >= 116) {
+    return '1080P60';
+  }
+  if (qn >= 112) {
+    return '1080P 高码率';
+  }
+  if (qn >= 80) {
+    return '1080P 高清';
+  }
+  if (qn >= 74) {
+    return '720P60';
+  }
+  if (qn >= 64) {
+    return '720P 高清';
+  }
+  if (qn >= 32) {
+    return '480P 清晰';
+  }
+  return '360P 流畅';
+}
+
+/** qn → 描述：优先 playurl 返回的描述表，缺失时静态兜底 */
+function describeQuality(qn: number, acceptQuality: number[], acceptDesc: string[]): string {
+  let idx: number = acceptQuality.indexOf(qn);
+  if (idx >= 0 && idx < acceptDesc.length) {
+    let desc: string = acceptDesc[idx];
+    if (desc != null && desc !== '') {
+      return desc;
+    }
+  }
+  return qnDescriptionFallback(qn);
+}
 
 /**
  * 页内切歌请求快照（Video.ets → PlayerView 单向同步）：
@@ -271,8 +319,8 @@ export struct PlayerView {
   onVideoRatioChange: (ratio: number) => void = (ratio: number) => {
   };
   /** 窗口尺寸（vp）：窗口旋转后由 windowSizeChange 更新，全屏布局跟随窗口实际尺寸 */
-  @State mWinW: number = 0;
-  @State mWinH: number = 0;
+  @State @Watch('onWindowSizeChangedForSettings') mWinW: number = 0;
+  @State @Watch('onWindowSizeChangedForSettings') mWinH: number = 0;
   /** 挖孔/刘海避让（vp）：全屏时交互元素避让（横屏取左右避让宽、竖屏取顶部避让高） */
   @State mCutoutSidePad: number = 0;
   @State mCutoutTopPad: number = 0;
@@ -382,8 +430,20 @@ export struct PlayerView {
     }
     this.mNetAvailable = false;
   };
-  /** 三点菜单/清晰度弹层打开中（PlayerControlView 经 onSheetVisibleChanged 同步）：打开时控制栏不自动隐藏 */
+  /** 三点菜单/清晰度弹层打开中：打开时控制栏不自动隐藏 */
   private mSheetOpen: boolean = false;
+  /** 底部设置弹层（竖屏/平板） */
+  @State mSheetVisible: boolean = false;
+  /** 设置弹层当前页：menu | danmaku | quality | subtitle | speed | codec */
+  @State mSheetMode: string = 'menu';
+  /** 横屏右侧设置面板（phone 横屏）：AppStorage 供页面 onBackPress 关闭 */
+  @StorageLink('playerSidePanelVisible') @Watch('onSidePanelVisibleChanged') mSidePanelVisible: boolean =
+    false;
+  private mSidePanelWidth: number = 320;
+  /** 记忆的清晰度档位（-1/0=自动，>0=锁定档；设置面板选项选中态） */
+  @StorageLink('ohBiliPlayQn') mStoredQn: number = 0;
+  /** 解码偏好（avc1/hev1/av01） */
+  @StorageLink('ohBiliCodecPreference') mCodecPref: string = 'avc1';
   /** DASH 管线已接管当前播放 */
   private mDashActive: boolean = false;
   /** DASH 尝试失败已回退 durl（防循环回退标记） */
@@ -995,6 +1055,63 @@ export struct PlayerView {
     this.scheduleDanmakuScaleRefresh();
   }
 
+  /** phone 横屏门禁：手机横屏才启用右侧设置面板（竖屏/平板保持底部弹层） */
+  private isPhoneLandscape(): boolean {
+    return deviceInfo.deviceType === 'phone' && this.mWinW > this.mWinH;
+  }
+
+  /** 打开设置：phone 横屏用右侧面板，其余保持底部弹层 */
+  private openSettings(mode: string): void {
+    this.mSheetMode = mode;
+    this.mSheetOpen = true;
+    this.clearCtlHideTimer();
+    if (this.isPhoneLandscape()) {
+      this.mSidePanelVisible = true;
+      return;
+    }
+    this.mSheetVisible = true;
+  }
+
+  /** 关闭设置（弹层/侧面板共用）：恢复控制栏自动隐藏倒计时 */
+  private closeSettings(): void {
+    this.mSidePanelVisible = false;
+    this.mSheetVisible = false;
+    this.mSheetMode = 'menu';
+    this.mSheetOpen = false;
+    if (this.mIsShowCtl) {
+      this.resetCtlHideTimer();
+    }
+  }
+
+  /** 返回键等外部入口关闭侧面板后，同步解除控制栏排除态 */
+  onSidePanelVisibleChanged(): void {
+    if (!this.mSidePanelVisible) {
+      this.mSheetMode = 'menu';
+      this.mSheetOpen = false;
+      if (this.mIsShowCtl) {
+        this.resetCtlHideTimer();
+      }
+    }
+  }
+
+  /** 旋转时关闭不匹配的设置承载形态：竖屏关面板，横屏关底部弹层（防系统 sheet 残留） */
+  onWindowSizeChangedForSettings(): void {
+    if (!this.isPhoneLandscape()) {
+      if (this.mSidePanelVisible) {
+        this.closeSettings();
+      }
+      return;
+    }
+    if (this.mSheetVisible) {
+      this.mSheetVisible = false;
+      this.mSheetMode = 'menu';
+      this.mSheetOpen = false;
+      if (this.mIsShowCtl) {
+        this.resetCtlHideTimer();
+      }
+    }
+  }
+
   /**
    * 更新挖孔/刘海避让（vp）：窗口旋转后挖孔映射的避让边会变化，需重查；
    * 横屏挖孔位于左右长边（取较大值），竖屏位于顶部
@@ -1204,14 +1321,13 @@ export struct PlayerView {
         mAcceptQuality: $mAcceptQuality,
         mAcceptDesc: $mAcceptDesc,
         mCurrentQn: $mCurrentQn,
-        mIsVip: this.mIsVip,
-        mSpeed: $mSpeed,
-        mSubtitleOptions: $mSubtitleOptions,
-        mSubtitleLang: $mSubtitleLang,
         cutoutSidePad: this.mCutoutSidePad,
         cutoutTopPad: this.mCutoutTopPad,
         onRequestDanmakuInput: (): void => {
           this.openDanmakuInput();
+        },
+        onOpenSettings: (mode: string): void => {
+          this.openSettings(mode);
         },
         requestEnterFullScreen: (): void => {
           this.enterFullScreen();
@@ -1229,34 +1345,11 @@ export struct PlayerView {
         onNextTrack: (): void => {
           this.onNextTrack();
         },
-        onSwitchQuality: (qn: number): void => {
-          this.switchQuality(qn);
-        },
-        onCodecPreferenceChanged: (): void => {
-          this.onCodecPreferenceChanged();
-        },
-        onSetSpeed: (speed: number): void => {
-          this.setPlaySpeed(speed);
-        },
-        onDanmakuSettingsChanged: (): void => {
-          this.onDanmakuSettingsChanged();
-        },
-        onSwitchSubtitle: (lan: string): void => {
-          this.setSubtitleLang(lan);
-        },
         onUserSeekOverride: (): void => {
           this.mDanmakuResumeAtMs = -1;
         },
         onCtlInteract: (): void => {
           this.resetCtlHideTimer();
-        },
-        onSheetVisibleChanged: (visible: boolean): void => {
-          this.mSheetOpen = visible;
-          if (visible) {
-            this.clearCtlHideTimer();
-          } else if (this.mIsShowCtl) {
-            this.resetCtlHideTimer();
-          }
         }
       })
 
@@ -1570,11 +1663,76 @@ export struct PlayerView {
         })
       }
 
+      if (this.mSidePanelVisible && this.isPhoneLandscape()) {
+        Stack({ alignContent: Alignment.End }) {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor('#66000000')
+            .onClick(() => {
+              this.closeSettings();
+            })
+            .hitTestBehavior(HitTestMode.Block)
+          Column() {
+            Row() {
+              if (this.mSheetMode !== 'menu') {
+                Image($r('app.media.ic_page_back'))
+                  .width(20)
+                  .height(20)
+                  .onClick(() => {
+                    this.mSheetMode = 'menu';
+                  })
+              }
+              Text(this.sheetTitle())
+                .fontSize(16)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(theme.textPrimary)
+                .margin({ left: this.mSheetMode !== 'menu' ? 8 : 0 })
+              Blank()
+              Text('×')
+                .fontSize(22)
+                .fontColor(theme.textSecondary)
+                .width(40)
+                .height(40)
+                .textAlign(TextAlign.Center)
+                .onClick(() => {
+                  this.closeSettings();
+                })
+            }
+            .width('100%')
+            .height(48)
+            .padding({ left: 16, right: 16 })
+            .alignItems(VerticalAlign.Center)
+            Divider()
+              .color(theme.divider)
+              .margin({ left: 16, right: 16 })
+            this.settingsPanes()
+          }
+          .width(Math.min(360, this.mWinW > 0 ? this.mWinW * 0.45 : this.mSidePanelWidth))
+          .height('100%')
+          .backgroundColor(theme.surfaceElevated)
+          .borderRadius({ topLeft: 16, bottomLeft: 16 })
+          .hitTestBehavior(HitTestMode.Default)
+        }
+        .width('100%')
+        .height('100%')
+        .transition(TransitionEffect.translate({ x: 40 }).combine(TransitionEffect.OPACITY)
+          .animation({ duration: 220, curve: Curve.EaseOut }))
+      }
+
     }.width('100%')
     .height(this.displayHeight > 0 && !this.mIsFullScreen
       ? this.displayHeight
       : (this.mWinW > 0 ? this.mWinW / this.effectiveRatio() : 0))
     .backgroundColor(theme.playerBg)
+    .bindSheet($$this.mSheetVisible, this.playerSettingsSheet(), {
+      height: 400,
+      dragBar: true,
+      showClose: false,
+      onDisappear: () => {
+        this.closeSettings();
+      }
+    })
   }
 
   private getPageList(bvid: string) {
@@ -3458,6 +3616,705 @@ export struct PlayerView {
     }
     return 0;
   }
+
+  /** 底部设置弹层：主菜单 / 弹幕设置 / 清晰度选择 / 播放速度 */
+  @Builder
+  playerSettingsSheet() {
+    Column() {
+      Row() {
+        if (this.mSheetMode !== 'menu') {
+          // 白底弹层用深色返回箭头（ic_player_back_bold 为白色，白底不可见）
+          Image($r('app.media.ic_page_back'))
+            .width(20)
+            .height(20)
+            .onClick(() => {
+              this.mSheetMode = 'menu';
+            })
+        }
+        Text(this.sheetTitle())
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(theme.textPrimary)
+          .margin({ left: this.mSheetMode !== 'menu' ? 8 : 0 })
+        Blank()
+      }
+      .width('100%')
+      .height(48)
+      .padding({ left: 16, right: 16 })
+      .alignItems(VerticalAlign.Center)
+      Divider()
+        .color(theme.divider)
+        .margin({ left: 16, right: 16 })
+      this.settingsPanes()
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(theme.surfaceElevated)
+  }
+
+  /** 设置页内容（弹层与横屏右侧面板共用）：按当前子页渲染对应 pane */
+  @Builder
+  settingsPanes() {
+    Scroll() {
+      Column() {
+        if (this.mSheetMode === 'menu') {
+          this.menuPane()
+        } else if (this.mSheetMode === 'danmaku') {
+          this.danmakuPane()
+        } else if (this.mSheetMode === 'quality') {
+          this.qualityPane()
+        } else if (this.mSheetMode === 'subtitle') {
+          this.subtitlePane()
+        } else if (this.mSheetMode === 'codec') {
+          this.codecPane()
+        } else {
+          this.speedPane()
+        }
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 4, bottom: 16 })
+    }
+    .layoutWeight(1)
+    .edgeEffect(EdgeEffect.Spring)
+  }
+
+  private sheetTitle(): string {
+    if (this.mSheetMode === 'danmaku') {
+      return '弹幕设置';
+    }
+    if (this.mSheetMode === 'quality') {
+      return '清晰度选择';
+    }
+    if (this.mSheetMode === 'subtitle') {
+      return '字幕选择';
+    }
+    if (this.mSheetMode === 'codec') {
+      return '解码偏好';
+    }
+    if (this.mSheetMode === 'speed') {
+      return '播放速度';
+    }
+    return '播放设置';
+  }
+
+  @Builder
+  menuPane() {
+    Column() {
+      this.menuRow('弹幕设置', '', () => {
+        this.mSheetMode = 'danmaku';
+        this.resetCtlHideTimer();
+      })
+      this.menuRow('清晰度选择', this.currentQualityDesc(), () => {
+        this.mSheetMode = 'quality';
+        this.resetCtlHideTimer();
+      })
+      this.menuRow('字幕选择', this.subtitleLabel(), () => {
+        this.mSheetMode = 'subtitle';
+        this.resetCtlHideTimer();
+      })
+      this.menuRow('播放速度', this.speedLabel(), () => {
+        this.mSheetMode = 'speed';
+        this.resetCtlHideTimer();
+      })
+      this.menuRow('解码偏好', this.codecLabel(), () => {
+        this.mSheetMode = 'codec';
+        this.resetCtlHideTimer();
+      })
+    }
+    .width('100%')
+  }
+
+  @Builder
+  menuRow(title: string, value: string, onTap: () => void) {
+    Row() {
+      Text(title)
+        .fontSize(15)
+        .fontColor(theme.textPrimary)
+      Blank()
+      if (value !== '') {
+        Text(value)
+          .fontSize(13)
+          .fontColor(theme.textTertiary)
+          .margin({ right: 4 })
+          .maxLines(1)
+      }
+      Text('›')
+        .fontSize(18)
+        .fontColor(theme.iconSecondary)
+    }
+    .width('100%')
+    .height(48)
+    .onClick(() => {
+      onTap();
+    })
+  }
+
+  /** 字幕选择面板：关闭 + 各语言选项（AI 字幕追加灰色 AI 角标），点选即切换并收起 */
+  @Builder
+  subtitlePane() {
+    Column() {
+      Row() {
+        Text('关闭')
+          .fontSize(15)
+          .fontColor(this.mSubtitleLang === '' ? theme.brandPrimary : theme.textPrimary)
+        Blank()
+        if (this.mSubtitleLang === '') {
+          Text('✓')
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(theme.brandPrimary)
+        }
+      }
+      .width('100%')
+      .height(46)
+      .onClick(() => {
+        this.closeSettings();
+        this.setSubtitleLang('');
+      })
+      ForEach(this.mSubtitleOptions, (item: SubtitleItem) => {
+        Row() {
+          Text(item.lan_doc ?? item.lan ?? '')
+            .fontSize(15)
+            .fontColor((item.lan ?? '') === this.mSubtitleLang ? theme.brandPrimary : theme.textPrimary)
+          if (this.isAiSubtitle(item)) {
+            Text('AI')
+              .fontSize(10)
+              .fontColor(theme.textTertiary)
+              .backgroundColor(theme.surfaceSoft)
+              .borderRadius(4)
+              .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+              .margin({ left: 8 })
+          }
+          Blank()
+          if ((item.lan ?? '') !== '' && (item.lan ?? '') === this.mSubtitleLang) {
+            Text('✓')
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(theme.brandPrimary)
+          }
+        }
+        .width('100%')
+        .height(46)
+        .onClick(() => {
+          this.closeSettings();
+          this.setSubtitleLang(item.lan ?? '');
+        })
+      }, (item: SubtitleItem) => 'subtitle_' + (item.lan ?? ''))
+    }
+    .width('100%')
+  }
+
+  @Builder
+  danmakuPane() {
+    Column() {
+      // 1. 弹幕字号（绝对字号 vp，1-500）
+      Row() {
+        Text('弹幕字号')
+          .fontSize(15)
+          .fontColor(theme.textPrimary)
+        Blank()
+        Text(this.danmuFontPx + 'vp')
+          .fontSize(13)
+          .fontColor(theme.brandPrimary)
+      }
+      .width('100%')
+      .height(40)
+      Slider({
+        value: this.fontPxSliderValue(),
+        min: 1,
+        max: 500,
+        step: 1,
+        style: SliderStyle.InSet
+      })
+        .width('100%')
+        .blockColor(theme.brandPrimary)
+        .trackColor(theme.divider)
+        .selectedColor(theme.brandPrimary)
+        .onChange((value: number, mode: SliderChangeMode) => {
+          this.danmuFontPx = String(Math.round(value));
+          this.onDanmakuSettingsChanged();
+        })
+      // 2. 弹幕不透明度
+      Row() {
+        Text('弹幕不透明度')
+          .fontSize(15)
+          .fontColor(theme.textPrimary)
+        Blank()
+        Text(this.danmuOpacity)
+          .fontSize(13)
+          .fontColor(theme.brandPrimary)
+      }
+      .width('100%')
+      .height(40)
+      .margin({ top: 8 })
+      Slider({
+        value: this.opacitySliderValue(),
+        min: 0.5,
+        max: 1.0,
+        step: 0.05,
+        style: SliderStyle.InSet
+      })
+        .width('100%')
+        .blockColor(theme.brandPrimary)
+        .trackColor(theme.divider)
+        .selectedColor(theme.brandPrimary)
+        .onChange((value: number, mode: SliderChangeMode) => {
+          this.danmuOpacity = Math.round(value * 100) + '%';
+          this.onDanmakuSettingsChanged();
+        })
+      // 3. 弹幕渲染（描边｜投影，选中胶囊品牌色底 onBrand 字）
+      Row() {
+        Text('弹幕渲染')
+          .fontSize(15)
+          .fontColor(theme.textPrimary)
+      }
+      .width('100%')
+      .height(40)
+      .margin({ top: 8 })
+      // 胶囊需直接引用 this.danmuRenderStyle 刷新选中态：
+      // @Builder 按值传参不具响应性（V1），状态变化后选中色/守卫会停留在旧值
+      Row({ space: 8 }) {
+        Row() {
+          Text('描边')
+            .fontSize(13)
+            .fontColor(this.danmuRenderStyle === '描边' ? theme.onBrand : theme.textPrimary)
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+        }
+        .height(32)
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(16)
+        .backgroundColor(this.danmuRenderStyle === '描边' ? theme.brandPrimary : theme.surfaceSoft)
+        .onClick(() => {
+          if (this.danmuRenderStyle !== '描边') {
+            this.danmuRenderStyle = '描边';
+            this.onDanmakuSettingsChanged();
+          }
+        })
+        Row() {
+          Text('投影')
+            .fontSize(13)
+            .fontColor(this.danmuRenderStyle === '投影' ? theme.onBrand : theme.textPrimary)
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+        }
+        .height(32)
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(16)
+        .backgroundColor(this.danmuRenderStyle === '投影' ? theme.brandPrimary : theme.surfaceSoft)
+        .onClick(() => {
+          if (this.danmuRenderStyle !== '投影') {
+            this.danmuRenderStyle = '投影';
+            this.onDanmakuSettingsChanged();
+          }
+        })
+      }
+      .width('100%')
+      // 4. 描边粗细（0 关闭）
+      Row() {
+        Text('描边粗细')
+          .fontSize(15)
+          .fontColor(theme.textPrimary)
+        Blank()
+        Text(this.danmuStrokeWidth + 'vp')
+          .fontSize(13)
+          .fontColor(theme.brandPrimary)
+      }
+      .width('100%')
+      .height(40)
+      .margin({ top: 8 })
+      Slider({
+        value: this.strokeWidthSliderValue(),
+        min: 0,
+        max: 30,
+        step: 0.5,
+        style: SliderStyle.InSet
+      })
+        .width('100%')
+        .blockColor(theme.brandPrimary)
+        .trackColor(theme.divider)
+        .selectedColor(theme.brandPrimary)
+        .onChange((value: number, mode: SliderChangeMode) => {
+          this.danmuStrokeWidth = String(value);
+          this.onDanmakuSettingsChanged();
+        })
+      // 5. 描边颜色
+      Row() {
+        Text('描边颜色')
+          .fontSize(15)
+          .fontColor(theme.textPrimary)
+        Blank()
+        Text(this.danmuStrokeColor)
+          .fontSize(13)
+          .fontColor(theme.brandPrimary)
+      }
+      .width('100%')
+      .height(40)
+      .margin({ top: 8 })
+      DanmakuColorChoiceRow({
+        value: $danmuStrokeColor,
+        onSelect: (): void => {
+          this.onDanmakuSettingsChanged();
+        }
+      })
+      // 6. 投影大小（0 关闭）
+      Row() {
+        Text('投影大小')
+          .fontSize(15)
+          .fontColor(theme.textPrimary)
+        Blank()
+        Text(this.danmuShadowRadius + 'vp')
+          .fontSize(13)
+          .fontColor(theme.brandPrimary)
+      }
+      .width('100%')
+      .height(40)
+      .margin({ top: 8 })
+      Slider({
+        value: this.shadowRadiusSliderValue(),
+        min: 0,
+        max: 30,
+        step: 0.5,
+        style: SliderStyle.InSet
+      })
+        .width('100%')
+        .blockColor(theme.brandPrimary)
+        .trackColor(theme.divider)
+        .selectedColor(theme.brandPrimary)
+        .onChange((value: number, mode: SliderChangeMode) => {
+          this.danmuShadowRadius = String(value);
+          this.onDanmakuSettingsChanged();
+        })
+      // 7. 投影颜色
+      Row() {
+        Text('投影颜色')
+          .fontSize(15)
+          .fontColor(theme.textPrimary)
+        Blank()
+        Text(this.danmuShadowColor)
+          .fontSize(13)
+          .fontColor(theme.brandPrimary)
+      }
+      .width('100%')
+      .height(40)
+      .margin({ top: 8 })
+      DanmakuColorChoiceRow({
+        value: $danmuShadowColor,
+        onSelect: (): void => {
+          this.onDanmakuSettingsChanged();
+        }
+      })
+      // 8. 弹幕显示区域（1/4屏｜1/2屏｜3/4屏）
+      Row() {
+        Text('弹幕显示区域')
+          .fontSize(15)
+          .fontColor(theme.textPrimary)
+      }
+      .width('100%')
+      .height(40)
+      .margin({ top: 8 })
+      Row({ space: 8 }) {
+        Row() {
+          Text('1/4屏')
+            .fontSize(13)
+            .fontColor(this.danmuDisplayArea === '1/4屏' ? theme.onBrand : theme.textPrimary)
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+        }
+        .height(32)
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(16)
+        .backgroundColor(this.danmuDisplayArea === '1/4屏' ? theme.brandPrimary : theme.surfaceSoft)
+        .onClick(() => {
+          if (this.danmuDisplayArea !== '1/4屏') {
+            this.danmuDisplayArea = '1/4屏';
+          }
+        })
+        Row() {
+          Text('1/2屏')
+            .fontSize(13)
+            .fontColor(this.danmuDisplayArea === '1/2屏' ? theme.onBrand : theme.textPrimary)
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+        }
+        .height(32)
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(16)
+        .backgroundColor(this.danmuDisplayArea === '1/2屏' ? theme.brandPrimary : theme.surfaceSoft)
+        .onClick(() => {
+          if (this.danmuDisplayArea !== '1/2屏') {
+            this.danmuDisplayArea = '1/2屏';
+          }
+        })
+        Row() {
+          Text('3/4屏')
+            .fontSize(13)
+            .fontColor(this.danmuDisplayArea === '3/4屏' ? theme.onBrand : theme.textPrimary)
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+        }
+        .height(32)
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(16)
+        .backgroundColor(this.danmuDisplayArea === '3/4屏' ? theme.brandPrimary : theme.surfaceSoft)
+        .onClick(() => {
+          if (this.danmuDisplayArea !== '3/4屏') {
+            this.danmuDisplayArea = '3/4屏';
+          }
+        })
+      }
+      .width('100%')
+    }
+    .width('100%')
+  }
+
+  @Builder
+  qualityPane() {
+    Column() {
+      if (this.mAcceptQuality.length === 0) {
+        Text('暂无可用清晰度信息')
+          .fontSize(14)
+          .fontColor(theme.textTertiary)
+          .margin({ top: 24 })
+      }
+      Row() {
+        Text('自动')
+          .fontSize(15)
+          .fontColor(this.mStoredQn <= 0 ? theme.brandPrimary : theme.textPrimary)
+        Blank()
+        if (this.mStoredQn <= 0) {
+          Text('✓')
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(theme.brandPrimary)
+        }
+      }
+      .width('100%')
+      .height(46)
+      .onClick(() => {
+        this.onQualityTap(-1);
+      })
+      ForEach(this.mAcceptQuality, (qn: number) => {
+        Row() {
+          Text(this.qualityDescAt(qn))
+            .fontSize(15)
+            .fontColor(this.mCurrentQn === qn && this.mStoredQn > 0 ? theme.brandPrimary :
+            (this.qualitySelectable(qn) ? theme.textPrimary : theme.placeholder))
+          if (this.isVipQn(qn)) {
+            Text('大会员')
+              .fontSize(10)
+              .fontColor(this.qualitySelectable(qn) ? theme.onBrand : theme.textPrimary)
+              .backgroundColor(this.qualitySelectable(qn) ? theme.brandPrimary : theme.placeholder)
+              .borderRadius(4)
+              .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+              .margin({ left: 8 })
+          }
+          Blank()
+          if (this.mCurrentQn === qn && this.mStoredQn > 0) {
+            Text('✓')
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(theme.brandPrimary)
+          }
+        }
+        .width('100%')
+        .height(46)
+        .onClick(() => {
+          this.onQualityTap(qn);
+        })
+      }, (qn: number) => 'qn_' + qn)
+    }
+    .width('100%')
+  }
+
+  @Builder
+  codecPane() {
+    Column() {
+      ForEach(['avc1', 'hev1', 'av01'], (pref: string) => {
+        Row() {
+          Text(this.codecLabelOf(pref))
+            .fontSize(15)
+            .fontColor(this.mCodecPref === pref ? theme.brandPrimary : theme.textPrimary)
+          Blank()
+          if (this.mCodecPref === pref) {
+            Text('✓')
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(theme.brandPrimary)
+          }
+        }
+        .width('100%')
+        .height(46)
+        .onClick(() => {
+          this.onCodecTap(pref);
+        })
+      }, (pref: string) => 'codec_' + pref)
+    }
+    .width('100%')
+  }
+
+  @Builder
+  speedPane() {
+    Column() {
+      ForEach(this.speedOptions(), (speed: number) => {
+        Row() {
+          Text(this.speedLabelOf(speed))
+            .fontSize(15)
+            .fontColor(this.mSpeed === speed ? theme.brandPrimary : theme.textPrimary)
+          Blank()
+          if (this.mSpeed === speed) {
+            Text('✓')
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(theme.brandPrimary)
+          }
+        }
+        .width('100%')
+        .height(46)
+        .onClick(() => {
+          this.setPlaySpeed(speed);
+        })
+      }, (speed: number) => 'speed_' + speed)
+    }
+    .width('100%')
+  }
+
+  /** 弹幕字号滑条当前值（'25' → 25，异常兜底 25，越界钳制 1-500） */
+  private fontPxSliderValue(): number {
+    let v: number = parseFloat(this.danmuFontPx);
+    if (isNaN(v) || v <= 0) {
+      return 25;
+    }
+    return Math.min(Math.max(v, 1), 500);
+  }
+
+  /** 描边宽度滑条当前值（异常兜底 2，钳制 0-30） */
+  private strokeWidthSliderValue(): number {
+    let v: number = parseFloat(this.danmuStrokeWidth);
+    if (isNaN(v) || v < 0) {
+      return 2;
+    }
+    return Math.min(v, 30);
+  }
+
+  /** 投影半径滑条当前值（异常兜底 3，钳制 0-30） */
+  private shadowRadiusSliderValue(): number {
+    let v: number = parseFloat(this.danmuShadowRadius);
+    if (isNaN(v) || v < 0) {
+      return 3;
+    }
+    return Math.min(v, 30);
+  }
+
+  /** 弹幕不透明度滑条当前值（'100%' → 1.0） */
+  private opacitySliderValue(): number {
+    let v: number = parseFloat(this.danmuOpacity);
+    if (isNaN(v) || v < 50) {
+      return 1.0;
+    }
+    return Math.min(v / 100.0, 1.0);
+  }
+
+  /** 当前清晰度描述（菜单行右侧值） */
+  private currentQualityDesc(): string {
+    if (this.mStoredQn <= 0) {
+      if (this.mCurrentQn > 0) {
+        return '自动(' + this.qualityDescAt(this.mCurrentQn) + ')';
+      }
+      return '自动';
+    }
+    if (this.mCurrentQn <= 0) {
+      return '';
+    }
+    return this.qualityDescAt(this.mCurrentQn);
+  }
+
+  private qualityDescAt(qn: number): string {
+    return describeQuality(qn, this.mAcceptQuality, this.mAcceptDesc);
+  }
+
+  /** 720P60 及以上为大会员专享档位 */
+  private isVipQn(qn: number): boolean {
+    return qn >= 74;
+  }
+
+  private qualitySelectable(qn: number): boolean {
+    return !this.isVipQn(qn) || this.mIsVip;
+  }
+
+  private onQualityTap(qn: number): void {
+    if (!this.qualitySelectable(qn)) {
+      this.getUIContext().getPromptAction().showToast({ message: '该清晰度为大会员专享' });
+      return;
+    }
+    if (qn === this.mCurrentQn) {
+      return;
+    }
+    this.closeSettings();
+    this.switchQuality(qn);
+  }
+
+  /** 解码偏好标识 → 菜单文案 */
+  private codecLabelOf(pref: string): string {
+    if (pref === 'hev1') {
+      return 'HEVC (高效)';
+    }
+    if (pref === 'av01') {
+      return 'AV1 (先进)';
+    }
+    return 'AVC (兼容)';
+  }
+
+  private codecLabel(): string {
+    return this.codecLabelOf(this.mCodecPref);
+  }
+
+  private onCodecTap(pref: string): void {
+    if (pref === this.mCodecPref) {
+      return;
+    }
+    this.mCodecPref = pref;
+    this.closeSettings();
+    this.onCodecPreferenceChanged();
+  }
+
+  /** AI 字幕判定：lan 以 ai- 开头或 ai_type/type 标记为 AI */
+  private isAiSubtitle(item: SubtitleItem): boolean {
+    let lan: string = (item.lan ?? '').toLowerCase();
+    return lan.startsWith('ai-') || item.ai_type === 1 || item.type === 1;
+  }
+
+  /** 当前字幕语言（菜单行右侧值）：无选项提示暂无字幕，关闭/未匹配显示关闭 */
+  private subtitleLabel(): string {
+    if (this.mSubtitleOptions.length === 0) {
+      return '本视频暂无字幕';
+    }
+    if (this.mSubtitleLang === '') {
+      return '关闭';
+    }
+    for (let i = 0; i < this.mSubtitleOptions.length; i++) {
+      let item: SubtitleItem = this.mSubtitleOptions[i];
+      if ((item.lan ?? '') === this.mSubtitleLang) {
+        let doc: string = item.lan_doc ?? '';
+        return doc !== '' ? doc : (item.lan ?? '关闭');
+      }
+    }
+    return '关闭';
+  }
+
+  private speedOptions(): number[] {
+    // AVPlayer 仅支持这五档倍速
+    return [0.75, 1.0, 1.25, 1.75, 2.0];
+  }
+
+  private speedLabel(): string {
+    return this.speedLabelOf(this.mSpeed);
+  }
 }
 
 @Component
@@ -3483,32 +4340,8 @@ struct PlayerControlView {
   @Link mCurrentQn: number;
   /** 记忆的清晰度档位（-1=自动 / 0=自动（从未选择）/ >0=锁定档），与 Player 侧 AppStorage 写入同步刷新 */
   @StorageLink('ohBiliPlayQn') mStoredQn: number = 0;
-  /** 解码偏好（avc1/hev1/av01，默认 avc1），与 Player 侧共享持久化键 */
-  @StorageLink('ohBiliCodecPreference') mCodecPref: string = 'avc1';
-  private mIsVip: boolean = false;
-  @Link mSpeed: number;
-  /** 当前视频字幕选项（与 PlayerView 同源） */
-  @Link mSubtitleOptions: SubtitleItem[];
-  /** 字幕语言（''=关闭，值=lan） */
-  @Link mSubtitleLang: string;
-  /** 字幕语言切换（PlayerView 写入 AppStorage 记忆键并重载字幕句） */
-  onSwitchSubtitle: (lan: string) => void = (lan: string) => {
-  };
   /** 播放模式四档（与 PlayerView 同源 AppStorage 键，模式按钮图标/点选共用） */
   @StorageLink('ohBiliPlayMode') playMode: number = PlayMode.SEQUENCE;
-  /** 三点菜单弹层 */
-  @State mSheetVisible: boolean = false;
-  /** 弹层当前页：menu | danmaku | quality | speed */
-  @State mSheetMode: string = 'menu';
-  /** 弹幕设置滑条/选项（与设置页共享持久化键，变更经回调即时生效） */
-  @StorageLink('danmuFontPx') mDanmakuFontPx: string = '25';
-  @StorageLink('danmuOpacity') mDanmakuOpacityStr: string = '100%';
-  @StorageLink('danmuRenderStyle') mDanmakuRenderStyle: string = '描边';
-  @StorageLink('danmuDisplayArea') mDanmakuDisplayArea: string = '1/2屏';
-  @StorageLink('danmuStrokeWidth') mDanmakuStrokeWidth: string = '2';
-  @StorageLink('danmuShadowRadius') mDanmakuShadowRadius: string = '3';
-  @StorageLink('danmuStrokeColor') mDanmakuStrokeColor: string = '自动';
-  @StorageLink('danmuShadowColor') mDanmakuShadowColor: string = '自动';
   /** 进入/退出全屏请求：全屏时机与窗口旋转由 PlayerView 统一决策（需要视频宽高比） */
   requestEnterFullScreen: () => void = () => {
   };
@@ -3521,24 +4354,14 @@ struct PlayerControlView {
   /** 弹幕输入拉起请求（PlayerView 打开弹幕输入条） */
   onRequestDanmakuInput: () => void = () => {
   };
-  onSwitchQuality: (qn: number) => void = (qn: number) => {
-  };
-  /** 解码偏好变更（Player 侧 DASH 激活时重建 MPD 即时生效） */
-  onCodecPreferenceChanged: () => void = () => {
-  };
-  onSetSpeed: (speed: number) => void = (speed: number) => {
-  };
-  /** 弹幕设置变更（滑条即时生效回调，由 PlayerView 应用到弹幕上下文） */
-  onDanmakuSettingsChanged: () => void = () => {
+  /** 打开播放设置（mode=menu/quality；由 PlayerView 决定底部弹层或横屏右侧面板） */
+  onOpenSettings: (mode: string) => void = (mode: string) => {
   };
   /** 用户手动 seek（滑条/拖动）：清除 PlayerView 侧换源弹幕挂起点 */
   onUserSeekOverride: () => void = () => {
   };
   /** 控制栏交互（拖进度条/菜单/清晰度/倍速入口点击）：PlayerView 重置 3s 自动隐藏倒计时 */
   onCtlInteract: () => void = () => {
-  };
-  /** 三点菜单/清晰度弹层开关同步：PlayerView 侧排除自动隐藏并联动倒计时 */
-  onSheetVisibleChanged: (visible: boolean) => void = (visible: boolean) => {
   };
   /** 本页是否绑定播放会话（上一曲/下一曲按钮显隐；模式按钮恒显；@Prop 由 PlayerView 透传） */
   @Prop playlistActive: boolean = false;
@@ -3669,9 +4492,7 @@ struct PlayerControlView {
             .width(24)
             .height(24)
             .onClick(_ => {
-              this.mSheetMode = 'menu';
-              this.mSheetVisible = true;
-              this.onSheetVisibleChanged(true);
+              this.onOpenSettings('menu');
               this.onCtlInteract();
             })
         }.padding({
@@ -3755,9 +4576,7 @@ struct PlayerControlView {
               .backgroundColor(theme.playerControlBg)
               .margin({ right: 8 })
               .onClick(() => {
-                this.mSheetMode = 'quality';
-                this.mSheetVisible = true;
-                this.onSheetVisibleChanged(true);
+                this.onOpenSettings('quality');
                 this.onCtlInteract();
               })
 
@@ -3914,16 +4733,6 @@ struct PlayerControlView {
       }
     }.width('100%')
     .height('100%')
-    // 弹层锚定常驻根节点：避免 if(mIsShowCtl) 内的图标卸载导致弹层被连带关闭
-    .bindSheet($$this.mSheetVisible, this.playerSettingsSheet(), {
-      height: 400,
-      dragBar: true,
-      showClose: false,
-      onDisappear: () => {
-        this.mSheetMode = 'menu';
-        this.onSheetVisibleChanged(false);
-      }
-    })
     // 手势互斥组：双击播/停、单击显隐控制栏、横向拖动快进快退、
     // 竖向拖动调节亮度（左半屏）/播放器音量（右半屏）
     .gesture(GestureGroup(GestureMode.Exclusive,
@@ -4163,617 +4972,6 @@ struct PlayerControlView {
     .translate({ x: -(64 + this.cutoutSidePad), y: '-50%' })
   }
 
-  /** 三点菜单弹层：主菜单 / 弹幕设置 / 清晰度选择 / 播放速度 */
-  @Builder
-  playerSettingsSheet() {
-    Column() {
-      Row() {
-        if (this.mSheetMode !== 'menu') {
-          // 白底弹层用深色返回箭头（ic_player_back_bold 为白色，白底不可见）
-          Image($r('app.media.ic_page_back'))
-            .width(20)
-            .height(20)
-            .onClick(() => {
-              this.mSheetMode = 'menu';
-            })
-        }
-        Text(this.sheetTitle())
-          .fontSize(16)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(theme.textPrimary)
-          .margin({ left: this.mSheetMode !== 'menu' ? 8 : 0 })
-        Blank()
-      }
-      .width('100%')
-      .height(48)
-      .padding({ left: 16, right: 16 })
-      .alignItems(VerticalAlign.Center)
-      Divider()
-        .color(theme.divider)
-        .margin({ left: 16, right: 16 })
-      Scroll() {
-        Column() {
-          if (this.mSheetMode === 'menu') {
-            this.menuPane()
-          } else if (this.mSheetMode === 'danmaku') {
-            this.danmakuPane()
-          } else if (this.mSheetMode === 'quality') {
-            this.qualityPane()
-          } else if (this.mSheetMode === 'subtitle') {
-            this.subtitlePane()
-          } else if (this.mSheetMode === 'codec') {
-            this.codecPane()
-          } else {
-            this.speedPane()
-          }
-        }
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 4, bottom: 16 })
-      }
-      .layoutWeight(1)
-      .edgeEffect(EdgeEffect.Spring)
-    }
-    .width('100%')
-    .height('100%')
-    .backgroundColor(theme.surfaceElevated)
-  }
-
-  private sheetTitle(): string {
-    if (this.mSheetMode === 'danmaku') {
-      return '弹幕设置';
-    }
-    if (this.mSheetMode === 'quality') {
-      return '清晰度选择';
-    }
-    if (this.mSheetMode === 'subtitle') {
-      return '字幕选择';
-    }
-    if (this.mSheetMode === 'codec') {
-      return '解码偏好';
-    }
-    if (this.mSheetMode === 'speed') {
-      return '播放速度';
-    }
-    return '播放设置';
-  }
-
-  @Builder
-  menuPane() {
-    Column() {
-      this.menuRow('弹幕设置', '', () => {
-        this.mSheetMode = 'danmaku';
-        this.onCtlInteract();
-      })
-      this.menuRow('清晰度选择', this.currentQualityDesc(), () => {
-        this.mSheetMode = 'quality';
-        this.onCtlInteract();
-      })
-      this.menuRow('字幕选择', this.subtitleLabel(), () => {
-        this.mSheetMode = 'subtitle';
-        this.onCtlInteract();
-      })
-      this.menuRow('播放速度', this.speedLabel(), () => {
-        this.mSheetMode = 'speed';
-        this.onCtlInteract();
-      })
-      this.menuRow('解码偏好', this.codecLabel(), () => {
-        this.mSheetMode = 'codec';
-        this.onCtlInteract();
-      })
-    }
-    .width('100%')
-  }
-
-  @Builder
-  menuRow(title: string, value: string, onTap: () => void) {
-    Row() {
-      Text(title)
-        .fontSize(15)
-        .fontColor(theme.textPrimary)
-      Blank()
-      if (value !== '') {
-        Text(value)
-          .fontSize(13)
-          .fontColor(theme.textTertiary)
-          .margin({ right: 4 })
-          .maxLines(1)
-      }
-      Text('›')
-        .fontSize(18)
-        .fontColor(theme.iconSecondary)
-    }
-    .width('100%')
-    .height(48)
-    .onClick(() => {
-      onTap();
-    })
-  }
-
-  /** 字幕选择面板：关闭 + 各语言选项（AI 字幕追加灰色 AI 角标），点选即切换并收起 */
-  @Builder
-  subtitlePane() {
-    Column() {
-      Row() {
-        Text('关闭')
-          .fontSize(15)
-          .fontColor(this.mSubtitleLang === '' ? theme.brandPrimary : theme.textPrimary)
-        Blank()
-        if (this.mSubtitleLang === '') {
-          Text('✓')
-            .fontSize(16)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(theme.brandPrimary)
-        }
-      }
-      .width('100%')
-      .height(46)
-      .onClick(() => {
-        this.mSheetVisible = false;
-        this.onSwitchSubtitle('');
-      })
-      ForEach(this.mSubtitleOptions, (item: SubtitleItem) => {
-        Row() {
-          Text(item.lan_doc ?? item.lan ?? '')
-            .fontSize(15)
-            .fontColor((item.lan ?? '') === this.mSubtitleLang ? theme.brandPrimary : theme.textPrimary)
-          if (this.isAiSubtitle(item)) {
-            Text('AI')
-              .fontSize(10)
-              .fontColor(theme.textTertiary)
-              .backgroundColor(theme.surfaceSoft)
-              .borderRadius(4)
-              .padding({ left: 5, right: 5, top: 1, bottom: 1 })
-              .margin({ left: 8 })
-          }
-          Blank()
-          if ((item.lan ?? '') !== '' && (item.lan ?? '') === this.mSubtitleLang) {
-            Text('✓')
-              .fontSize(16)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(theme.brandPrimary)
-          }
-        }
-        .width('100%')
-        .height(46)
-        .onClick(() => {
-          this.mSheetVisible = false;
-          this.onSwitchSubtitle(item.lan ?? '');
-        })
-      }, (item: SubtitleItem) => 'subtitle_' + (item.lan ?? ''))
-    }
-    .width('100%')
-  }
-
-  @Builder
-  danmakuPane() {
-    Column() {
-      // 1. 弹幕字号（绝对字号 vp，1-500）
-      Row() {
-        Text('弹幕字号')
-          .fontSize(15)
-          .fontColor(theme.textPrimary)
-        Blank()
-        Text(this.mDanmakuFontPx + 'vp')
-          .fontSize(13)
-          .fontColor(theme.brandPrimary)
-      }
-      .width('100%')
-      .height(40)
-      Slider({
-        value: this.fontPxSliderValue(),
-        min: 1,
-        max: 500,
-        step: 1,
-        style: SliderStyle.InSet
-      })
-        .width('100%')
-        .blockColor(theme.brandPrimary)
-        .trackColor(theme.divider)
-        .selectedColor(theme.brandPrimary)
-        .onChange((value: number, mode: SliderChangeMode) => {
-          this.mDanmakuFontPx = String(Math.round(value));
-          this.onDanmakuSettingsChanged();
-        })
-      // 2. 弹幕不透明度
-      Row() {
-        Text('弹幕不透明度')
-          .fontSize(15)
-          .fontColor(theme.textPrimary)
-        Blank()
-        Text(this.mDanmakuOpacityStr)
-          .fontSize(13)
-          .fontColor(theme.brandPrimary)
-      }
-      .width('100%')
-      .height(40)
-      .margin({ top: 8 })
-      Slider({
-        value: this.opacitySliderValue(),
-        min: 0.5,
-        max: 1.0,
-        step: 0.05,
-        style: SliderStyle.InSet
-      })
-        .width('100%')
-        .blockColor(theme.brandPrimary)
-        .trackColor(theme.divider)
-        .selectedColor(theme.brandPrimary)
-        .onChange((value: number, mode: SliderChangeMode) => {
-          this.mDanmakuOpacityStr = Math.round(value * 100) + '%';
-          this.onDanmakuSettingsChanged();
-        })
-      // 3. 弹幕渲染（描边｜投影，选中胶囊品牌色底 onBrand 字）
-      Row() {
-        Text('弹幕渲染')
-          .fontSize(15)
-          .fontColor(theme.textPrimary)
-      }
-      .width('100%')
-      .height(40)
-      .margin({ top: 8 })
-      // 胶囊需直接引用 this.mDanmakuRenderStyle 刷新选中态：
-      // @Builder 按值传参不具响应性（V1），状态变化后选中色/守卫会停留在旧值
-      Row({ space: 8 }) {
-        Row() {
-          Text('描边')
-            .fontSize(13)
-            .fontColor(this.mDanmakuRenderStyle === '描边' ? theme.onBrand : theme.textPrimary)
-            .layoutWeight(1)
-            .textAlign(TextAlign.Center)
-        }
-        .height(32)
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
-        .borderRadius(16)
-        .backgroundColor(this.mDanmakuRenderStyle === '描边' ? theme.brandPrimary : theme.surfaceSoft)
-        .onClick(() => {
-          if (this.mDanmakuRenderStyle !== '描边') {
-            this.mDanmakuRenderStyle = '描边';
-            this.onDanmakuSettingsChanged();
-          }
-        })
-        Row() {
-          Text('投影')
-            .fontSize(13)
-            .fontColor(this.mDanmakuRenderStyle === '投影' ? theme.onBrand : theme.textPrimary)
-            .layoutWeight(1)
-            .textAlign(TextAlign.Center)
-        }
-        .height(32)
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
-        .borderRadius(16)
-        .backgroundColor(this.mDanmakuRenderStyle === '投影' ? theme.brandPrimary : theme.surfaceSoft)
-        .onClick(() => {
-          if (this.mDanmakuRenderStyle !== '投影') {
-            this.mDanmakuRenderStyle = '投影';
-            this.onDanmakuSettingsChanged();
-          }
-        })
-      }
-      .width('100%')
-      // 4. 描边粗细（0 关闭）
-      Row() {
-        Text('描边粗细')
-          .fontSize(15)
-          .fontColor(theme.textPrimary)
-        Blank()
-        Text(this.mDanmakuStrokeWidth + 'vp')
-          .fontSize(13)
-          .fontColor(theme.brandPrimary)
-      }
-      .width('100%')
-      .height(40)
-      .margin({ top: 8 })
-      Slider({
-        value: this.strokeWidthSliderValue(),
-        min: 0,
-        max: 30,
-        step: 0.5,
-        style: SliderStyle.InSet
-      })
-        .width('100%')
-        .blockColor(theme.brandPrimary)
-        .trackColor(theme.divider)
-        .selectedColor(theme.brandPrimary)
-        .onChange((value: number, mode: SliderChangeMode) => {
-          this.mDanmakuStrokeWidth = String(value);
-          this.onDanmakuSettingsChanged();
-        })
-      // 5. 描边颜色
-      Row() {
-        Text('描边颜色')
-          .fontSize(15)
-          .fontColor(theme.textPrimary)
-        Blank()
-        Text(this.mDanmakuStrokeColor)
-          .fontSize(13)
-          .fontColor(theme.brandPrimary)
-      }
-      .width('100%')
-      .height(40)
-      .margin({ top: 8 })
-      DanmakuColorChoiceRow({
-        value: $mDanmakuStrokeColor,
-        onSelect: (): void => {
-          this.onDanmakuSettingsChanged();
-        }
-      })
-      // 6. 投影大小（0 关闭）
-      Row() {
-        Text('投影大小')
-          .fontSize(15)
-          .fontColor(theme.textPrimary)
-        Blank()
-        Text(this.mDanmakuShadowRadius + 'vp')
-          .fontSize(13)
-          .fontColor(theme.brandPrimary)
-      }
-      .width('100%')
-      .height(40)
-      .margin({ top: 8 })
-      Slider({
-        value: this.shadowRadiusSliderValue(),
-        min: 0,
-        max: 30,
-        step: 0.5,
-        style: SliderStyle.InSet
-      })
-        .width('100%')
-        .blockColor(theme.brandPrimary)
-        .trackColor(theme.divider)
-        .selectedColor(theme.brandPrimary)
-        .onChange((value: number, mode: SliderChangeMode) => {
-          this.mDanmakuShadowRadius = String(value);
-          this.onDanmakuSettingsChanged();
-        })
-      // 7. 投影颜色
-      Row() {
-        Text('投影颜色')
-          .fontSize(15)
-          .fontColor(theme.textPrimary)
-        Blank()
-        Text(this.mDanmakuShadowColor)
-          .fontSize(13)
-          .fontColor(theme.brandPrimary)
-      }
-      .width('100%')
-      .height(40)
-      .margin({ top: 8 })
-      DanmakuColorChoiceRow({
-        value: $mDanmakuShadowColor,
-        onSelect: (): void => {
-          this.onDanmakuSettingsChanged();
-        }
-      })
-      // 8. 弹幕显示区域（1/4屏｜1/2屏｜3/4屏）
-      Row() {
-        Text('弹幕显示区域')
-          .fontSize(15)
-          .fontColor(theme.textPrimary)
-      }
-      .width('100%')
-      .height(40)
-      .margin({ top: 8 })
-      Row({ space: 8 }) {
-        Row() {
-          Text('1/4屏')
-            .fontSize(13)
-            .fontColor(this.mDanmakuDisplayArea === '1/4屏' ? theme.onBrand : theme.textPrimary)
-            .layoutWeight(1)
-            .textAlign(TextAlign.Center)
-        }
-        .height(32)
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
-        .borderRadius(16)
-        .backgroundColor(this.mDanmakuDisplayArea === '1/4屏' ? theme.brandPrimary : theme.surfaceSoft)
-        .onClick(() => {
-          if (this.mDanmakuDisplayArea !== '1/4屏') {
-            this.mDanmakuDisplayArea = '1/4屏';
-          }
-        })
-        Row() {
-          Text('1/2屏')
-            .fontSize(13)
-            .fontColor(this.mDanmakuDisplayArea === '1/2屏' ? theme.onBrand : theme.textPrimary)
-            .layoutWeight(1)
-            .textAlign(TextAlign.Center)
-        }
-        .height(32)
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
-        .borderRadius(16)
-        .backgroundColor(this.mDanmakuDisplayArea === '1/2屏' ? theme.brandPrimary : theme.surfaceSoft)
-        .onClick(() => {
-          if (this.mDanmakuDisplayArea !== '1/2屏') {
-            this.mDanmakuDisplayArea = '1/2屏';
-          }
-        })
-        Row() {
-          Text('3/4屏')
-            .fontSize(13)
-            .fontColor(this.mDanmakuDisplayArea === '3/4屏' ? theme.onBrand : theme.textPrimary)
-            .layoutWeight(1)
-            .textAlign(TextAlign.Center)
-        }
-        .height(32)
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
-        .borderRadius(16)
-        .backgroundColor(this.mDanmakuDisplayArea === '3/4屏' ? theme.brandPrimary : theme.surfaceSoft)
-        .onClick(() => {
-          if (this.mDanmakuDisplayArea !== '3/4屏') {
-            this.mDanmakuDisplayArea = '3/4屏';
-          }
-        })
-      }
-      .width('100%')
-    }
-    .width('100%')
-  }
-
-  @Builder
-  qualityPane() {
-    Column() {
-      if (this.mAcceptQuality.length === 0) {
-        Text('暂无可用清晰度信息')
-          .fontSize(14)
-          .fontColor(theme.textTertiary)
-          .margin({ top: 24 })
-      }
-      Row() {
-        Text('自动')
-          .fontSize(15)
-          .fontColor(this.mStoredQn <= 0 ? theme.brandPrimary : theme.textPrimary)
-        Blank()
-        if (this.mStoredQn <= 0) {
-          Text('✓')
-            .fontSize(16)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(theme.brandPrimary)
-        }
-      }
-      .width('100%')
-      .height(46)
-      .onClick(() => {
-        this.onQualityTap(-1);
-      })
-      ForEach(this.mAcceptQuality, (qn: number) => {
-        Row() {
-          Text(this.qualityDescAt(qn))
-            .fontSize(15)
-            .fontColor(this.mCurrentQn === qn && this.mStoredQn > 0 ? theme.brandPrimary :
-            (this.qualitySelectable(qn) ? theme.textPrimary : theme.placeholder))
-          if (this.isVipQn(qn)) {
-            Text('大会员')
-              .fontSize(10)
-              .fontColor(this.qualitySelectable(qn) ? theme.onBrand : theme.textPrimary)
-              .backgroundColor(this.qualitySelectable(qn) ? theme.brandPrimary : theme.placeholder)
-              .borderRadius(4)
-              .padding({ left: 5, right: 5, top: 1, bottom: 1 })
-              .margin({ left: 8 })
-          }
-          Blank()
-          if (this.mCurrentQn === qn && this.mStoredQn > 0) {
-            Text('✓')
-              .fontSize(16)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(theme.brandPrimary)
-          }
-        }
-        .width('100%')
-        .height(46)
-        .onClick(() => {
-          this.onQualityTap(qn);
-        })
-      }, (qn: number) => 'qn_' + qn)
-    }
-    .width('100%')
-  }
-
-  @Builder
-  codecPane() {
-    Column() {
-      ForEach(['avc1', 'hev1', 'av01'], (pref: string) => {
-        Row() {
-          Text(this.codecLabelOf(pref))
-            .fontSize(15)
-            .fontColor(this.mCodecPref === pref ? theme.brandPrimary : theme.textPrimary)
-          Blank()
-          if (this.mCodecPref === pref) {
-            Text('✓')
-              .fontSize(16)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(theme.brandPrimary)
-          }
-        }
-        .width('100%')
-        .height(46)
-        .onClick(() => {
-          this.onCodecTap(pref);
-        })
-      }, (pref: string) => 'codec_' + pref)
-    }
-    .width('100%')
-  }
-
-  @Builder
-  speedPane() {
-    Column() {
-      ForEach(this.speedOptions(), (speed: number) => {
-        Row() {
-          Text(this.speedLabelOf(speed))
-            .fontSize(15)
-            .fontColor(this.mSpeed === speed ? theme.brandPrimary : theme.textPrimary)
-          Blank()
-          if (this.mSpeed === speed) {
-            Text('✓')
-              .fontSize(16)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(theme.brandPrimary)
-          }
-        }
-        .width('100%')
-        .height(46)
-        .onClick(() => {
-          this.onSetSpeed(speed);
-        })
-      }, (speed: number) => 'speed_' + speed)
-    }
-    .width('100%')
-  }
-
-  /** 弹幕字号滑条当前值（'25' → 25，异常兜底 25，越界钳制 1-500） */
-  private fontPxSliderValue(): number {
-    let v: number = parseFloat(this.mDanmakuFontPx);
-    if (isNaN(v) || v <= 0) {
-      return 25;
-    }
-    return Math.min(Math.max(v, 1), 500);
-  }
-
-  /** 描边宽度滑条当前值（异常兜底 2，钳制 0-30） */
-  private strokeWidthSliderValue(): number {
-    let v: number = parseFloat(this.mDanmakuStrokeWidth);
-    if (isNaN(v) || v < 0) {
-      return 2;
-    }
-    return Math.min(v, 30);
-  }
-
-  /** 投影半径滑条当前值（异常兜底 3，钳制 0-30） */
-  private shadowRadiusSliderValue(): number {
-    let v: number = parseFloat(this.mDanmakuShadowRadius);
-    if (isNaN(v) || v < 0) {
-      return 3;
-    }
-    return Math.min(v, 30);
-  }
-
-  /** 弹幕不透明度滑条当前值（'100%' → 1.0） */
-  private opacitySliderValue(): number {
-    let v: number = parseFloat(this.mDanmakuOpacityStr);
-    if (isNaN(v) || v < 50) {
-      return 1.0;
-    }
-    return Math.min(v / 100.0, 1.0);
-  }
-
-  /** 当前清晰度描述（菜单行右侧值） */
-  private currentQualityDesc(): string {
-    if (this.mStoredQn <= 0) {
-      if (this.mCurrentQn > 0) {
-        return '自动(' + this.qualityDescAt(this.mCurrentQn) + ')';
-      }
-      return '自动';
-    }
-    if (this.mCurrentQn <= 0) {
-      return '';
-    }
-    return this.qualityDescAt(this.mCurrentQn);
-  }
-
   /** 清晰度胶囊短标签：'高清 1080P' → '1080P'，自动档附带实际档位 */
   private qualityPillLabel(): string {
     if (this.mStoredQn <= 0) {
@@ -4798,135 +4996,8 @@ struct PlayerControlView {
     return desc;
   }
 
-  /** qn → 描述：优先 playurl 返回的描述表，缺失时静态兜底 */
   private qualityDescAt(qn: number): string {
-    let idx: number = this.mAcceptQuality.indexOf(qn);
-    if (idx >= 0 && idx < this.mAcceptDesc.length) {
-      let desc: string = this.mAcceptDesc[idx];
-      if (desc != null && desc !== '') {
-        return desc;
-      }
-    }
-    return PlayerControlView.qnDescFallback(qn);
-  }
-
-  private static qnDescFallback(qn: number): string {
-    if (qn >= 127) {
-      return '8K 超高清';
-    }
-    if (qn >= 126) {
-      return '杜比视界';
-    }
-    if (qn >= 125) {
-      return 'HDR 真彩';
-    }
-    if (qn >= 120) {
-      return '4K 超清';
-    }
-    if (qn >= 116) {
-      return '1080P60';
-    }
-    if (qn >= 112) {
-      return '1080P 高码率';
-    }
-    if (qn >= 80) {
-      return '1080P 高清';
-    }
-    if (qn >= 74) {
-      return '720P60';
-    }
-    if (qn >= 64) {
-      return '720P 高清';
-    }
-    if (qn >= 32) {
-      return '480P 清晰';
-    }
-    return '360P 流畅';
-  }
-
-  /** 720P60 及以上为大会员专享档位 */
-  private isVipQn(qn: number): boolean {
-    return qn >= 74;
-  }
-
-  private qualitySelectable(qn: number): boolean {
-    return !this.isVipQn(qn) || this.mIsVip;
-  }
-
-  private onQualityTap(qn: number): void {
-    if (!this.qualitySelectable(qn)) {
-      this.getUIContext().getPromptAction().showToast({ message: '该清晰度为大会员专享' });
-      return;
-    }
-    if (qn === this.mCurrentQn) {
-      return;
-    }
-    this.mSheetVisible = false;
-    this.onSwitchQuality(qn);
-  }
-
-  /** 解码偏好标识 → 菜单文案 */
-  private codecLabelOf(pref: string): string {
-    if (pref === 'hev1') {
-      return 'HEVC (高效)';
-    }
-    if (pref === 'av01') {
-      return 'AV1 (先进)';
-    }
-    return 'AVC (兼容)';
-  }
-
-  private codecLabel(): string {
-    return this.codecLabelOf(this.mCodecPref);
-  }
-
-  private onCodecTap(pref: string): void {
-    if (pref === this.mCodecPref) {
-      return;
-    }
-    this.mCodecPref = pref;
-    this.mSheetVisible = false;
-    this.onCodecPreferenceChanged();
-  }
-
-  /** AI 字幕判定：lan 以 ai- 开头或 ai_type/type 标记为 AI */
-  private isAiSubtitle(item: SubtitleItem): boolean {
-    let lan: string = (item.lan ?? '').toLowerCase();
-    return lan.startsWith('ai-') || item.ai_type === 1 || item.type === 1;
-  }
-
-  /** 当前字幕语言（菜单行右侧值）：无选项提示暂无字幕，关闭/未匹配显示关闭 */
-  private subtitleLabel(): string {
-    if (this.mSubtitleOptions.length === 0) {
-      return '本视频暂无字幕';
-    }
-    if (this.mSubtitleLang === '') {
-      return '关闭';
-    }
-    for (let i = 0; i < this.mSubtitleOptions.length; i++) {
-      let item: SubtitleItem = this.mSubtitleOptions[i];
-      if ((item.lan ?? '') === this.mSubtitleLang) {
-        let doc: string = item.lan_doc ?? '';
-        return doc !== '' ? doc : (item.lan ?? '关闭');
-      }
-    }
-    return '关闭';
-  }
-
-  private speedOptions(): number[] {
-    // AVPlayer 仅支持这五档倍速
-    return [0.75, 1.0, 1.25, 1.75, 2.0];
-  }
-
-  private speedLabelOf(speed: number): string {
-    if (speed === Math.round(speed)) {
-      return speed.toFixed(1) + 'X';
-    }
-    return speed.toFixed(2) + 'X';
-  }
-
-  private speedLabel(): string {
-    return this.speedLabelOf(this.mSpeed);
+    return describeQuality(qn, this.mAcceptQuality, this.mAcceptDesc);
   }
 
   /** 播放模式按钮图标：四档模式 → 对应 ic_play_mode_* 资源 */

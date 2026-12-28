@@ -677,6 +677,10 @@ struct VideoPlayer {
   }
 
   onBackPress() {
+    if (AppStorage.get<boolean>('playerSidePanelVisible') === true) {
+      AppStorage.setOrCreate('playerSidePanelVisible', false);
+      return true;
+    }
     // 锁定态屏蔽返回键
     if (this.playerLocked) {
       return true;
