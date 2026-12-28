@@ -53,6 +53,8 @@ struct DynamicDetail {
   @State replyCount: number = 0;
   /** 首屏评论加载失败（列表为空时可点击重试） */
   @State loadFailed: boolean = false;
+  /** 评论请求进行中收到发送成功：待请求结束后补刷第一页，避免刷新被加载态吞掉 */
+  private mPendingRefresh: boolean = false;
 
   aboutToAppear(): void {
     if (!this.hasDynamic()) {
@@ -320,15 +322,26 @@ struct DynamicDetail {
           if (cursor.all_count != undefined) {
             this.replyCount = cursor.all_count;
           }
-          return;
+        } else {
+          this.onLoadRepliesFailed(next);
         }
-        this.onLoadRepliesFailed(next);
+        this.flushPendingRefresh();
       })
       .catch((err: Error) => {
         BLog.e('DynamicDetail requestDynamicReply err: ' + err);
         this.isLoading = false;
         this.onLoadRepliesFailed(next);
+        this.flushPendingRefresh();
       });
+  }
+
+  /** 发送成功时若有评论请求在飞，请求结束后补刷第一页（仅一次） */
+  private flushPendingRefresh(): void {
+    if (!this.mPendingRefresh) {
+      return;
+    }
+    this.mPendingRefresh = false;
+    this.loadReplies(0);
   }
 
   private onLoadRepliesFailed(next: number): void {
@@ -365,7 +378,11 @@ struct DynamicDetail {
           this.inputText = '';
           this.replyTarget = null;
           this.showToast('评论成功');
-          this.loadReplies(0);
+          if (this.isLoading) {
+            this.mPendingRefresh = true;
+          } else {
+            this.loadReplies(0);
+          }
         } else {
           this.showToast('评论失败，请重试');
         }
