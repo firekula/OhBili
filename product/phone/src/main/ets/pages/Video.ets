@@ -68,6 +68,12 @@ struct VideoPlayer {
   @State isFollowing: Boolean = false;
   @State isLiked: boolean = false;
   @State isCoined: boolean = false;
+  /** 评论加载/失败状态：首屏由 loadVideoData 写入，评论区刷新共用 */
+  @State mReplyFailed: boolean = false;
+  @State mReplyLoaded: boolean = false;
+  /** 相关推荐加载/失败状态：首屏与推荐区刷新共用 */
+  @State mRelatedFailed: boolean = false;
+  @State mRelatedLoaded: boolean = false;
   /** 本页是否绑定播放会话（aboutToAppear 判定 + 点选集建立会话后置位；@State 经 @Prop 链驱动
     * prev/next 按钮显隐随会话建立更新；相关视频叠新页不接管会话） */
   @State sessionActive: boolean = false;
@@ -191,6 +197,10 @@ struct VideoPlayer {
    */
   private loadVideoData(): void {
     this.replyItem = null;
+    this.mReplyLoaded = false;
+    this.mReplyFailed = false;
+    this.mRelatedLoaded = false;
+    this.mRelatedFailed = false;
     if (this.vInfo.stat.reply != undefined) {
       this.replyCount = this.vInfo.stat.reply;
     } else {
@@ -221,23 +231,50 @@ struct VideoPlayer {
     DataSourceManager.getRelatedSource(this.vInfo.bvid).setData([
     EmptyBaseVideo("VideoInfoView"),
     EmptyBaseVideo("VideoTopBar")]);
-    ApiManager.getInstance().requestRelated(this.vInfo.bvid);
+    let relatedBvid: string = this.vInfo.bvid ?? '';
+    ApiManager.getInstance().requestRelated(relatedBvid)
+      .then((ok: boolean) => {
+        if ((this.vInfo.bvid ?? '') !== relatedBvid) {
+          return;
+        }
+        this.mRelatedLoaded = true;
+        this.mRelatedFailed = !ok;
+      })
+      .catch((err: Error) => {
+        BLog.e("requestRelated initial failed: " + err);
+        if ((this.vInfo.bvid ?? '') !== relatedBvid) {
+          return;
+        }
+        this.mRelatedLoaded = true;
+        this.mRelatedFailed = true;
+      });
     ApiManager.getInstance().requestUserCardInfo(this.vInfo.owner.mid).then(response => {
       this.fansCount = response.data.follower;
       this.archiveCount = response.data.archive_count;
       this.isFollowing = response.data.following;
     })
+    let replyBvid: string = this.vInfo.bvid ?? '';
     ApiManager.getInstance()
-      .requestReply(this.vInfo.bvid, 0, 1, 0)
+      .requestReply(replyBvid, 0, 1, 0)
       .then((cursor: ReplyCursor) => {
         // 评论接口失败/被风控时 cursor 为 null，需判空避免未处理异常；
         // 精选评论等模式 cursor 不返回 all_count，缺失时保留 stat 兜底值
         if (cursor != null && cursor.all_count != undefined) {
           this.replyCount = cursor.all_count;
         }
+        if ((this.vInfo.bvid ?? '') !== replyBvid) {
+          return;
+        }
+        this.mReplyLoaded = true;
+        this.mReplyFailed = cursor == null;
       })
       .catch((err: Error) => {
         BLog.e("requestReply initial failed: " + err);
+        if ((this.vInfo.bvid ?? '') !== replyBvid) {
+          return;
+        }
+        this.mReplyLoaded = true;
+        this.mReplyFailed = true;
       });
     this.loadLikeCoinState();
     // 视频完整详情：合集信息与 stat/desc 兜底（不覆盖已有值）
@@ -257,6 +294,32 @@ struct VideoPlayer {
         if (this.isDescMissing() && data.desc != undefined && data.desc !== '') {
           this.vInfo.desc = data.desc;
         }
+      });
+  }
+
+  /** 相关推荐重新加载：重置为占位项后重拉，状态写回页面供推荐区重试行使用 */
+  private reloadRelated(): Promise<boolean> {
+    let bvid: string = this.vInfo.bvid ?? '';
+    this.mRelatedLoaded = false;
+    this.mRelatedFailed = false;
+    DataSourceManager.getRelatedSource(bvid).setData([
+    EmptyBaseVideo("VideoInfoView"),
+    EmptyBaseVideo("VideoTopBar")]);
+    return ApiManager.getInstance().requestRelated(bvid)
+      .then((ok: boolean) => {
+        if ((this.vInfo.bvid ?? '') === bvid) {
+          this.mRelatedLoaded = true;
+          this.mRelatedFailed = !ok;
+        }
+        return ok;
+      })
+      .catch((err: Error) => {
+        BLog.e("reloadRelated failed: " + err);
+        if ((this.vInfo.bvid ?? '') === bvid) {
+          this.mRelatedLoaded = true;
+          this.mRelatedFailed = true;
+        }
+        return false;
       });
   }
 
@@ -689,13 +752,16 @@ struct VideoPlayer {
                     VideoOverview({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount,
                       archiveCount: $archiveCount, isLiked: $isLiked, isCoined: $isCoined,
                       season: this.season,
+                      mRelatedFailed: $mRelatedFailed, mRelatedLoaded: $mRelatedLoaded,
+                      onReloadRelated: () => this.reloadRelated(),
                       onSeasonEpisodeTap: (ep: UgcSeasonEpisode) => {
                         this.onSeasonEpisodeTap(ep);
                       } })
                   }
 
                   TabContent() {
-                    VideoReply({ vInfo: $vInfo, headerExpanded: this.headerOffset <= 0 })
+                    VideoReply({ vInfo: $vInfo, headerExpanded: this.headerOffset <= 0,
+                      mReplyFailed: $mReplyFailed, mReplyLoaded: $mReplyLoaded })
                   }
                 }.barHeight(0).onChange((index) => {
                   if (this.replyItem == null) {

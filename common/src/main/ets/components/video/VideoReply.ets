@@ -26,6 +26,10 @@ export struct VideoReply {
   /** @Link 绑定父页当前视频：页内切歌换 vInfo 后刷新/加载/发评论/点赞自动跟随新视频；
    *  @Watch 在 vInfo 被整体替换时触发（@Link 同步驱动，与渲染依赖无关） */
   @Link @Watch('onVideoChanged') vInfo: BaseVideo;
+  /** 评论首屏/刷新请求失败（页面首屏请求与组件内刷新共同写入） */
+  @Link mReplyFailed: boolean;
+  /** 评论请求已结束（首次结束前空列表不显示失败/空态，避免加载中误报） */
+  @Link mReplyLoaded: boolean;
   /** 视频是否完全展开：false 时本次下拉手势只用于展开视频，不触发刷新 */
   @Prop headerExpanded: boolean = true;
   /** 评论列表代际：切歌换 vInfo 时 +1，翻转 build 的 if/else 分支强制销毁重建列表块 */
@@ -58,11 +62,31 @@ export struct VideoReply {
       // 不能仅靠 @Link 替换触发：vInfo 在本组件渲染树零引用、AppStorage.Get 非响应式，
       // 且 PullToRefresh 与 LazyForEach 经 customList 在其 build 内一次性创建，
       // 父组件重渲染不会重新执行 customList。
-      if (this.listEpoch % 2 === 0) {
-        this.replyListBlock()
-      } else {
-        this.replyListBlock()
+      Stack({ alignContent: Alignment.Center }) {
+        if (this.listEpoch % 2 === 0) {
+          this.replyListBlock()
+        } else {
+          this.replyListBlock()
+        }
+        if (this.isReplyEmptyVisible()) {
+          Column({ space: 10 }) {
+            Text(this.mReplyFailed ? '评论加载失败' : '暂无评论')
+              .fontSize(15)
+              .fontColor(theme.textTertiary)
+            if (this.mReplyFailed) {
+              Button('重试')
+                .fontSize(14)
+                .width(160)
+                .onClick(() => {
+                  this.refreshReplies();
+                })
+            }
+          }
+          .alignItems(HorizontalAlign.Center)
+        }
       }
+      .width('100%')
+      .layoutWeight(1)
       // 底部评论输入栏（发评论/回复评论）
       Row() {
         // 回复目标 chip：点击取消回复态，回到发表顶级评论
@@ -146,6 +170,11 @@ export struct VideoReply {
     this.listEpoch += 1;
   }
 
+  private isReplyEmptyVisible(): boolean {
+    return this.mReplyLoaded &&
+      DataSourceManager.getReplySource(this.vInfo.bvid).totalCount() == 0;
+  }
+
   /** 评论列表块（PullToRefresh）：listEpoch 条件渲染分支翻转时整体销毁重建以换绑评论源 */
   @Builder
   private replyListBlock() {
@@ -184,10 +213,14 @@ export struct VideoReply {
                 this.refreshOpt.enableLoadMore = !cursor.is_end;
                 this.isEnd = cursor.is_end;
               }
+              this.mReplyFailed = cursor == null;
+              this.mReplyLoaded = true;
               resolve('');
             })
             .catch((err: Error) => {
               BLog.e("VideoReply onRefresh err: " + err);
+              this.mReplyFailed = true;
+              this.mReplyLoaded = true;
               resolve('');
             });
         });
@@ -212,10 +245,14 @@ export struct VideoReply {
                 this.refreshOpt.enableLoadMore = !cursor.is_end;
                 this.isEnd = cursor.is_end;
               }
+              this.mReplyFailed = cursor == null;
+              this.mReplyLoaded = true;
               resolve('');
             })
             .catch((err: Error) => {
               BLog.e("VideoReply onLoadMore err: " + err);
+              this.mReplyFailed = true;
+              this.mReplyLoaded = true;
               resolve('');
             });
         });
@@ -300,8 +337,12 @@ export struct VideoReply {
           this.refreshOpt.enableLoadMore = !cursor.is_end;
           this.isEnd = cursor.is_end;
         }
+        this.mReplyFailed = cursor == null;
+        this.mReplyLoaded = true;
       })
       .catch(() => {
+        this.mReplyFailed = true;
+        this.mReplyLoaded = true;
       });
   }
 

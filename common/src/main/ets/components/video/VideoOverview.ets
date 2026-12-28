@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+import { PullToRefresh, PullToRefreshOpt } from '@ohos/pulltorefresh'
 import { VideoInfoView } from './VideoRelated';
 import { VideoTopBar } from './VideoTopBar';
 import { SeasonCard } from './SeasonCard';
@@ -27,6 +28,16 @@ export struct VideoOverview {
   @Link archiveCount: number;
   @Link isLiked: boolean;
   @Link isCoined: boolean;
+  /** 相关推荐请求失败（页面首屏请求与组件内刷新共同写入） */
+  @Link mRelatedFailed: boolean;
+  /** 相关推荐请求已结束（首次结束前不显示失败/空态，避免加载中误报） */
+  @Link mRelatedLoaded: boolean;
+  /** 相关推荐重新加载（页面实现：重置占位后重拉） */
+  onReloadRelated: () => Promise<boolean> = () => {
+    return new Promise<boolean>((resolve) => {
+      resolve(false);
+    });
+  };
   /** 视频合集（无合集为 null，不渲染合集卡片） */
   @Prop season: UgcSeason | null = null;
   /** 合集选集点击回调（选集切集接线由页面实现） */
@@ -34,44 +45,92 @@ export struct VideoOverview {
   };
   scroller: Scroller = new Scroller();
   @State dataList: BaseVideo[] = [];
+  private refreshOpt = new PullToRefreshOpt();
+
+  aboutToAppear(): void {
+    this.refreshOpt.enableLoadMore = false;
+  }
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      List({ scroller: this.scroller }) {
-        LazyForEach(DataSourceManager.getRelatedSource(this.vInfo.bvid), (item: BaseVideo, index: number) => {
-          ListItem() {
-            if (index == 0) {
-              VideoInfoView({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount, archiveCount: $archiveCount })
-            } else if (index == 1) {
-              VideoTopBar({ vInfo: $vInfo, isLiked: $isLiked, isCoined: $isCoined })
-            } else if (index == 2) {
-              // 第 2 项相关视频上方插入合集卡片（无合集不渲染，相关视频不丢失）
-              Column() {
-                if (this.season != null) {
-                  SeasonCard({ season: this.season, vInfo: $vInfo, onEpisodeTap: this.onSeasonEpisodeTap })
-                    .margin({ left: 12, right: 12, top: 4, bottom: 4 })
-                }
-                Column() {
-                  Flex().width('100%').height(1)
-                    .backgroundColor(theme.divider)
-                  PopularItemView({ item: item })
-                }.padding({ left: 16, right: 16 })
+      PullToRefresh({
+        data: $dataList,
+        scroller: this.scroller,
+        refreshOpt: this.refreshOpt,
+        customList: (onItemClick: (item: BaseVideo, index: number) => void,
+                     onListStatus: (isListStart: boolean, isListEnd: boolean) => void): void => {
+          this.getRelatedListView(onListStatus);
+        },
+        onRefresh: () => {
+          return this.onReloadRelated().then(() => '' as string);
+        },
+      })
+        .width('100%')
+        .height('100%')
+    }.width('100%').height('100%')
+  }
+
+  @Builder
+  private getRelatedListView(onListStatus: (isListStart: boolean, isListEnd: boolean) => void) {
+    List({ scroller: this.scroller }) {
+      LazyForEach(DataSourceManager.getRelatedSource(this.vInfo.bvid), (item: BaseVideo, index: number) => {
+        ListItem() {
+          if (index == 0) {
+            VideoInfoView({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount, archiveCount: $archiveCount })
+          } else if (index == 1) {
+            VideoTopBar({ vInfo: $vInfo, isLiked: $isLiked, isCoined: $isCoined })
+          } else if (index == 2) {
+            // 第 2 项相关视频上方插入合集卡片（无合集不渲染，相关视频不丢失）
+            Column() {
+              if (this.season != null) {
+                SeasonCard({ season: this.season, vInfo: $vInfo, onEpisodeTap: this.onSeasonEpisodeTap })
+                  .margin({ left: 12, right: 12, top: 4, bottom: 4 })
               }
-            } else {
               Column() {
                 Flex().width('100%').height(1)
                   .backgroundColor(theme.divider)
                 PopularItemView({ item: item })
               }.padding({ left: 16, right: 16 })
             }
+          } else {
+            Column() {
+              Flex().width('100%').height(1)
+                .backgroundColor(theme.divider)
+              PopularItemView({ item: item })
+            }.padding({ left: 16, right: 16 })
           }
-        }, item => item.bvid)
+        }
+      }, item => item.bvid)
+      if (this.mRelatedFailed ||
+        (this.mRelatedLoaded && DataSourceManager.getRelatedSource(this.vInfo.bvid).totalCount() <= 2)) {
+        ListItem() {
+          Column({ space: 10 }) {
+            Text(this.mRelatedFailed ? '推荐加载失败' : '暂无推荐')
+              .fontSize(15)
+              .fontColor(theme.textTertiary)
+            Button('重新加载')
+              .fontSize(14)
+              .width(160)
+              .onClick(() => {
+                this.onReloadRelated();
+              })
+          }
+          .width('100%')
+          .height(160)
+          .justifyContent(FlexAlign.Center)
+        }
       }
-      .nestedScroll({
-        scrollForward: NestedScrollMode.PARENT_FIRST,
-        scrollBackward: NestedScrollMode.SELF_FIRST
-      })
-      .scrollBar(BarState.Off)
-    }.width('100%').height('100%')
+    }
+    .width('100%')
+    .height('100%')
+    .nestedScroll({
+      scrollForward: NestedScrollMode.PARENT_FIRST,
+      scrollBackward: NestedScrollMode.SELF_FIRST
+    })
+    .scrollBar(BarState.Off)
+    .onScrollIndex((start: number, end: number) => {
+      onListStatus(start == 0,
+        end == DataSourceManager.getRelatedSource(this.vInfo.bvid).totalCount() - 1)
+    })
   }
 }
