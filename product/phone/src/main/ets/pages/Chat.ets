@@ -18,6 +18,7 @@ import {
   ChatImageInfo,
   ChatMessage,
   ChatMessagesResponse,
+  NavHelper,
   extractChatEmote,
   extractChatImage,
   extractChatText,
@@ -460,6 +461,9 @@ struct ChatPage {
             .borderRadius(10)
             .objectFit(ImageFit.Cover)
             .backgroundColor(theme.surface)
+            .onClick(() => {
+              NavHelper.goGallery([this.chatImageUrl(msg)], 0);
+            })
         } else {
           this.chatTextBubble(msg, true)
         }
@@ -471,6 +475,9 @@ struct ChatPage {
             .borderRadius(10)
             .objectFit(ImageFit.Cover)
             .backgroundColor(theme.surface)
+            .onClick(() => {
+              NavHelper.goGallery([this.chatImageUrl(msg)], 0);
+            })
         } else {
           this.chatTextBubble(msg, false)
         }

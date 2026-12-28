@@ -47,6 +47,20 @@ export struct ReplyItemView {
     return Math.max(72, Math.min(160, v));
   }
 
+  private pictureUrls(): string[] {
+    let pics: ReplyPicture[] = this.item.content.pictures != null && this.item.content.pictures.length > 0
+      ? this.item.content.pictures
+      : [this.item.content.picture as ReplyPicture];
+    let urls: string[] = [];
+    for (let i = 0; i < pics.length; i++) {
+      let pic: ReplyPicture | null = pics[i] ?? null;
+      if (pic != null && pic.img_src != null && pic.img_src.length > 0) {
+        urls.push(pic.img_src);
+      }
+    }
+    return urls;
+  }
+
   @Builder
   private PictureList(pics: ReplyPicture[]) {
     Flex({ wrap: FlexWrap.Wrap }) {
@@ -58,6 +72,9 @@ export struct ReplyItemView {
             .borderRadius(6)
             .objectFit(ImageFit.Cover)
             .margin({ right: 6, bottom: 6 })
+            .onClick(() => {
+              NavHelper.goGallery(this.pictureUrls(), index);
+            })
         }
       }, (pic: ReplyPicture, index: number) => (pic.img_src ?? '') + '_' + index)
     }
