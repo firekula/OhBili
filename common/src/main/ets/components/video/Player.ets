@@ -1417,10 +1417,19 @@ export struct PlayerView {
     this.hideLoadIng();
   }
 
+  /**
+   * durl 取流（12s 超时竞速）：taskPool 请求可能永不 settle（见 ApiManager.requestLastPlay 注释），
+   * 超时返回 null，由各调用点按既有空响应失败分支处理，避免无限 loading。
+   */
+  private requestDurlTimed(bvid: string, cid: number, qn?: number): Promise<PlayUrlResponse | null> {
+    let work: Promise<PlayUrlResponse | null> = ApiManager.getInstance().requestPlayUrl(bvid, cid, qn);
+    return ApiManager.raceTimeout(work, null, 12000);
+  }
+
   /** durl 链路取流（DASH 不可用时的回退 / 原默认链路） */
   private fetchDurlPlay(bvid: string, cid: number, preferredQn: number) {
-    ApiManager.getInstance().requestPlayUrl(bvid, cid, preferredQn > 0 ? preferredQn : undefined)
-      .then((resp: PlayUrlResponse) => {
+    this.requestDurlTimed(bvid, cid, preferredQn > 0 ? preferredQn : undefined)
+      .then((resp: PlayUrlResponse | null) => {
       if (this.mDestroyed) {
         return;
       }
@@ -1756,8 +1765,8 @@ export struct PlayerView {
       }
       return;
     }
-    ApiManager.getInstance().requestPlayUrl(this.bvid, this.cid, qn > 0 ? qn : undefined)
-      .then((resp: PlayUrlResponse) => {
+    this.requestDurlTimed(this.bvid, this.cid, qn > 0 ? qn : undefined)
+      .then((resp: PlayUrlResponse | null) => {
       if (this.mDestroyed) {
         return;
       }
@@ -1799,8 +1808,8 @@ export struct PlayerView {
       }
       this.showLoadIng();
       let qn: number = AppStorage.get<number>('ohBiliPlayQn') ?? 0;
-      ApiManager.getInstance().requestPlayUrl(this.bvid, this.cid, qn > 0 ? qn : undefined)
-        .then((resp: PlayUrlResponse) => {
+      this.requestDurlTimed(this.bvid, this.cid, qn > 0 ? qn : undefined)
+        .then((resp: PlayUrlResponse | null) => {
           if (this.mDestroyed) {
             return;
           }

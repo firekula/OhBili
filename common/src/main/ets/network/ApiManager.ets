@@ -103,6 +103,18 @@ export class ApiManager {
     return globalThis.instance;
   }
 
+  /**
+   * 超时竞速：work 在 ms 内未 settle 时返回 fallback。
+   * 用于 taskPool 请求可能永不 settle 的 playurl 链路（见 requestLastPlay 注释），
+   * 保证调用方加载态必然收敛；超时分支只 resolve 不 reject。
+   */
+  public static raceTimeout<T>(work: Promise<T>, fallback: T, ms: number): Promise<T> {
+    let timeout: Promise<T> = new Promise<T>((resolve) => {
+      setTimeout(() => resolve(fallback), ms);
+    });
+    return Promise.race([work, timeout]);
+  }
+
   async requestRelated(bvid: string): Promise<boolean> {
     BLog.d(`requestRelated bvid: ${bvid}`);
     var response = await TaskManager.getInstance().requestRelated(bvid);
@@ -219,8 +231,19 @@ export class ApiManager {
    * WBI 签名的 DASH 线路（结构化结果版）：透出业务码与消息。
    * 网络失败 bizCode=-1；业务失败 bizCode 为响应体 code（如 62002 充电专属）；
    * 成功时 success=true 且 data 非空。
+   * 12s 超时竞速：taskPool 请求可能永不 settle，超时以 bizCode=-1 失败结果收敛。
    */
   async requestPlayUrlWbiDashDetail(bvid: string, cid: number, qn: number): Promise<PlayUrlRequestResult> {
+    let timeoutResult: PlayUrlRequestResult = {
+      success: false,
+      bizCode: -1,
+      bizMessage: 'playurl timeout',
+      data: null
+    };
+    return ApiManager.raceTimeout(this.fetchPlayUrlWbiDashDetail(bvid, cid, qn), timeoutResult, 12000);
+  }
+
+  private async fetchPlayUrlWbiDashDetail(bvid: string, cid: number, qn: number): Promise<PlayUrlRequestResult> {
     BLog.d("requestPlayUrlWbiDashDetail bvid=" + bvid + ", cid=" + cid + ", qn=" + qn);
     let failResult: PlayUrlRequestResult = {
       success: false,
@@ -1730,11 +1753,15 @@ export class ApiManager {
   /**
    * 番剧播放地址（legacy html5/durl 链路，与普通视频播放同构）
    * @return 含业务码的完整响应（-10403 需大会员/-403 区域限制等由调用方区分）
+   * 12s 超时竞速：taskPool 请求可能永不 settle，超时以 code=-1 失败响应收敛。
    */
   async requestBangumiPlayUrl(epId: number, cid: number, qn: number): Promise<ApiResponse<PlayUrlResponse>> {
     BLog.d("requestBangumiPlayUrl epId=" + epId + ", cid=" + cid + ", qn=" + qn);
     let cookie: string = LoginHelper.buildCookieHeader();
-    return await TaskManager.getInstance().requestBangumiPlayUrl(cookie, epId, cid, qn);
+    let work: Promise<ApiResponse<PlayUrlResponse>> =
+      TaskManager.getInstance().requestBangumiPlayUrl(cookie, epId, cid, qn);
+    return ApiManager.raceTimeout(work,
+      new ApiResponse<PlayUrlResponse>(undefined, -1, 'playurl timeout'), 12000);
   }
 
   /**

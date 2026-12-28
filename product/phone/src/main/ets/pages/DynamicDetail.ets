@@ -51,6 +51,8 @@ struct DynamicDetail {
   @State isSending: boolean = false;
   /** 评论总数：cursor.all_count 优先，缺失时回退动态模块计数 */
   @State replyCount: number = 0;
+  /** 下拉刷新中（评论第一页重拉） */
+  @State isRefreshing: boolean = false;
   /** 首屏评论加载失败（列表为空时可点击重试） */
   @State loadFailed: boolean = false;
   /** 评论请求进行中收到发送成功：待请求结束后补刷第一页，避免刷新被加载态吞掉 */
@@ -78,43 +80,50 @@ struct DynamicDetail {
         if (!this.hasDynamic()) {
           this.InvalidState()
         } else {
-          List({ scroller: this.scroller }) {
-            ListItem() {
-              this.HeaderBlock()
-            }
-            LazyForEach(this.replySource(), (item: ReplyItem, index: number) => {
+          Refresh({ refreshing: $$this.isRefreshing }) {
+            List({ scroller: this.scroller }) {
               ListItem() {
-                ReplyItemView({
-                  item: item,
-                  onAction: (target: ReplyItem, action: number) => {
-                    this.onReplyAction(target, action);
-                  },
-                  onReply: (target: ReplyItem) => {
-                    this.replyTarget = target;
-                  },
-                  onShare: (target: ReplyItem) => {
-                    this.onShareReply(target);
-                  },
-                  onDelete: (target: ReplyItem) => {
-                    this.onDeleteReply(target);
-                  }
-                })
+                this.HeaderBlock()
               }
-            // 键值含 action/like：点赞/点踩乐观更新后键值变化触发该项重建
-            }, (item: ReplyItem) => item.rpid + '-' + (item.action ?? 0) + '-' + item.like)
-            ListItem() {
-              this.ListFooter()
+              LazyForEach(this.replySource(), (item: ReplyItem, index: number) => {
+                ListItem() {
+                  ReplyItemView({
+                    item: item,
+                    onAction: (target: ReplyItem, action: number) => {
+                      this.onReplyAction(target, action);
+                    },
+                    onReply: (target: ReplyItem) => {
+                      this.replyTarget = target;
+                    },
+                    onShare: (target: ReplyItem) => {
+                      this.onShareReply(target);
+                    },
+                    onDelete: (target: ReplyItem) => {
+                      this.onDeleteReply(target);
+                    }
+                  })
+                }
+              // 键值含 action/like：点赞/点踩乐观更新后键值变化触发该项重建
+              }, (item: ReplyItem) => item.rpid + '-' + (item.action ?? 0) + '-' + item.like)
+              ListItem() {
+                this.ListFooter()
+              }
             }
+            .width('100%')
+            .height('100%')
+            .padding({ top: 8, bottom: 8, left: 12, right: 12 })
+            .divider({ strokeWidth: 1, color: theme.divider })
+            .edgeEffect(EdgeEffect.None)
+            .scrollBar(BarState.Off)
+            .onReachEnd(() => {
+              this.loadReplies(this.next);
+            })
           }
+          .onRefreshing(() => {
+            this.loadReplies(0);
+          })
           .width('100%')
           .layoutWeight(1)
-          .padding({ top: 8, bottom: 8, left: 12, right: 12 })
-          .divider({ strokeWidth: 1, color: theme.divider })
-          .edgeEffect(EdgeEffect.None)
-          .scrollBar(BarState.Off)
-          .onReachEnd(() => {
-            this.loadReplies(this.next);
-          })
 
           this.InputBar()
         }
@@ -302,12 +311,16 @@ struct DynamicDetail {
   /**
    * 加载评论：next=0 拉第一页（重置列表），next>0 追加下一页；
    * 加载中/已翻尽时忽略，避免 onReachEnd 重复触发。
+   * 下拉刷新与 onReachEnd 共用此入口：无论发起与否、成功或失败，
+   * isRefreshing 都要在本次调用结束前归位，避免刷新动画悬挂。
    */
   private loadReplies(next: number): void {
     if (!this.hasDynamic() || this.isLoading) {
+      this.isRefreshing = false;
       return;
     }
     if (next > 0 && this.isEnd) {
+      this.isRefreshing = false;
       return;
     }
     this.isLoading = true;
@@ -316,6 +329,7 @@ struct DynamicDetail {
       .requestDynamicReply(this.oid(), next, 0)
       .then((cursor: ReplyCursor) => {
         this.isLoading = false;
+        this.isRefreshing = false;
         if (cursor != null) {
           this.next = cursor.next ?? 0;
           this.isEnd = cursor.is_end ?? true;
@@ -330,6 +344,7 @@ struct DynamicDetail {
       .catch((err: Error) => {
         BLog.e('DynamicDetail requestDynamicReply err: ' + err);
         this.isLoading = false;
+        this.isRefreshing = false;
         this.onLoadRepliesFailed(next);
         this.flushPendingRefresh();
       });
