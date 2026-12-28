@@ -69,4 +69,15 @@ export class ResUtils {
         return -1;
     }
   }
+
+  static tintMatrix(color: string): number[] {
+    let hex: string = color.startsWith('#') ? color.substring(1) : color;
+    if (hex.length !== 6) {
+      return [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
+    }
+    let r: number = Number.parseInt(hex.substring(0, 2), 16) / 255;
+    let g: number = Number.parseInt(hex.substring(2, 4), 16) / 255;
+    let b: number = Number.parseInt(hex.substring(4, 6), 16) / 255;
+    return [0, 0, 0, 0, r, 0, 0, 0, 0, g, 0, 0, 0, 0, b, 0, 0, 0, 1, 0];
+  }
 }

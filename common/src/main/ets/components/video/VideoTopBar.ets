@@ -25,6 +25,7 @@ import { DataSourceManager } from './../../model/DataSourceManager';
 import { WatchLaterItem, WatchLaterResult } from './../../model/response/WatchLaterResponse';
 import { theme } from '../../theme/ThemeManager';
 import { SpatialMaterial } from '../../spatial/SpatialMaterial';
+import { ResUtils } from '../../utils/ResUtils';
 
 /**
  * 视频页统一操作行（7 个图标按钮）：
@@ -72,6 +73,7 @@ export struct VideoTopBar {
         Image(this.isLiked ? $r('app.media.ic_topbar_liked_bold') : $r('app.media.ic_topbar_like_bold'))
           .width(24)
           .height(24)
+          .colorFilter(new ColorFilter(ResUtils.tintMatrix(this.isLiked ? theme.brandPrimary : theme.textPrimary)))
         Text(StringUtil.generateCN(this.vInfo.stat.like))
           .fontSize(11)
           .maxLines(1)
@@ -88,6 +90,7 @@ export struct VideoTopBar {
         Image(this.isDisliked ? $r('app.media.ic_topbar_disliked_bold') : $r('app.media.ic_topbar_dislike_bold'))
           .width(24)
           .height(24)
+          .colorFilter(new ColorFilter(ResUtils.tintMatrix(this.isDisliked ? theme.brandPrimary : theme.textPrimary)))
         Text($r('app.string.dislike'))
           .fontSize(11)
           .maxLines(1)
@@ -110,6 +113,7 @@ export struct VideoTopBar {
         Image(this.isCoined ? $r('app.media.ic_topbar_coined_bold') : $r('app.media.ic_topbar_coin_bold'))
           .width(24)
           .height(24)
+          .colorFilter(new ColorFilter(ResUtils.tintMatrix(this.isCoined ? theme.brandPrimary : theme.textPrimary)))
         Text(StringUtil.generateCN(this.vInfo.stat.coin == undefined ? 0 : this.vInfo.stat.coin))
           .fontSize(11)
           .maxLines(1)
@@ -126,6 +130,7 @@ export struct VideoTopBar {
         Image(this.isFav ? $r('app.media.ic_topbar_favorited_bold') : $r('app.media.ic_topbar_favorite_bold'))
           .width(24)
           .height(24)
+          .colorFilter(new ColorFilter(ResUtils.tintMatrix(this.isFav ? theme.brandPrimary : theme.textPrimary)))
         Text(StringUtil.generateCN(this.vInfo.stat.favorite == undefined ? 0 : this.vInfo.stat.favorite))
           .fontSize(11)
           .maxLines(1)
@@ -142,6 +147,7 @@ export struct VideoTopBar {
         Image($r('app.media.ic_topbar_share_bold'))
           .width(24)
           .height(24)
+          .colorFilter(new ColorFilter(ResUtils.tintMatrix(theme.textPrimary)))
         Text(StringUtil.generateCN(this.vInfo.stat.share == undefined ? 0 : this.vInfo.stat.share))
           .fontSize(11)
           .maxLines(1)
@@ -158,7 +164,7 @@ export struct VideoTopBar {
         Image($r('app.media.ic_topbar_watchlater_bold'))
           .width(24)
           .height(24)
-          .fillColor(this.isWatchLater ? theme.brandPrimary : theme.textPrimary)
+          .colorFilter(new ColorFilter(ResUtils.tintMatrix(this.isWatchLater ? theme.brandPrimary : theme.textPrimary)))
         Text('稍后再看')
           .fontSize(11)
           .maxLines(1)
@@ -175,6 +181,7 @@ export struct VideoTopBar {
         Image($r('app.media.ic_topbar_cache_bold'))
           .width(24)
           .height(24)
+          .colorFilter(new ColorFilter(ResUtils.tintMatrix(theme.textPrimary)))
         Text('缓存')
           .fontSize(11)
           .maxLines(1)
@@ -321,14 +328,16 @@ export struct VideoTopBar {
   }
 
   /**
-   * 分享点击：复制视频链接到剪贴板
+   * 分享点击：复制【标题】+视频链接到剪贴板
    */
   private onShareClick(): void {
     let link: string = 'https://www.bilibili.com/video/' + this.vInfo.bvid;
+    let title: string = this.vInfo.title ?? '';
+    let text: string = title !== '' ? '【' + title + '】' + link : link;
     let systemPasteboard = pasteboard.getSystemPasteboard();
-    let pasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, link);
+    let pasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
     systemPasteboard.setData(pasteData);
-    this.showToast('视频链接已复制');
+    this.showToast('分享文案已复制');
   }
 
   /**

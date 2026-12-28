@@ -10,10 +10,12 @@
  * See the Mulan PSL v2 for more details.
  */
 
-import { DynamicItem, DynamicMajor, MajorArticle, MajorDrawItem, MajorLive,
-  MajorPgc, MajorUgcSeason, ModuleAuthor, ModuleDynamic, LivePlayInfo,
+import { pasteboard } from '@kit.BasicServicesKit';
+import { DynamicItem, DynamicMajor, DynamicModules, MajorArticle, MajorDrawItem, MajorLive,
+  MajorPgc, MajorUgcSeason, ModuleAuthor, ModuleDynamic, ModuleStat, ModuleStatCount, LivePlayInfo,
   parseLiveRcmdInfo } from '../../model/response/DynamicFeedResponse';
 import { NavHelper } from '../../utils/NavHelper';
+import { ApiManager } from '../../network/ApiManager';
 import { theme } from '../../theme/ThemeManager';
 import { DynamicVideoCard } from './DynamicVideoCard';
 import { DynamicTextView } from './DynamicTextView';
@@ -29,18 +31,38 @@ import { DynamicSimpleCard } from './DynamicSimpleCard';
 @Component
 export struct DynamicItemView {
   private item: DynamicItem;
+  /** 详情页模式：隐藏互动底栏，内容区点击不再跳转详情 */
+  @Prop detailMode: boolean = false;
+  /** 可选回调：未提供时走组件内置行为（评论进详情、点赞调接口、分享复制文案） */
+  onComment?: (item: DynamicItem) => void;
+  onLike?: (item: DynamicItem) => void;
+  onShare?: (item: DynamicItem) => void;
+  /** 点赞选中态（初始读 module_stat.like.status === 1，点击乐观更新） */
+  @State mLiked: boolean = false;
+  @State mLikeCount: number = 0;
   /** 新版直播动态解析结果（aboutToAppear 解析一次，无 live_rcmd 时为 null） */
   private liveInfo: LivePlayInfo | null = null;
 
   aboutToAppear() {
     this.liveInfo = parseLiveRcmdInfo(this.major());
+    let like: ModuleStatCount | undefined = this.likeStat();
+    this.mLiked = like != null && like.status === 1;
+    this.mLikeCount = like == null ? 0 : (like.count ?? 0);
   }
 
   build() {
     Column() {
       this.AuthorBar()
-      this.ContentBody()
-      this.StatBar()
+      Column() {
+        this.ContentBody()
+      }
+      .width('100%')
+      .onClick(() => {
+        this.openDetail();
+      })
+      if (!this.detailMode) {
+        this.StatBar()
+      }
     }
     .width('100%')
     .backgroundColor(theme.surface)
@@ -231,6 +253,9 @@ export struct DynamicItemView {
       }
       .layoutWeight(1)
       .justifyContent(FlexAlign.Center)
+      .onClick(() => {
+        this.handleShare();
+      })
 
       Row() {
         Image($r('app.media.ic_upper_comments'))
@@ -243,23 +268,201 @@ export struct DynamicItemView {
       }
       .layoutWeight(1)
       .justifyContent(FlexAlign.Center)
+      .onClick(() => {
+        this.handleComment();
+      })
 
       Row() {
         Image($r('app.media.ic_upper_likes'))
           .width(16)
           .height(16)
-        Text(this.statText('like'))
+        Text(this.mLikeCount.toString())
           .fontSize(11)
-          .fontColor(theme.textTertiary)
+          .fontColor(this.mLiked ? theme.brandPrimary : theme.textTertiary)
           .margin({ left: 3 })
       }
       .layoutWeight(1)
       .justifyContent(FlexAlign.Center)
+      .onClick(() => {
+        this.handleLike();
+      })
     }
     .width('100%')
     .margin({ top: 8 })
     .padding({ top: 8 })
     .border({ width: { top: 0.5 }, color: theme.divider })
+  }
+
+  private likeStat(): ModuleStatCount | undefined {
+    if (this.item == null || this.item.modules == null || this.item.modules.module_stat == null) {
+      return undefined;
+    }
+    return this.item.modules.module_stat.like;
+  }
+
+  /**
+   * 进入动态详情页（详情页模式或 item 缺失时不再跳转）
+   */
+  private openDetail(): void {
+    if (this.detailMode || this.item == null) {
+      return;
+    }
+    this.getUIContext().getRouter().pushUrl({
+      url: 'pages/DynamicDetail',
+      params: { dynamic: this.item }
+    }).catch(() => {
+    });
+  }
+
+  private handleComment(): void {
+    if (this.onComment != null) {
+      this.onComment(this.item);
+      return;
+    }
+    this.openDetail();
+  }
+
+  private handleShare(): void {
+    if (this.onShare != null) {
+      this.onShare(this.item);
+      return;
+    }
+    this.share();
+  }
+
+  private handleLike(): void {
+    if (this.onLike != null) {
+      this.onLike(this.item);
+      return;
+    }
+    this.toggleLike();
+  }
+
+  /**
+   * 点赞切换：未登录引导登录；已登录乐观更新并写回模型，接口失败回滚并 toast
+   */
+  private toggleLike(): void {
+    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+    if (!loggedIn) {
+      NavHelper.goLogin();
+      return;
+    }
+    if (this.item == null) {
+      return;
+    }
+    let wasLiked: boolean = this.mLiked;
+    let previousCount: number = this.mLikeCount;
+    let nextLiked: boolean = !wasLiked;
+    let nextCount: number = nextLiked ? previousCount + 1 : Math.max(0, previousCount - 1);
+    this.mLiked = nextLiked;
+    this.mLikeCount = nextCount;
+    this.writeLikeState(nextLiked, nextCount);
+    ApiManager.getInstance().requestDynamicLike(this.item.id_str, nextLiked).then((ok: boolean) => {
+      if (ok) {
+        return;
+      }
+      this.rollbackLike(wasLiked, previousCount);
+    }).catch(() => {
+      this.rollbackLike(wasLiked, previousCount);
+    });
+  }
+
+  private rollbackLike(liked: boolean, count: number): void {
+    this.mLiked = liked;
+    this.mLikeCount = count;
+    this.writeLikeState(liked, count);
+    this.showToast('操作失败，请重试');
+  }
+
+  /**
+   * 同步点赞状态到 DynamicItem 模型（LazyForEach 回收/刷新后状态不丢）
+   */
+  private writeLikeState(liked: boolean, count: number): void {
+    if (this.item == null || this.item.modules == null) {
+      return;
+    }
+    let modules: DynamicModules = this.item.modules;
+    let like: ModuleStatCount = { count: count, status: liked ? 1 : 0 };
+    let stat: ModuleStat | undefined = modules.module_stat;
+    if (stat == null) {
+      let newStat: ModuleStat = { like: like };
+      modules.module_stat = newStat;
+      return;
+    }
+    if (stat.like == null) {
+      stat.like = like;
+      return;
+    }
+    stat.like.count = count;
+    stat.like.status = liked ? 1 : 0;
+  }
+
+  /**
+   * 分享文案：【作者】摘要 https://t.bilibili.com/{id_str}，无摘要时省略摘要
+   */
+  private share(): void {
+    if (this.item == null) {
+      return;
+    }
+    let author: string = this.authorName();
+    let excerpt: string = this.shareExcerpt();
+    let link: string = 'https://t.bilibili.com/' + this.item.id_str;
+    let text: string = excerpt !== '' ? '【' + author + '】' + excerpt + ' ' + link
+      : '【' + author + '】 ' + link;
+    try {
+      let systemPasteboard = pasteboard.getSystemPasteboard();
+      let pasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+      systemPasteboard.setData(pasteData).catch(() => {
+        this.showToast('复制失败，请重试');
+      });
+      this.showToast('分享文案已复制');
+    } catch (error) {
+      this.showToast('复制失败，请重试');
+    }
+  }
+
+  /**
+   * 分享摘要：desc → opus.title/summary → archive/article/pgc/ugc_season/live.title → 直播标题；
+   * 去首尾空白，超过 40 字截断加省略号
+   */
+  private shareExcerpt(): string {
+    let text: string = this.descText().trim();
+    if (text === '') {
+      text = this.opusTitle().trim();
+    }
+    if (text === '') {
+      text = this.opusSummaryText().trim();
+    }
+    let major: DynamicMajor | undefined = this.major();
+    if (text === '' && major != null && major.archive != null) {
+      text = (major.archive.title ?? '').trim();
+    }
+    if (text === '' && major != null && major.article != null) {
+      text = (major.article.title ?? '').trim();
+    }
+    if (text === '' && major != null && major.pgc != null) {
+      text = (major.pgc.title ?? '').trim();
+    }
+    if (text === '' && major != null && major.ugc_season != null) {
+      text = (major.ugc_season.title ?? '').trim();
+    }
+    if (text === '' && major != null && major.live != null) {
+      text = (major.live.title ?? '').trim();
+    }
+    if (text === '' && this.liveInfo != null) {
+      text = (this.liveInfo.title ?? '').trim();
+    }
+    if (text.length > 40) {
+      text = text.substring(0, 40) + '…';
+    }
+    return text;
+  }
+
+  private showToast(message: string): void {
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: message });
+    } catch (error) {
+    }
   }
 
   private author(): ModuleAuthor | undefined {
