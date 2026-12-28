@@ -88,7 +88,7 @@
 
 ### B. PlayerView（common/components/video/Player.ets）
 
-1. 状态：`mBuffering`、`mBufferPercent`、`mBufferedMs`、`mLoadSlow`（>5s 提示弱网）。
+1. 状态：`mBuffering`、`mBufferPercent`、`mLoadSlow`（>5s 提示弱网）。
 2. 起播看门狗：`initPlay/switchSource` 开始时启动 15s 定时器；PREPARED/PLAY/ERROR/DONE 清除。超时：DASH 激活且未回退 → `fallbackFromDashOnError()`；否则隐藏 loading、显示重试遮罩并 toast「加载超时，请检查网络」。
 3. `fetchDurlPlay`、`getBangumiPlayUrl` 补 `.catch` 收敛到重试遮罩；`requestPlayUrl` 系列用 12s 超时竞速（taskPool 可能不 settle）。
 4. UI：
@@ -118,7 +118,7 @@
    - 内容区点击进入动态详情页；作者头像/昵称保留原有进空间入口（独立点击，不进入详情）。
    - 点赞初始态读 `module_stat.like.status`（1=已赞，模型补字段），点击后同步写回 `DynamicItem`，LazyForEach 回收/刷新后状态不丢。
    - 分享摘要取值顺序：`desc.text` → `opus.title/summary` → `archive.title` → `article.title` → `pgc/ugc_season/live.title`，超过 40 字截断加「…」；全部为空时省略摘要。
-   - 动态页（Moments）与用户空间动态标签（UserSpace）共用同一套回调接线。
+   - 动态页（Moments）与用户空间动态标签（UserSpace）均不注入回调，直接复用 `DynamicItemView` 内置默认行为（评论跳详情 / 点赞 / 分享）。
 3. 新页 `DynamicDetail.ets`（仅 phone 注册 main_pages；tablet 动态页为登录占位无入口，common 组件仍随 tablet 编译）：
    - 顶栏返回 + 标题「动态详情」；上半部分复用 `DynamicItemView(detailMode)`；下半部分评论列表（复用 `ReplyItemView`，分页加载/下拉刷新）+ 底部输入栏（发评论、回复顶级评论）。
    - 评论点赞/点踩/删除/楼中楼回复全部可用：`requestReplyAction/Add/Del` 的 `oid` 类型放宽为 `number | string`（`String(oid)` 下发；视频 aid 行为不变），评论写接口统一增加 `type` 参数（视频 1、动态 11），规避 19 位 `id_str` 转 number 丢精度。
@@ -126,8 +126,8 @@
 
 ### D. 图标统一（VideoTopBar.ets）
 
-- 新增工具函数 `iconTint(color: string): number[]`（4×5 矩阵，RGB 全零 + 目标色偏移，保留 Alpha）。
-- 7 个图标（赞/踩/币/藏/分享/稍后再看/缓存）统一 `.colorFilter(iconTint(选中 ? theme.brandPrimary : theme.textPrimary))`；删除 `fillColor`。
+- 新增工具函数 `ResUtils.tintMatrix(color: string): number[]`（4×5 矩阵，RGB 全零 + 目标色偏移，保留 Alpha），经 `new ColorFilter(...)` 应用到 `colorFilter`。
+- 7 个图标（赞/踩/币/藏/分享/稍后再看/缓存）统一 `.colorFilter(new ColorFilter(ResUtils.tintMatrix(选中 ? theme.brandPrimary : theme.textPrimary)))`；删除 `fillColor`。
 
 ## Decisions made by user
 
