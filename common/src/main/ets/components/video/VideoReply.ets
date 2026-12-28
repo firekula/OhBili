@@ -26,9 +26,7 @@ export struct VideoReply {
   /** @Link 绑定父页当前视频：页内切歌换 vInfo 后刷新/加载/发评论/点赞自动跟随新视频；
    *  @Watch 在 vInfo 被整体替换时触发（@Link 同步驱动，与渲染依赖无关） */
   @Link @Watch('onVideoChanged') vInfo: BaseVideo;
-  /** 评论首屏/刷新请求失败（页面首屏请求与组件内刷新共同写入） */
   @Link mReplyFailed: boolean;
-  /** 评论请求已结束（首次结束前空列表不显示失败/空态，避免加载中误报） */
   @Link mReplyLoaded: boolean;
   /** 视频是否完全展开：false 时本次下拉手势只用于展开视频，不触发刷新 */
   @Prop headerExpanded: boolean = true;

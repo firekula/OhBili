@@ -28,11 +28,8 @@ export struct VideoOverview {
   @Link archiveCount: number;
   @Link isLiked: boolean;
   @Link isCoined: boolean;
-  /** 相关推荐请求失败（页面首屏请求与组件内刷新共同写入） */
   @Link mRelatedFailed: boolean;
-  /** 相关推荐请求已结束（首次结束前不显示失败/空态，避免加载中误报） */
   @Link mRelatedLoaded: boolean;
-  /** 相关推荐重新加载（页面实现：重置占位后重拉） */
   onReloadRelated: () => Promise<boolean> = () => {
     return new Promise<boolean>((resolve) => {
       resolve(false);
@@ -45,7 +42,6 @@ export struct VideoOverview {
   };
   scroller: Scroller = new Scroller();
   @State dataList: BaseVideo[] = [];
-  /** 列表代际：切歌换 vInfo 时 +1，翻转 build 的 if/else 分支强制销毁重建列表块以换绑相关源 */
   @State listEpoch: number = 0;
   private refreshOpt = new PullToRefreshOpt();
 

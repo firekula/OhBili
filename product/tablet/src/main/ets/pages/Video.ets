@@ -40,10 +40,8 @@ struct VideoPlayer {
   @State isFollowing: Boolean = false;
   @State isLiked: boolean = false;
   @State isCoined: boolean = false;
-  /** 评论加载/失败状态：首屏由 aboutToAppear 写入，评论区刷新共用 */
   @State mReplyFailed: boolean = false;
   @State mReplyLoaded: boolean = false;
-  /** 相关推荐加载/失败状态：首屏与推荐区刷新共用 */
   @State mRelatedFailed: boolean = false;
   @State mRelatedLoaded: boolean = false;
   /** 视频原始宽高比：PlayerView 尺寸回调更新，用于计算折叠范围 */
@@ -126,7 +124,6 @@ struct VideoPlayer {
     this.loadLikeCoinState();
   }
 
-  /** 相关推荐重新加载：重置为占位项后重拉，状态写回页面供推荐区重试行使用 */
   private reloadRelated(): Promise<boolean> {
     let bvid: string = this.vInfo.bvid ?? '';
     this.mRelatedLoaded = false;
