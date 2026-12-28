@@ -57,6 +57,8 @@ struct DynamicDetail {
   @State loadFailed: boolean = false;
   /** 评论请求进行中收到发送成功：待请求结束后补刷第一页，避免刷新被加载态吞掉 */
   private mPendingRefresh: boolean = false;
+  /** 页面已销毁：异步回调首行守卫，不再写 @State / replySource() / toast */
+  private mDestroyed: boolean = false;
 
   aboutToAppear(): void {
     if (!this.hasDynamic()) {
@@ -69,6 +71,7 @@ struct DynamicDetail {
   }
 
   aboutToDisappear(): void {
+    this.mDestroyed = true;
     if (this.hasDynamic()) {
       DataSourceManager.deleteReplyMapSource(this.oid());
     }
@@ -328,6 +331,9 @@ struct DynamicDetail {
     ApiManager.getInstance()
       .requestDynamicReply(this.oid(), next, 0)
       .then((cursor: ReplyCursor) => {
+        if (this.mDestroyed) {
+          return;
+        }
         this.isLoading = false;
         this.isRefreshing = false;
         if (cursor != null) {
@@ -342,6 +348,9 @@ struct DynamicDetail {
         this.flushPendingRefresh();
       })
       .catch((err: Error) => {
+        if (this.mDestroyed) {
+          return;
+        }
         BLog.e('DynamicDetail requestDynamicReply err: ' + err);
         this.isLoading = false;
         this.isRefreshing = false;
@@ -388,6 +397,9 @@ struct DynamicDetail {
     ApiManager.getInstance()
       .requestReplyAdd(this.oid(), root, parent, message, 11)
       .then((ok: boolean) => {
+        if (this.mDestroyed) {
+          return;
+        }
         this.isSending = false;
         if (ok) {
           this.inputText = '';
@@ -403,6 +415,9 @@ struct DynamicDetail {
         }
       })
       .catch((err: Error) => {
+        if (this.mDestroyed) {
+          return;
+        }
         BLog.e('DynamicDetail requestReplyAdd err: ' + err);
         this.isSending = false;
         this.showToast('评论失败，请重试');
@@ -429,12 +444,18 @@ struct DynamicDetail {
     ApiManager.getInstance()
       .requestReplyAction(this.oid(), item.rpid, action, 11)
       .then((ok: boolean) => {
+        if (this.mDestroyed) {
+          return;
+        }
         if (!ok) {
           this.rollbackReplyAction(item, prevAction, prevLike);
           this.showToast('操作失败，请重试');
         }
       })
       .catch((err: Error) => {
+        if (this.mDestroyed) {
+          return;
+        }
         BLog.e('DynamicDetail requestReplyAction err: ' + err);
         this.rollbackReplyAction(item, prevAction, prevLike);
         this.showToast('操作失败，请重试');
@@ -480,6 +501,9 @@ struct DynamicDetail {
     ApiManager.getInstance()
       .requestReplyDel(this.oid(), item.rpid, 11)
       .then((ok: boolean) => {
+        if (this.mDestroyed) {
+          return;
+        }
         if (ok) {
           this.replySource().removeData(item);
           if (this.replyTarget === item) {
@@ -492,6 +516,9 @@ struct DynamicDetail {
         }
       })
       .catch((err: Error) => {
+        if (this.mDestroyed) {
+          return;
+        }
         BLog.e('DynamicDetail requestReplyDel err: ' + err);
         this.showToast('删除失败，请重试');
       });
