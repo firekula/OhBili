@@ -241,13 +241,13 @@ struct VideoPlayer {
     ApiManager.getInstance()
       .requestReply(replyBvid, 0, 1, 0)
       .then((cursor: ReplyCursor) => {
+        if ((this.vInfo.bvid ?? '') !== replyBvid) {
+          return;
+        }
         // 评论接口失败/被风控时 cursor 为 null，需判空避免未处理异常；
         // 精选评论等模式 cursor 不返回 all_count，缺失时保留 stat 兜底值
         if (cursor != null && cursor.all_count != undefined) {
           this.replyCount = cursor.all_count;
-        }
-        if ((this.vInfo.bvid ?? '') !== replyBvid) {
-          return;
         }
         this.mReplyLoaded = true;
         this.mReplyFailed = cursor == null;
