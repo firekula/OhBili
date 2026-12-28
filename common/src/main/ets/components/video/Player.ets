@@ -4763,6 +4763,9 @@ struct PlayerControlView {
   /** 当前清晰度描述（菜单行右侧值） */
   private currentQualityDesc(): string {
     if (this.mStoredQn <= 0) {
+      if (this.mCurrentQn > 0) {
+        return '自动(' + this.qualityDescAt(this.mCurrentQn) + ')';
+      }
       return '自动';
     }
     if (this.mCurrentQn <= 0) {
@@ -4771,12 +4774,19 @@ struct PlayerControlView {
     return this.qualityDescAt(this.mCurrentQn);
   }
 
-  /** 清晰度胶囊短标签：'高清 1080P' → '1080P'，'自动' 原样 */
+  /** 清晰度胶囊短标签：'高清 1080P' → '1080P'，自动档附带实际档位 */
   private qualityPillLabel(): string {
     if (this.mStoredQn <= 0) {
+      if (this.mCurrentQn > 0) {
+        return '自动(' + this.shortQualityLabel(this.mCurrentQn) + ')';
+      }
       return '自动';
     }
     let qn: number = this.mCurrentQn > 0 ? this.mCurrentQn : this.mStoredQn;
+    return this.shortQualityLabel(qn);
+  }
+
+  private shortQualityLabel(qn: number): string {
     let desc: string = this.qualityDescAt(qn);
     let tokens: string[] = desc.split(' ');
     for (let i = 0; i < tokens.length; i++) {
