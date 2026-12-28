@@ -89,6 +89,8 @@ export class ApiManager {
   private static readonly KEY_HISTORY_REPORT_MODE: string = 'ohBiliHistoryReportMode';
   /** 空间投稿每页项数 */
   private static readonly SPACE_ARC_PAGE_SIZE: number = 30;
+  /** playurl 取流超时（ms）：taskPool 请求可能永不 settle，超时按失败收敛 */
+  private static readonly PLAYURL_TIMEOUT_MS: number = 12000;
   /** 空间投稿已加载页码（mid → pn，按用户隔离） */
   private spaceArcPnMap: Map<string, number> = new Map<string, number>();
 
@@ -240,7 +242,8 @@ export class ApiManager {
       bizMessage: 'playurl timeout',
       data: null
     };
-    return ApiManager.raceTimeout(this.fetchPlayUrlWbiDashDetail(bvid, cid, qn), timeoutResult, 12000);
+    return ApiManager.raceTimeout(this.fetchPlayUrlWbiDashDetail(bvid, cid, qn), timeoutResult,
+      ApiManager.PLAYURL_TIMEOUT_MS);
   }
 
   private async fetchPlayUrlWbiDashDetail(bvid: string, cid: number, qn: number): Promise<PlayUrlRequestResult> {
@@ -1761,7 +1764,7 @@ export class ApiManager {
     let work: Promise<ApiResponse<PlayUrlResponse>> =
       TaskManager.getInstance().requestBangumiPlayUrl(cookie, epId, cid, qn);
     return ApiManager.raceTimeout(work,
-      new ApiResponse<PlayUrlResponse>(undefined, -1, 'playurl timeout'), 12000);
+      new ApiResponse<PlayUrlResponse>(undefined, -1, 'playurl timeout'), ApiManager.PLAYURL_TIMEOUT_MS);
   }
 
   /**

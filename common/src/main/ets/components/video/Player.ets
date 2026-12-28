@@ -66,6 +66,12 @@ import { PlayMode, playModeLabel } from '../../playlist/PlaylistTypes';
 
 let PROGRESS_MAX_VALUE: number = 100;
 let DANMAKU_TIME: number = 360000;
+/** 起播慢提示阈值（ms）：超过该时长未就绪提示"网络较慢" */
+const LOAD_SLOW_MS: number = 5000;
+/** 起播看门狗阈值（ms）：超时触发 DASH 回退/重试遮罩 */
+const LOAD_WATCHDOG_MS: number = 15000;
+/** playurl 取流超时（ms）：taskPool 请求可能永不 settle，超时按失败收敛 */
+const PLAYURL_TIMEOUT_MS: number = 12000;
 /** 字幕语言偏好「未设置」哨兵：@StorageLink 初始化时若 AppStorage 无该键，
  * 会以本地默认值建键，用哨兵区分「用户从未选择」与「用户已关闭（''）」 */
 const SUBTITLE_LANG_UNSET: string = '@unset';
@@ -393,6 +399,13 @@ export struct PlayerView {
               if (!this.mDestroyed) {
                 this.initPlay(this.mPlayUrl);
               }
+            }).catch((err: BusinessError) => {
+              if (this.mDestroyed) {
+                return;
+              }
+              BLog.e('BiliPlayer initPlay on show failed: ' + JSON.stringify(err));
+              this.hideLoadIng();
+              this.mErrorRetryVisible = true;
             });
           }
         }
@@ -914,6 +927,13 @@ export struct PlayerView {
             } else {
               this.getPlayUrl(this.bvid, this.cid);
             }
+          }).catch((err: BusinessError) => {
+            if (this.mDestroyed) {
+              return;
+            }
+            BLog.e('BiliPlayer initPlay on load failed: ' + JSON.stringify(err));
+            this.hideLoadIng();
+            this.mErrorRetryVisible = true;
           });
         })
         .width(this.xcWidth())
@@ -1423,7 +1443,7 @@ export struct PlayerView {
    */
   private requestDurlTimed(bvid: string, cid: number, qn?: number): Promise<PlayUrlResponse | null> {
     let work: Promise<PlayUrlResponse | null> = ApiManager.getInstance().requestPlayUrl(bvid, cid, qn);
-    return ApiManager.raceTimeout(work, null, 12000);
+    return ApiManager.raceTimeout(work, null, PLAYURL_TIMEOUT_MS);
   }
 
   /** durl 链路取流（DASH 不可用时的回退 / 原默认链路） */
@@ -1494,6 +1514,14 @@ export struct PlayerView {
         }
         let url: string = this.extractBangumiPlayUrl(resp);
         if (url == '') {
+          // 番剧取流失败收敛：requestBangumiPlayUrl 网络失败/超时以 code=-1 resolve
+          // （.catch 不可达），曾直接 return 不 hideLoadIng/不挂遮罩，
+          // 使 retryFromError 先 showLoadIng 的链路永久转圈
+          this.hideLoadIng();
+          if (resp.code == -1) {
+            // 网络失败/超时：挂重试遮罩提供恢复入口（业务错误码仅 toast，见 extract）
+            this.mErrorRetryVisible = true;
+          }
           return;
         }
         this.mPlayUrl = url;
@@ -1632,6 +1660,7 @@ export struct PlayerView {
     this.danmakuPn = 1;
     this.mDanmakuResumeAtMs = -1;
     this.mDashFallbackUsed = false;
+    this.mFallbackInFlight = false;
     this.mDashActive = false;
     this.mElecExclusiveVisible = false;
     this.mErrorRetryVisible = false;
@@ -1790,15 +1819,19 @@ export struct PlayerView {
   }
 
   /**
-   * DASH 播放 error 自动回退 durl（R9：仅一次，防循环）。
-   * error 时 AvPlayer 内部实例已释放（error→reset→idle→release），
-   * 须同一 IPlayer 实例 re-initPlay 重建状态机（surface/控制器复用），
+   * DASH 播放 error / 起播超时自动回退 durl（R9：仅一次，防循环）。
+   * 回退前由 AvPlayer.initPlay 释放旧实例（看门狗超时路径旧实例可能仍存活于
+   * initialized/preparing，不释放会泄漏且迟到回调会接管新实例），
    * 组件 initPlay 的 PREPARED 分支按 startAt 自动 seek 续播。
    */
   private fallbackFromDashOnError(): void {
     this.mFallbackInFlight = true;
     this.mDashFallbackUsed = true;
     this.mDashActive = false;
+    // 异步回包身份快照：回退 12s 窗口内切歌时，旧视频 durl 响应必须作废，
+    // 否则会把新视频页拉回旧视频
+    let fbBvid: string = this.bvid;
+    let fbCid: number = this.cid;
     try {
       // ERROR 回调在 AvPlayer reset 之前同步执行，currentTime 仍可读
       let curMs: number = this.player.getCurrentTime();
@@ -1808,16 +1841,22 @@ export struct PlayerView {
       }
       this.showLoadIng();
       let qn: number = AppStorage.get<number>('ohBiliPlayQn') ?? 0;
-      this.requestDurlTimed(this.bvid, this.cid, qn > 0 ? qn : undefined)
+      this.requestDurlTimed(fbBvid, fbCid, qn > 0 ? qn : undefined)
         .then((resp: PlayUrlResponse | null) => {
           if (this.mDestroyed) {
             return;
           }
+          if (this.bvid !== fbBvid || this.cid !== fbCid) {
+            // 回退窗口内已切歌：丢弃旧视频响应，交由新视频链路接管
+            this.mFallbackInFlight = false;
+            return;
+          }
           if (resp == null || resp.data == null || resp.data.durl == null
             || resp.data.durl.length === 0) {
-            // durl 也失败：彻底失败，与现状一致
+            // durl 也失败：彻底失败，收敛到重试遮罩（保留 toast 提示）
             this.mFallbackInFlight = false;
             this.hideLoadIng();
+            this.mErrorRetryVisible = true;
             prompt.showToast({ message: "亲，视频播放异常，系统开小差咯" });
             return;
           }
@@ -1829,7 +1868,21 @@ export struct PlayerView {
             if (this.mDestroyed) {
               return;
             }
+            if (this.bvid !== fbBvid || this.cid !== fbCid) {
+              // 重建期间已切歌：不再起播旧 durl（新视频链路已接管）
+              return;
+            }
             this.initPlay(this.mPlayUrl);
+          }).catch((err: BusinessError) => {
+            // 重建失败与其它回退失败同语义：收敛到重试遮罩（错误在此处消费，不向上重复弹）
+            if (this.mDestroyed) {
+              return;
+            }
+            BLog.e('BiliPlayer DASH fallback initPlay err: ' + JSON.stringify(err));
+            this.hideLoadIng();
+            this.mErrorRetryVisible = true;
+            this.getUIContext().getPromptAction()
+              .showToast({ message: "亲，视频播放异常，系统开小差咯" });
           });
           // 回退链路已交接给 initPlay（其自身看门狗接管）：之后旧实例迟到的 ERROR 可正常弹遮罩
           this.mFallbackInFlight = false;
@@ -1838,15 +1891,22 @@ export struct PlayerView {
           if (this.mDestroyed) {
             return;
           }
+          if (this.bvid !== fbBvid || this.cid !== fbCid) {
+            // 回退窗口内已切歌：旧请求失败与新视频无关
+            this.mFallbackInFlight = false;
+            return;
+          }
           BLog.e('BiliPlayer DASH error fallback err: ' + JSON.stringify(err));
           this.mFallbackInFlight = false;
           this.hideLoadIng();
+          this.mErrorRetryVisible = true;
           prompt.showToast({ message: "亲，视频播放异常，系统开小差咯" });
         });
     } catch (err) {
       BLog.e('BiliPlayer DASH error fallback exception: ' + JSON.stringify(err));
       this.mFallbackInFlight = false;
       this.hideLoadIng();
+      this.mErrorRetryVisible = true;
       prompt.showToast({ message: "亲，视频播放异常，系统开小差咯" });
     }
   }
@@ -1869,6 +1929,7 @@ export struct PlayerView {
     this.mErrorRetryVisible = false;
     this.mElecExclusiveVisible = false;
     this.mDashFallbackUsed = false;
+    this.mFallbackInFlight = false;
     this.mDanmakuResumeAtMs = -1;
     // ERROR 后播放器 currentTime 不可靠，用最近 onTimeUpdate 秒快照续播（0=从头播）
     this.startAt = this.mCurSec;
@@ -1883,6 +1944,13 @@ export struct PlayerView {
       } else {
         this.getPlayUrl(this.bvid, this.cid);
       }
+    }).catch((err: BusinessError) => {
+      if (this.mDestroyed) {
+        return;
+      }
+      BLog.e('BiliPlayer retry initPlay failed: ' + JSON.stringify(err));
+      this.hideLoadIng();
+      this.mErrorRetryVisible = true;
     });
   }
 
@@ -2231,14 +2299,14 @@ export struct PlayerView {
         return;
       }
       this.mLoadSlow = true;
-    }, 5000);
+    }, LOAD_SLOW_MS);
     this.mLoadWatchdog = setTimeout(() => {
       this.mLoadWatchdog = -1;
       if (this.mDestroyed) {
         return;
       }
       this.onLoadTimeout();
-    }, 15000);
+    }, LOAD_WATCHDOG_MS);
   }
 
   /** 清理起播看门狗（就绪/失败/销毁）：两个定时器全清并复位慢提示 */

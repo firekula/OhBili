@@ -29,6 +29,8 @@ export class AvPlayer extends IPlayer {
     private localFd: number = -1;
     /** 已释放标记：release 后所有异步回调（prepare/seekDone 等）一律不再起播 */
     private isReleased: boolean = false;
+    /** initPlay 重建序号：并发重建时旧 createAVPlayer 结果不得覆盖新实例 */
+    private initSeq: number = 0;
     /** prepared 后是否自动起播（页面隐藏时置 false，防止被覆盖时自动出声） */
     private autoPlay: boolean = true;
     /** 播放实例标识（多视频页叠栈时保证 XComponent id 唯一） */
@@ -47,11 +49,18 @@ export class AvPlayer extends IPlayer {
     public initPlay(context: object): Promise<void> {
         this.xController.setXComponentSurfaceSize({surfaceWidth:1920,surfaceHeight:1080});
         this.surfaceId = this.xController.getXComponentSurfaceId();
+        // 重建前彻底释放旧实例：看门狗超时回退时旧 DASH 实例可能仍存活于
+        // initialized/preparing，不释放就覆盖 this.avPlayer 会泄漏实例，
+        // 且旧实例迟到回调会 reset/接管新实例（身份守卫兜底，这里先掐断来源）
+        this.disposeCurrentPlayer();
+        this.isReleased = false;
+        let seq: number = ++this.initSeq;
         let thisClass = this;
         var promise = new Promise<void>(function (resolve, reject) {
             media.createAVPlayer().then(player => {
-                if (thisClass.isReleased) {
-                    // 页面已销毁：直接释放新建实例，避免起播出"幽灵"声音
+                if (thisClass.isReleased || seq !== thisClass.initSeq) {
+                    // 页面已销毁或本次创建已被更新的 initPlay 取代：释放新建实例，
+                    // 避免起播出"幽灵"声音/旧实例覆盖新实例
                     player.release();
                     resolve();
                     return;
@@ -66,6 +75,31 @@ export class AvPlayer extends IPlayer {
             });
         });
         return promise;
+    }
+
+    /**
+     * 释放当前实例并摘除身份（initPlay 重建前调用）：
+     * 先置空 this.avPlayer，回调身份守卫即丢弃旧实例所有迟到事件；
+     * 再按状态释放旧实例，避免泄漏与重复起播。
+     */
+    private disposeCurrentPlayer(): void {
+        this.pendingSourceUrl = '';
+        this.pendingSourceHeaders = null;
+        this.pendingSourceStrategy = null;
+        this.isSwitchingSource = false;
+        this.stopProgressTask();
+        let old: media.AVPlayer | null = this.avPlayer;
+        this.avPlayer = null;
+        if (old != null) {
+            try {
+                if (old.state !== 'released') {
+                    old.release();
+                }
+            } catch (error) {
+                console.warn(`AvPlayer dispose old instance failed: ${JSON.stringify(error)}`);
+            }
+        }
+        this.closeLocalFile();
     }
 
     public controller(): XComponentController {
@@ -366,9 +400,11 @@ export class AvPlayer extends IPlayer {
 
     // 注册avplayer回调函数
     private setAVPlayerCallback() {
+        // 实例身份快照：重建后旧实例的迟到回调一律丢弃，不得操作新实例
+        let player: media.AVPlayer = this.avPlayer;
         // 缓冲事件回调：START/END/PERCENT/CACHED_DURATION 透传上层（缓冲胶囊与进度条缓冲轨道）
         this.avPlayer.on('bufferingUpdate', (infoType: media.BufferingInfoType, value: number) => {
-            if (this.isReleased || this.mOnBufferingUpdateCallback == undefined) {
+            if (this.isReleased || this.avPlayer !== player || this.mOnBufferingUpdateCallback == undefined) {
                 return;
             }
             this.mOnBufferingUpdateCallback.onBufferingUpdate(infoType as number, value);
@@ -376,8 +412,8 @@ export class AvPlayer extends IPlayer {
         // seek操作结果回调函数
         this.avPlayer.on('seekDone', (seekDoneTime) => {
             console.info(`AVPlayer seek succeeded, seek time is ${seekDoneTime}`);
-            // 页面已销毁或隐藏时不再自动恢复播放，防止"幽灵"起播
-            if (this.isReleased || !this.autoPlay) {
+            // 页面已销毁/隐藏或实例已被重建时不再自动恢复播放，防止"幽灵"起播与接管新实例
+            if (this.isReleased || this.avPlayer !== player || !this.autoPlay) {
                 return;
             }
             this.avPlayer.play();
@@ -385,7 +421,8 @@ export class AvPlayer extends IPlayer {
         // error回调监听函数,当avPlayer在操作过程中出现错误时调用reset接口触发重置流程
         this.avPlayer.on('error', (err) => {
             console.error(`Invoke avPlayer failed, code is ${err.code}, message is ${err.message}`);
-            if (this.isReleased) {
+            if (this.isReleased || this.avPlayer !== player) {
+                // 已释放/已被重建取代的旧实例：迟到 error 不得重置新实例
                 return;
             }
             this.updateState(IPlayStatus.ERROR);
@@ -393,6 +430,10 @@ export class AvPlayer extends IPlayer {
         })
         // 状态机变化回调函数
         this.avPlayer.on('stateChange', async (state, reason) => {
+            if (this.avPlayer !== player) {
+                // 旧实例迟到状态事件：实例身份已不属于当前播放器，全部忽略
+                return;
+            }
             switch (state) {
                 case 'idle': // 成功调用reset接口后触发该状态机上报
                     console.info('AVPlayer state idle called.');
@@ -423,9 +464,17 @@ export class AvPlayer extends IPlayer {
                     }, (err) => {
                         console.error(`Invoke prepare failed, code is ${err.code}, message is ${err.message}`);
                         // prepare 静默失败曾致上层永久停留 loading：上报 ERROR 走回退/重试链路；
-                        // 与 error 事件同生命周期，reset 触发 idle→release，避免实例悬挂与重复 ERROR
+                        // 与 error 事件同生命周期，reset 触发 idle→release，避免实例悬挂与重复 ERROR。
+                        // 页面退出并发/实例已重建时不得再上报或 reset（对已释放实例 reset 产生未处理拒绝）
+                        if (this.isReleased || this.avPlayer !== player) {
+                            return;
+                        }
                         this.updateState(IPlayStatus.ERROR);
-                        this.avPlayer.reset();
+                        try {
+                            this.avPlayer.reset();
+                        } catch (error) {
+                            console.warn(`AvPlayer reset after prepare failure threw: ${JSON.stringify(error)}`);
+                        }
                     });
                     break;
                 case 'prepared': // prepare调用成功后上报该状态机
