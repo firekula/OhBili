@@ -30,6 +30,7 @@ export struct VideoOverview {
   @Link isCoined: boolean;
   @Link mRelatedFailed: boolean;
   @Link mRelatedLoaded: boolean;
+  @Prop headerExpanded: boolean = true;
   onReloadRelated: () => Promise<boolean> = () => {
     return new Promise<boolean>((resolve) => {
       resolve(false);
@@ -46,6 +47,7 @@ export struct VideoOverview {
   private refreshOpt = new PullToRefreshOpt();
 
   aboutToAppear(): void {
+    this.refreshOpt.enableRefresh = this.headerExpanded;
     this.refreshOpt.enableLoadMore = false;
   }
 
@@ -61,6 +63,11 @@ export struct VideoOverview {
         this.relatedListBlock()
       }
     }.width('100%').height('100%')
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) {
+        this.refreshOpt.enableRefresh = this.headerExpanded;
+      }
+    })
   }
 
   @Builder

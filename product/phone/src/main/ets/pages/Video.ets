@@ -98,6 +98,8 @@ struct VideoPlayer {
   private pageScroller: Scroller = new Scroller();
   /** 父 Scroll 的 onScroll/onDidScroll 在子列表 nestedScroll 驱动时不触发，用 16ms 轮询兜底 */
   private headerPollTimer: number = -1;
+  private relatedLatestGen: Map<string, number> = new Map<string, number>();
+  private relatedChains: Map<string, Promise<boolean>> = new Map<string, Promise<boolean>>();
 
   aboutToAppear() {
     // 全屏态推入的视频页（关联视频在横屏全屏下顶入）保持横屏窗口不回竖；
@@ -229,23 +231,7 @@ struct VideoPlayer {
     DataSourceManager.getRelatedSource(this.vInfo.bvid).setData([
     EmptyBaseVideo("VideoInfoView"),
     EmptyBaseVideo("VideoTopBar")]);
-    let relatedBvid: string = this.vInfo.bvid ?? '';
-    ApiManager.getInstance().requestRelated(relatedBvid)
-      .then((ok: boolean) => {
-        if ((this.vInfo.bvid ?? '') !== relatedBvid) {
-          return;
-        }
-        this.mRelatedLoaded = true;
-        this.mRelatedFailed = !ok;
-      })
-      .catch((err: Error) => {
-        BLog.e("requestRelated initial failed: " + err);
-        if ((this.vInfo.bvid ?? '') !== relatedBvid) {
-          return;
-        }
-        this.mRelatedLoaded = true;
-        this.mRelatedFailed = true;
-      });
+    this.reloadRelated();
     ApiManager.getInstance().requestUserCardInfo(this.vInfo.owner.mid).then(response => {
       this.fansCount = response.data.follower;
       this.archiveCount = response.data.archive_count;
@@ -297,24 +283,49 @@ struct VideoPlayer {
 
   private reloadRelated(): Promise<boolean> {
     let bvid: string = this.vInfo.bvid ?? '';
+    let gen: number = (this.relatedLatestGen.get(bvid) ?? 0) + 1;
+    this.relatedLatestGen.set(bvid, gen);
     this.mRelatedLoaded = false;
     this.mRelatedFailed = false;
+    let prior: Promise<boolean> | undefined = this.relatedChains.get(bvid);
+    let chain: Promise<boolean>;
+    if (prior != undefined) {
+      chain = prior.then(() => this.fetchRelatedData(bvid, gen), () => this.fetchRelatedData(bvid, gen));
+    } else {
+      chain = this.fetchRelatedData(bvid, gen);
+    }
+    this.relatedChains.set(bvid, chain);
+    return chain;
+  }
+
+  private fetchRelatedData(bvid: string, gen: number): Promise<boolean> {
+    if (gen !== (this.relatedLatestGen.get(bvid) ?? 0)) {
+      return new Promise<boolean>((resolve) => {
+        resolve(false);
+      });
+    }
     DataSourceManager.getRelatedSource(bvid).setData([
     EmptyBaseVideo("VideoInfoView"),
     EmptyBaseVideo("VideoTopBar")]);
     return ApiManager.getInstance().requestRelated(bvid)
       .then((ok: boolean) => {
-        if ((this.vInfo.bvid ?? '') === bvid) {
+        if (gen === (this.relatedLatestGen.get(bvid) ?? 0) && (this.vInfo.bvid ?? '') === bvid) {
           this.mRelatedLoaded = true;
           this.mRelatedFailed = !ok;
+        }
+        if (gen === (this.relatedLatestGen.get(bvid) ?? 0)) {
+          this.relatedChains.delete(bvid);
         }
         return ok;
       })
       .catch((err: Error) => {
         BLog.e("reloadRelated failed: " + err);
-        if ((this.vInfo.bvid ?? '') === bvid) {
+        if (gen === (this.relatedLatestGen.get(bvid) ?? 0) && (this.vInfo.bvid ?? '') === bvid) {
           this.mRelatedLoaded = true;
           this.mRelatedFailed = true;
+        }
+        if (gen === (this.relatedLatestGen.get(bvid) ?? 0)) {
+          this.relatedChains.delete(bvid);
         }
         return false;
       });
@@ -748,7 +759,7 @@ struct VideoPlayer {
                   TabContent() {
                     VideoOverview({ vInfo: $vInfo, isFollowing: $isFollowing, fansCount: $fansCount,
                       archiveCount: $archiveCount, isLiked: $isLiked, isCoined: $isCoined,
-                      season: this.season,
+                      season: this.season, headerExpanded: this.headerOffset <= 0,
                       mRelatedFailed: $mRelatedFailed, mRelatedLoaded: $mRelatedLoaded,
                       onReloadRelated: () => this.reloadRelated(),
                       onSeasonEpisodeTap: (ep: UgcSeasonEpisode) => {
