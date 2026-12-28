@@ -22,7 +22,7 @@ import { theme } from '../../theme/ThemeManager';
 
 @Component
 export struct VideoOverview {
-  @Link vInfo: BaseVideo;
+  @Link @Watch('onVideoChanged') vInfo: BaseVideo;
   @Link isFollowing: boolean;
   @Link fansCount: number;
   @Link archiveCount: number;
@@ -45,29 +45,44 @@ export struct VideoOverview {
   };
   scroller: Scroller = new Scroller();
   @State dataList: BaseVideo[] = [];
+  /** 列表代际：切歌换 vInfo 时 +1，翻转 build 的 if/else 分支强制销毁重建列表块以换绑相关源 */
+  @State listEpoch: number = 0;
   private refreshOpt = new PullToRefreshOpt();
 
   aboutToAppear(): void {
     this.refreshOpt.enableLoadMore = false;
   }
 
+  private onVideoChanged(): void {
+    this.listEpoch += 1;
+  }
+
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      PullToRefresh({
-        data: $dataList,
-        scroller: this.scroller,
-        refreshOpt: this.refreshOpt,
-        customList: (onItemClick: (item: BaseVideo, index: number) => void,
-                     onListStatus: (isListStart: boolean, isListEnd: boolean) => void): void => {
-          this.getRelatedListView(onListStatus);
-        },
-        onRefresh: () => {
-          return this.onReloadRelated().then(() => '' as string);
-        },
-      })
-        .width('100%')
-        .height('100%')
+      if (this.listEpoch % 2 === 0) {
+        this.relatedListBlock()
+      } else {
+        this.relatedListBlock()
+      }
     }.width('100%').height('100%')
+  }
+
+  @Builder
+  private relatedListBlock() {
+    PullToRefresh({
+      data: $dataList,
+      scroller: this.scroller,
+      refreshOpt: this.refreshOpt,
+      customList: (onItemClick: (item: BaseVideo, index: number) => void,
+                   onListStatus: (isListStart: boolean, isListEnd: boolean) => void): void => {
+        this.getRelatedListView(onListStatus);
+      },
+      onRefresh: () => {
+        return this.onReloadRelated().then(() => '' as string);
+      },
+    })
+      .width('100%')
+      .height('100%')
   }
 
   @Builder
