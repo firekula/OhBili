@@ -26,7 +26,7 @@ import { LocalDashServer } from '../../player/LocalDashServer';
 import { DashMpdBuilder, DashMpdOptions } from '../../player/DashMpdBuilder';
 import { media } from '@kit.MediaKit';
 import { audio, AVVolumePanel, AVVolumePanelParameter } from '@kit.AudioKit';
-import { http } from '@kit.NetworkKit';
+import { connection, http } from '@kit.NetworkKit';
 import { image } from '@kit.ImageKit';
 
 import {
@@ -234,6 +234,10 @@ export struct PlayerView {
   @State mBufferPercent: number = 0;
   /** 起播超过 5s 未就绪（loading 遮罩追加"网络较慢"提示） */
   @State mLoadSlow: boolean = false;
+  @State mNetAvailable: boolean = true;
+  @State mBufferSpeedBps: number = 0;
+  @State mSegmentPercent: number = -1;
+  @State mBufferCardVisible: boolean = false;
   /** 字幕语言（AppStorage 全局记忆：''=关闭，值=lan；未选择过为 SUBTITLE_LANG_UNSET） */
   @StorageLink('ohBiliSubtitleLang') @Watch('onSubtitleLangChanged') mSubtitleLang: string =
     SUBTITLE_LANG_UNSET;
@@ -357,6 +361,27 @@ export struct PlayerView {
   private mLoadWatchdog: number = -1;
   /** 起播慢提示定时器 id（5s 未就绪置 mLoadSlow，-1 无） */
   private mLoadSlowTimer: number = -1;
+  private mBufferTicker: number = -1;
+  private mStallTicks: number = 0;
+  private mNetConn: connection.NetConnection | null = null;
+  private mNetAvailableCb: (data: connection.NetHandle) => void = (data: connection.NetHandle) => {
+    if (this.mDestroyed) {
+      return;
+    }
+    this.mNetAvailable = true;
+  };
+  private mNetLostCb: (data: connection.NetHandle) => void = (data: connection.NetHandle) => {
+    if (this.mDestroyed) {
+      return;
+    }
+    this.mNetAvailable = false;
+  };
+  private mNetUnavailableCb: () => void = () => {
+    if (this.mDestroyed) {
+      return;
+    }
+    this.mNetAvailable = false;
+  };
   /** 三点菜单/清晰度弹层打开中（PlayerControlView 经 onSheetVisibleChanged 同步）：打开时控制栏不自动隐藏 */
   private mSheetOpen: boolean = false;
   /** DASH 管线已接管当前播放 */
@@ -501,6 +526,9 @@ export struct PlayerView {
     }
     this.clearCtlHideTimer();
     this.clearLoadWatchdog();
+    this.stopBufferTicker();
+    this.teardownNetListener();
+    this.mBufferCardVisible = false;
     this.resetSubtitleState();
     if (this.mWindow != null) {
       this.mWindow.off('windowSizeChange', this.mSizeCb);
@@ -885,6 +913,7 @@ export struct PlayerView {
   }
 
   aboutToAppear() {
+    this.setupNetListener();
     // 初始化窗口尺寸并监听变化：窗口旋转（横竖屏切换）后布局在 windowSizeChange 中跟随，
     // 布局永远不先于窗口旋转（官方最佳实践"方式一"）
     this.mWindow = WindowManager.getMainWindow();
@@ -1326,6 +1355,9 @@ export struct PlayerView {
             Text('网络较慢，请稍候')
               .fontSize(12)
               .fontColor('#B3FFFFFF')
+            Text(this.bufferStatusText())
+              .fontSize(11)
+              .fontColor('#99FFFFFF')
           }
         }.width('100%').height('100%')
         .backgroundColor(theme.playerControlBg)
@@ -1338,12 +1370,110 @@ export struct PlayerView {
       if (this.mBuffering && !this.loadingVisible && this.mState == IPlayStatus.PLAY) {
         Row({ space: 6 }) {
           LoadingProgress().width(18).height(18)
-          Text('缓冲中 ' + Math.round(this.mBufferPercent) + '%').fontSize(12).fontColor('#FFFFFF')
+          Text(this.bufferStatusText()).fontSize(12).fontColor('#FFFFFF')
         }
         .padding({ left: 10, right: 12, top: 6, bottom: 6 })
         .borderRadius(14)
         .backgroundColor(theme.playerControlBg)
         .hitTestBehavior(HitTestMode.Transparent)
+        .onClick(() => {
+          this.mBufferCardVisible = !this.mBufferCardVisible;
+        })
+      }
+
+      if (this.mBufferCardVisible) {
+        Column({ space: 6 }) {
+          Row() {
+            Text('播放状态')
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#FFFFFF')
+            Blank()
+            Text('×')
+              .fontSize(13)
+              .fontColor('#B3FFFFFF')
+              .padding({ left: 8 })
+              .onClick(() => {
+                this.mBufferCardVisible = false;
+              })
+          }
+          .width('100%')
+
+          if (this.dashStatsVisible() && this.mSegmentPercent >= 0) {
+            Column({ space: 4 }) {
+              Row() {
+                Text('分段下载')
+                  .fontSize(11)
+                  .fontColor('#B3FFFFFF')
+                Blank()
+                Text(Math.round(this.mSegmentPercent) + '%')
+                  .fontSize(11)
+                  .fontColor('#FFFFFF')
+              }
+              .width('100%')
+
+              Progress({ value: this.mSegmentPercent, total: 100, type: ProgressType.Linear })
+                .color(theme.brandPrimary)
+                .backgroundColor('#33FFFFFF')
+                .width('100%')
+                .height(4)
+            }
+            .width('100%')
+          }
+
+          Row() {
+            Text('已缓冲')
+              .fontSize(11)
+              .fontColor('#B3FFFFFF')
+            Blank()
+            Text(Math.round(this.mBufferPercent) + '% · ' + this.formatCachedMs(this.mCachedMs))
+              .fontSize(11)
+              .fontColor('#FFFFFF')
+          }
+          .width('100%')
+
+          if (this.dashStatsVisible()) {
+            Row() {
+              Text('实时网速')
+                .fontSize(11)
+                .fontColor('#B3FFFFFF')
+              Blank()
+              Text(this.mBufferSpeedBps > 0 ? this.formatSpeed(this.mBufferSpeedBps) : '—')
+                .fontSize(11)
+                .fontColor('#FFFFFF')
+            }
+            .width('100%')
+          }
+
+          Row() {
+            Text('连接状态')
+              .fontSize(11)
+              .fontColor('#B3FFFFFF')
+            Blank()
+            Text(this.mNetAvailable ? '已连接' : '已断开')
+              .fontSize(11)
+              .fontColor(this.mNetAvailable ? '#FFFFFF' : '#FF6B6B')
+          }
+          .width('100%')
+
+          if (!this.mNetAvailable || this.mStallTicks >= 3) {
+            Button('重试')
+              .fontSize(12)
+              .fontColor('#FFFFFF')
+              .height(26)
+              .width('100%')
+              .backgroundColor(theme.brandPrimary)
+              .onClick(() => {
+                this.mBufferCardVisible = false;
+                this.retryFromError();
+              })
+          }
+        }
+        .width(200)
+        .padding(10)
+        .borderRadius(10)
+        .backgroundColor(theme.playerControlBg)
+        .position({ right: 12 + this.mCutoutSidePad, bottom: 12 })
       }
 
       if (this.mIsFullScreen && !this.mIsLocked && !this.replayVisible) {
@@ -2463,11 +2593,114 @@ export struct PlayerView {
   private showLoadIng() {
     this.loadingVisible = true;
     this.replayVisible = false;
+    this.mStallTicks = 0;
+    this.startBufferTicker();
   }
 
   private hideLoadIng() {
     this.loadingVisible = false;
     this.replayVisible = false;
+  }
+
+  private setupNetListener(): void {
+    if (this.mNetConn != null) {
+      return;
+    }
+    this.mNetAvailable = AppStorage.get<boolean>('netIsAvailable') ?? true;
+    try {
+      let conn: connection.NetConnection = connection.createNetConnection();
+      conn.on('netAvailable', this.mNetAvailableCb);
+      conn.on('netLost', this.mNetLostCb);
+      conn.on('netUnavailable', this.mNetUnavailableCb);
+      conn.register(() => {
+      });
+      this.mNetConn = conn;
+    } catch (err) {
+      BLog.w('BiliPlayer net listener setup failed: ' + JSON.stringify(err));
+    }
+  }
+
+  private teardownNetListener(): void {
+    let conn: connection.NetConnection | null = this.mNetConn;
+    this.mNetConn = null;
+    if (conn == null) {
+      return;
+    }
+    try {
+      conn.unregister(() => {
+      });
+    } catch (err) {
+      BLog.w('BiliPlayer net listener teardown failed: ' + JSON.stringify(err));
+    }
+  }
+
+  private startBufferTicker(): void {
+    if (this.mBufferTicker >= 0 || this.mDestroyed) {
+      return;
+    }
+    this.mBufferTicker = setInterval(() => {
+      this.onBufferTick();
+    }, 1000);
+  }
+
+  private stopBufferTicker(): void {
+    if (this.mBufferTicker >= 0) {
+      clearInterval(this.mBufferTicker);
+      this.mBufferTicker = -1;
+    }
+    this.mStallTicks = 0;
+    this.mBufferSpeedBps = 0;
+  }
+
+  private onBufferTick(): void {
+    if (this.mDestroyed || (!this.mBuffering && !this.loadingVisible)) {
+      this.stopBufferTicker();
+      return;
+    }
+    let speed: number = LocalDashServer.getSpeedBps();
+    this.mBufferSpeedBps = speed;
+    this.mSegmentPercent = LocalDashServer.getSegmentPercent();
+    if (speed > 0) {
+      this.mStallTicks = 0;
+    } else {
+      this.mStallTicks++;
+    }
+  }
+
+  private bufferStatusText(): string {
+    if (!this.mNetAvailable) {
+      return '网络已断开，等待重连';
+    }
+    if (this.mStallTicks >= 3) {
+      return '网络无响应，正在重连…';
+    }
+    let text: string = '缓冲中 ' + Math.round(this.mBufferPercent) + '%';
+    if (this.mBufferSpeedBps > 0) {
+      text += ' · ' + this.formatSpeed(this.mBufferSpeedBps);
+    }
+    return text;
+  }
+
+  private formatSpeed(bps: number): string {
+    let kb: number = bps / 1024;
+    if (kb < 1024) {
+      return kb.toFixed(1) + ' KB/s';
+    }
+    return (kb / 1024).toFixed(1) + ' MB/s';
+  }
+
+  private formatCachedMs(ms: number): string {
+    let totalSec: number = Math.floor(ms / 1000);
+    if (totalSec < 0) {
+      totalSec = 0;
+    }
+    let minutes: number = Math.floor(totalSec / 60);
+    let seconds: number = totalSec % 60;
+    return minutes + ':' + (seconds < 10 ? '0' : '') + seconds;
+  }
+
+  private dashStatsVisible(): boolean {
+    return this.mDashActive && this.localPath == '';
   }
 
   /**
@@ -2795,6 +3028,9 @@ export struct PlayerView {
     // 全新起播：复位缓冲反馈，避免进度条轨道/胶囊残留上一个视频的百分比
     this.mBufferPercent = 0;
     this.mBuffering = false;
+    this.mBufferSpeedBps = 0;
+    this.mSegmentPercent = -1;
+    this.mBufferCardVisible = false;
     // 全新起播：清掉历史换源挂起点
     this.mDanmakuResumeAtMs = -1;
     // 全新起播：历史进度心跳重新计窗
@@ -2849,8 +3085,13 @@ export struct PlayerView {
         }
         if (kind == BufferingKind.START) {
           thisClass.mBuffering = true;
+          thisClass.mStallTicks = 0;
+          thisClass.startBufferTicker();
         } else if (kind == BufferingKind.END) {
           thisClass.mBuffering = false;
+          if (!thisClass.loadingVisible) {
+            thisClass.stopBufferTicker();
+          }
         } else if (kind == BufferingKind.PERCENT) {
           thisClass.mBufferPercent = value;
         } else if (kind == BufferingKind.CACHED_DURATION) {

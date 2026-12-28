@@ -29,6 +29,11 @@ interface DashProxySession {
     allowedHosts: Set<string>;
 }
 
+interface SegmentProgressStat {
+    received: number;
+    total: number;
+}
+
 /**
  * 单个分段转发上下文：上游流式请求 + 客户端串行写队列。
  * 上游经 http.requestInStream 流式取流（数据块到达即转发，不再整段缓冲后发送），
@@ -61,6 +66,7 @@ class SegmentStreamContext {
     public startTime: number = 0;
     /** 流式统计：上游首块数据到达时间戳（ms） */
     public firstByteTime: number = 0;
+    public statId: number = 0;
 
     /** 响应头入队提交（队首，先于数据写出），随后接力排空队列 */
     public commitHead(headStr: string): void {
@@ -81,6 +87,7 @@ class SegmentStreamContext {
             this.firstByteTime = Date.now();
         }
         this.totalBytes += chunk.byteLength;
+        LocalDashServer.addSegmentBytes(this.statId, chunk.byteLength);
         this.pendingWrites.push(chunk);
         if (this.headCommitted) {
             this.pump();
@@ -150,6 +157,7 @@ class SegmentStreamContext {
             return;
         }
         this.finished = true;
+        LocalDashServer.removeSegment(this.statId);
         this.pendingWrites = [];
         this.headBytes = null;
         this.destroyUpstream();
@@ -179,6 +187,7 @@ class SegmentStreamContext {
             return;
         }
         this.finished = true;
+        LocalDashServer.removeSegment(this.statId);
         this.pendingWrites = [];
         this.headBytes = null;
         this.destroyUpstream();
@@ -193,6 +202,7 @@ class SegmentStreamContext {
             return;
         }
         this.finished = true;
+        LocalDashServer.removeSegment(this.statId);
         this.pendingWrites = [];
         this.headBytes = null;
         this.destroyUpstream();
@@ -204,6 +214,7 @@ class SegmentStreamContext {
             return;
         }
         this.finished = true;
+        LocalDashServer.removeSegment(this.statId);
         this.pendingWrites = [];
         this.headBytes = null;
         this.destroyUpstream();
@@ -264,6 +275,12 @@ export class LocalDashServer {
     private static readonly STREAM_RETRY_COMMIT: number = 2;
 
     private static instance: LocalDashServer | null = null;
+    private static readonly SPEED_WINDOW_SEC: number = 2;
+    private static readonly SPEED_BUCKET_COUNT: number = 3;
+    private static speedBucketSec: number[] = [-1, -1, -1];
+    private static speedBucketBytes: number[] = [0, 0, 0];
+    private static activeSegments: Map<number, SegmentProgressStat> = new Map<number, SegmentProgressStat>();
+    private static nextSegmentId: number = 0;
 
     private server: socket.TCPSocketServer | null = null;
     private boundPort: number = -1;
@@ -281,6 +298,66 @@ export class LocalDashServer {
             LocalDashServer.instance = new LocalDashServer();
         }
         return LocalDashServer.instance;
+    }
+
+    static registerSegment(): number {
+        LocalDashServer.nextSegmentId++;
+        let id: number = LocalDashServer.nextSegmentId;
+        let stat: SegmentProgressStat = { received: 0, total: 0 };
+        LocalDashServer.activeSegments.set(id, stat);
+        return id;
+    }
+
+    static setSegmentTotal(id: number, total: number): void {
+        let stat: SegmentProgressStat | undefined = LocalDashServer.activeSegments.get(id);
+        if (stat == null) {
+            return;
+        }
+        stat.total = total;
+    }
+
+    static addSegmentBytes(id: number, bytes: number): void {
+        let stat: SegmentProgressStat | undefined = LocalDashServer.activeSegments.get(id);
+        if (stat != null) {
+            stat.received += bytes;
+        }
+        let nowSec: number = Math.floor(Date.now() / 1000);
+        let slot: number = nowSec % LocalDashServer.SPEED_BUCKET_COUNT;
+        if (LocalDashServer.speedBucketSec[slot] !== nowSec) {
+            LocalDashServer.speedBucketSec[slot] = nowSec;
+            LocalDashServer.speedBucketBytes[slot] = 0;
+        }
+        LocalDashServer.speedBucketBytes[slot] += bytes;
+    }
+
+    static removeSegment(id: number): void {
+        LocalDashServer.activeSegments.delete(id);
+    }
+
+    public static getSpeedBps(): number {
+        let nowSec: number = Math.floor(Date.now() / 1000);
+        let bytes: number = 0;
+        for (let i: number = 0; i < LocalDashServer.SPEED_BUCKET_COUNT; i++) {
+            if (nowSec - LocalDashServer.speedBucketSec[i] < LocalDashServer.SPEED_WINDOW_SEC) {
+                bytes += LocalDashServer.speedBucketBytes[i];
+            }
+        }
+        return Math.round(bytes / LocalDashServer.SPEED_WINDOW_SEC);
+    }
+
+    public static getSegmentPercent(): number {
+        let received: number = 0;
+        let total: number = 0;
+        LocalDashServer.activeSegments.forEach((stat: SegmentProgressStat) => {
+            if (stat.total > 0) {
+                received += stat.received;
+                total += stat.total;
+            }
+        });
+        if (total <= 0) {
+            return -1;
+        }
+        return Math.min(100, received / total * 100);
     }
 
     /**
@@ -376,6 +453,11 @@ export class LocalDashServer {
             return;
         }
         this.stopped = true;
+        LocalDashServer.activeSegments.clear();
+        for (let i: number = 0; i < LocalDashServer.SPEED_BUCKET_COUNT; i++) {
+            LocalDashServer.speedBucketSec[i] = -1;
+            LocalDashServer.speedBucketBytes[i] = 0;
+        }
         let clients: socket.TCPSocketConnection[] = [];
         this.connections.forEach((client: socket.TCPSocketConnection) => {
             clients.push(client);
@@ -536,6 +618,7 @@ export class LocalDashServer {
         let ctx: SegmentStreamContext = new SegmentStreamContext();
         ctx.client = client;
         ctx.startTime = Date.now();
+        ctx.statId = LocalDashServer.registerSegment();
         let req: http.HttpRequest = http.createHttp();
         ctx.upstream = req;
         let headersJson: string = '';
@@ -557,7 +640,12 @@ export class LocalDashServer {
                 mediaSuspect = true;
                 return;
             }
-            ctx.chunked = LocalDashServer.extractHeaderValue(headersJson, 'content-length').length === 0;
+            let contentLength: string = LocalDashServer.extractHeaderValue(headersJson, 'content-length');
+            ctx.chunked = contentLength.length === 0;
+            let declaredBytes: number = parseInt(contentLength);
+            if (!isNaN(declaredBytes) && declaredBytes > 0) {
+                LocalDashServer.setSegmentTotal(ctx.statId, declaredBytes);
+            }
             ctx.commitHead(LocalDashServer.buildSegmentResponseHead(headersJson, range));
         });
         req.on('dataReceive', (chunk: ArrayBuffer) => {
@@ -603,7 +691,12 @@ export class LocalDashServer {
             }
             if (!ctx.headCommitted) {
                 // 响应头事件缺失兜底：此刻响应码已确认 2xx，直接补写响应头接力排空
-                ctx.chunked = LocalDashServer.extractHeaderValue(headersJson, 'content-length').length === 0;
+                let contentLength: string = LocalDashServer.extractHeaderValue(headersJson, 'content-length');
+                ctx.chunked = contentLength.length === 0;
+                let declaredBytes: number = parseInt(contentLength);
+                if (!isNaN(declaredBytes) && declaredBytes > 0) {
+                    LocalDashServer.setSegmentTotal(ctx.statId, declaredBytes);
+                }
                 ctx.commitHead(LocalDashServer.buildSegmentResponseHead(headersJson, range));
             }
             // 正常路径：响应头已写、数据块经串行队列即时转发；dataEnd 已/将触发收尾
