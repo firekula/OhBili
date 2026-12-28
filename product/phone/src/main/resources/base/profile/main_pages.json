@@ -21,6 +21,7 @@
     "pages/OfflineCache",
     "pages/Bangumi",
     "pages/Message",
-    "pages/Chat"
+    "pages/Chat",
+    "pages/DynamicDetail"
   ]
 }
