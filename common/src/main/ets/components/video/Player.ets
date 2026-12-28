@@ -362,7 +362,7 @@ export struct PlayerView {
   /** 起播慢提示定时器 id（5s 未就绪置 mLoadSlow，-1 无） */
   private mLoadSlowTimer: number = -1;
   private mBufferTicker: number = -1;
-  private mStallTicks: number = 0;
+  @State mStallTicks: number = 0;
   private mNetConn: connection.NetConnection | null = null;
   private mNetAvailableCb: (data: connection.NetHandle) => void = (data: connection.NetHandle) => {
     if (this.mDestroyed) {
@@ -2650,6 +2650,7 @@ export struct PlayerView {
     }
     this.mStallTicks = 0;
     this.mBufferSpeedBps = 0;
+    this.mSegmentPercent = -1;
   }
 
   private onBufferTick(): void {
@@ -2675,7 +2676,7 @@ export struct PlayerView {
       return '网络无响应，正在重连…';
     }
     let text: string = '缓冲中 ' + Math.round(this.mBufferPercent) + '%';
-    if (this.mBufferSpeedBps > 0) {
+    if (this.dashStatsVisible() && this.mBufferSpeedBps > 0) {
       text += ' · ' + this.formatSpeed(this.mBufferSpeedBps);
     }
     return text;
