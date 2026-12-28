@@ -479,3 +479,58 @@ git add CHANGE.md README.md
 git commit -m "docs: CHANGE/README 更新至 v0.9.0（播放体验与动态互动）"
 ```
 
+
+---
+
+### Task 8: 补齐 playurl 超时与动态详情下拉刷新（评审补充）
+
+**Files:**
+- Modify: `common/src/main/ets/network/ApiManager.ets`
+- Modify: `common/src/main/ets/components/video/Player.ets`
+- Modify: `product/phone/src/main/ets/pages/DynamicDetail.ets`
+
+**Interfaces:**
+- Consumes: 现有 `ApiManager.requestPlayUrl/requestBangumiPlayUrl/requestPlayUrlWbiDashDetail`、`DynamicDetail.loadReplies`。
+- Produces: 12s playurl 超时竞速（DASH/bangumi/durl 三链路）；动态详情评论列表下拉刷新。
+
+**Why:** 设计文档承诺「requestPlayUrl 系列用 12s 超时竞速」与「评论列表分页加载/下拉刷新」，Task 1/6 未覆盖；taskPool 可能永不 settle（`requestLastPlay` 注释已记录），当前 durl/bangumi 请求挂起时仍会无限 loading。
+
+- [ ] **Step 1: ApiManager 增加超时竞速**
+
+新增私有静态方法：
+```ts
+private static raceTimeout<T>(work: Promise<T>, fallback: T, ms: number): Promise<T> {
+  let timeout: Promise<T> = new Promise<T>((resolve) => {
+    setTimeout(() => resolve(fallback), ms);
+  });
+  return Promise.race([work, timeout]);
+}
+```
+- `requestPlayUrlWbiDashDetail`：把现有实现改名为私有 `fetchPlayUrlWbiDashDetail`，公开方法返回 `ApiManager.raceTimeout(this.fetchPlayUrlWbiDashDetail(bvid, cid, qn), failResult, 12000)`（failResult 每次新建）。
+- `requestBangumiPlayUrl`：返回 `ApiManager.raceTimeout(TaskManager...requestBangumiPlayUrl(...), new ApiResponse<PlayUrlResponse>(undefined, -1, 'playurl timeout'), 12000)`。
+
+- [ ] **Step 2: Player durl 链路超时**
+
+新增：
+```ts
+private requestDurlTimed(bvid: string, cid: number, qn?: number): Promise<PlayUrlResponse | null> {
+  let work: Promise<PlayUrlResponse | null> = ApiManager.getInstance().requestPlayUrl(bvid, cid, qn);
+  return ApiManager 暴露的 raceTimeout（或本地同构实现，避免扩大 ApiManager 公开面）;
+}
+```
+替换 `fetchDurlPlay`、`switchQuality`（durl 分支）、`fallbackFromDashOnError` 中的 `ApiManager...requestPlayUrl` 调用；`null` 结果按各自现有失败分支处理（hideLoadIng + toast/重试遮罩）。
+
+- [ ] **Step 3: 动态详情下拉刷新**
+
+`DynamicDetail` 的 List 外层包 `Refresh({ refreshing: $$this.isRefreshing })`，`onRefreshing` → `this.loadReplies(0)`；新增 `@State isRefreshing: boolean = false`，`loadReplies` 的完成回调（成功/失败）置 false。
+
+- [ ] **Step 4: 校验**
+
+`check arkts` 三个文件（零新增消息）+ `build --modules phone tablet` 通过。
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add common/src/main/ets/network/ApiManager.ets common/src/main/ets/components/video/Player.ets product/phone/src/main/ets/pages/DynamicDetail.ets
+git commit -m "fix(player): playurl 12s 超时竞速；动态评论支持下拉刷新"
+```
