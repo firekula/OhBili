@@ -570,6 +570,7 @@ export struct PlayerView {
     this.mActive = false;
     // 复位全局锁定态：页面销毁时若仍处于锁定，不把 playerLocked=true 泄漏给下一个视频页
     this.mIsLocked = false;
+    this.mSidePanelVisible = false;
     BLog.i('BiliPlayer releasePlayer bvid:' + this.bvid);
     if (this.mDanmakuScaleTimer >= 0) {
       clearTimeout(this.mDanmakuScaleTimer);
@@ -798,9 +799,13 @@ export struct PlayerView {
     try {
       session.off('playNext');
       session.off('playPrevious');
-      if (!this.playlistActive) {
-        return;
-      }
+    } catch (err) {
+      BLog.e('BiliPlayer off playlist commands failed: ' + JSON.stringify(err));
+    }
+    if (!this.playlistActive) {
+      return;
+    }
+    try {
       session.on('playNext', () => {
         if (!this.mDestroyed) {
           this.onNextTrack();
@@ -812,7 +817,7 @@ export struct PlayerView {
         }
       });
     } catch (err) {
-      BLog.e('BiliPlayer sync playlist commands failed: ' + JSON.stringify(err));
+      BLog.e('BiliPlayer on playlist commands failed: ' + JSON.stringify(err));
     }
   }
 
@@ -1541,7 +1546,7 @@ export struct PlayerView {
           }
           .width('100%')
 
-          if (!this.mNetAvailable || this.mStallTicks >= 3) {
+          if (!this.mNetAvailable || (this.dashStatsVisible() && this.mStallTicks >= 3)) {
             Button('重试')
               .fontSize(12)
               .fontColor('#FFFFFF')
@@ -1558,6 +1563,7 @@ export struct PlayerView {
         .padding(10)
         .borderRadius(10)
         .backgroundColor(theme.playerControlBg)
+        .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
         .position({ right: 12 + this.mCutoutSidePad, bottom: 12 })
       }
 
@@ -1693,7 +1699,7 @@ export struct PlayerView {
             }
             .width('100%')
             .height(48)
-            .padding({ left: 16, right: 16 })
+            .padding({ left: 16, right: 16 + this.mCutoutSidePad })
             .alignItems(VerticalAlign.Center)
             Divider()
               .color(theme.divider)
@@ -1704,7 +1710,7 @@ export struct PlayerView {
           .height('100%')
           .backgroundColor(theme.surfaceElevated)
           .borderRadius({ topLeft: 16, bottomLeft: 16 })
-          .hitTestBehavior(HitTestMode.Default)
+          .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
         }
         .width('100%')
         .height('100%')
@@ -2056,6 +2062,8 @@ export struct PlayerView {
     this.totalTime = "00:00";
     this.danmakuPn = 1;
     this.updateAVSessionMetadata();
+    this.updateAVPlaybackState(false);
+    this.mAVStatePushMs = 0;
     if (this.cid > 0) {
       this.getDanmaku(true);
     }
@@ -2138,6 +2146,8 @@ export struct PlayerView {
     this.resetSubtitleState();
     // 媒体播控中心元数据随切歌更新（标题/assetId 指向新视频；会话未建时由 PLAY 分支建会话时兜底）
     this.updateAVSessionMetadata();
+    this.updateAVPlaybackState(false);
+    this.mAVStatePushMs = 0;
     if (this.mDashSid != '') {
       // 释放旧视频代理会话（进程单例继续服务其他视频页；新视频将建新会话）
       LocalDashServer.getInstance().stopSession(this.mDashSid);
@@ -2813,7 +2823,7 @@ export struct PlayerView {
     this.mSegmentPercent = LocalDashServer.getSegmentPercent();
     if (speed > 0) {
       this.mStallTicks = 0;
-    } else {
+    } else if (this.dashStatsVisible()) {
       this.mStallTicks++;
     }
   }
@@ -2822,7 +2832,7 @@ export struct PlayerView {
     if (!this.mNetAvailable) {
       return '网络已断开，等待重连';
     }
-    if (this.mStallTicks >= 3) {
+    if (this.dashStatsVisible() && this.mStallTicks >= 3) {
       return '网络无响应，正在重连…';
     }
     let text: string = '缓冲中 ' + Math.round(this.mBufferPercent) + '%';
