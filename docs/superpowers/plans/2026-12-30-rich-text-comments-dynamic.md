@@ -323,3 +323,14 @@ Expected: push 成功。
   - 真实动态流：「曝阳泽的危险手帐」长文 6 行折叠→展开正常；末行 `[doge]` 以图片表情渲染（真实 rich_text_nodes 生效）。
 - check arkts 新增诊断仅限既有基线（item/reason 未初始化、accessor 可能 undefined 等噪音），build phone+tablet 均 exitCode=0。
 - 已知取舍：短于 120 字符但超 `max_line` 的超宽英文评论没有展开入口；Span 命中随截断收起态自然消失（未单独测被截断链接的误触）。
+
+## 评审修复轮（2026-12-31）
+
+- 评审结论 With fixes，已修复并提交 `3dd611b`：
+  - MF1：opus 摘要与转发原 opus 补传 `summary.rich_text_nodes`；`hasOrigContent` 纳入节点（避免只含节点的原动态被判失效）。
+  - MF2：真机探针实测——收起态被截断链接区域点击不导航；外链节点（WEB/jump_url）点击拉起系统浏览器 example.com ✓。
+  - 一并采纳：@ 扫描边界字符补全（ASCII `.`/引号/`、`/`]`/全角空格）；抽奖/投票/商品类型节点即使带 jump_url 也不跳转；新增 `LinkOpener.openUserSpace`（phone 应用内、平板回退网页空间），评论与动态 @ 统一走它；`requestVideoView`/`startAbility` 异常兜底。
+- 已接受不修并记录：
+  - 展开态在列表 reload（点赞/加载更多）后重置（实例内 @State；不串项）。如需持久化按 rpid 会话缓存，另行立项。
+  - 动态正文行距由显式 20 改为文本默认（复用 ReplyTextView 的代价，真机观感正常）。
+  - 真实动态 feed 卡片整体 onClick 与 Span 点击竞争未单测（ArkUI 子组件手势优先，探针场景无冲突）。

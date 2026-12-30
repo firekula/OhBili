@@ -188,4 +188,4 @@ export interface MemberContent {
 - 已按本设计实现（提交 `d48c0c3`/`87c6f78`/`d7f4862`/`b8528d0`）。
 - 偏差：`DynamicTextView` 默认自接 `LinkOpener`（组件内部 `getUIContext()` 取上下文），未新增逐层回调 props；`LinkOpener.openExternal` 返回 Promise 便于调用链等待。
 - 验证：真机评论/节点探针 + 真实动态流（含真实 emoji 节点）通过；BV/space/@ 三种点击路由实测可跳转。
-- 遗留：超宽英文短评论无展开入口（阈值启发式取舍）。
+- 遗留/接受项：超宽英文短评论无展开入口；展开态在列表 reload 后重置；动态正文字距改默认；卡片点击与 Span 点击竞争未单测。已补：opus 摘要节点、平板 @ 回退网页空间、抽奖/投票/商品节点不跳转、@ 边界字符扩展。
