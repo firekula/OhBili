@@ -257,6 +257,8 @@ export struct PlayerView {
   /** 本页是否绑定播放会话（控制上一曲/下一曲按钮显隐；模式按钮恒显；
    * @Prop 随会话建立（无会话进入后点选集）同步更新） */
   @Prop @Watch('syncAVSessionPlaylistCommands') playlistActive: boolean = false;
+  /** 是否启用手机视频页方向策略（仅 phone Video 页为 true；番剧/平板保持页面原有方向控制） */
+  rotationPolicyEnabled: boolean = false;
   /** 播完回调：返回 true 表示已接管（切歌中），播放器不再显示重播遮罩 */
   onPlayFinished: () => boolean = (): boolean => false;
   onPrevTrack: () => void = (): void => {
@@ -329,8 +331,11 @@ export struct PlayerView {
   /** 横屏全屏来源：true=手动按钮（LANDSCAPE_RESTRICTED）；false=传感器（UNSPECIFIED） */
   private mFsByManual: boolean = false;
 
-  /** 应用当前手机方向策略（平板内为空操作）：竖屏视频/锁定/手动全屏/跟随传感器 */
+  /** 应用当前手机方向策略（仅 phone Video 页启用；平板/番剧为空操作）：竖屏视频/锁定/手动全屏/跟随传感器 */
   private applyRotationPolicy(): void {
+    if (!this.rotationPolicyEnabled) {
+      return;
+    }
     WindowManager.applyVideoRotationPolicy(this.aspRatio < 1, this.mIsFullScreen,
       this.mFsByManual, this.mIsLocked);
   }
@@ -1021,7 +1026,9 @@ export struct PlayerView {
   aboutToAppear() {
     // 方向策略状态复位：新会话不继承上一页的来源标志/显式竖屏标记
     this.mFsByManual = false;
-    WindowManager.consumeExplicitPortrait();
+    if (this.rotationPolicyEnabled) {
+      WindowManager.consumeExplicitPortrait();
+    }
     this.setupNetListener();
     // 初始化窗口尺寸并监听变化：窗口旋转（横竖屏切换）后布局在 windowSizeChange 中跟随，
     // 布局永远不先于窗口旋转（官方最佳实践"方式一"）
@@ -1109,7 +1116,7 @@ export struct PlayerView {
         this.mIsFullScreen = false;
         WindowManager.setFullScreen(true);
       }
-      if (WindowManager.consumeExplicitPortrait()) {
+      if (this.rotationPolicyEnabled && WindowManager.consumeExplicitPortrait()) {
         // 退出按钮/返回键主动旋回竖屏：固定竖屏、传感器暂停（与现状一致）
         WindowManager.changeWindowDirection(window.Orientation.PORTRAIT);
       } else {

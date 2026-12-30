@@ -263,14 +263,6 @@ export class WindowManager {
     }
 
     /**
-     * 启用跟随系统自动旋转（受控旋转：尊重系统自动旋转开关）：
-     * 视频页进入时使用，传感器转屏后由 windowSizeChange 自动进/退全屏
-     */
-    static enableAutoRotation(): void {
-        WindowManager.changeWindowDirection(window.Orientation.AUTO_ROTATION_RESTRICTED);
-    }
-
-    /**
      * 获取当前窗口亮度（0.0-1.0），主窗口不可用或读取失败返回 -1
      */
     static getWindowBrightness(): number {

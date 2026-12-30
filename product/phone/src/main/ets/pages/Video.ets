@@ -106,7 +106,7 @@ struct VideoPlayer {
     // 非全屏进入则启用跟随系统自动旋转：传感器转屏 → 窗口旋转 →
     // PlayerView.onWindowSizeChange 自动进/退全屏（原 lockPortrait 导致旋转无响应）
     if (!this.playerFullScreen) {
-      WindowManager.enableAutoRotation();
+      WindowManager.enableSensorRotation();
     }
     // 叠栈计数：仅最后一个视频页销毁时才恢复系统栏，避免上层视频页返回时破坏下层播放状态
     let cnt: number = AppStorage.get<number>('videoPageCount') ?? 0;
@@ -833,6 +833,7 @@ struct VideoPlayer {
               videoCover: this.vInfo.pic ?? '', videoUpName: this.vInfo.owner?.name ?? '',
               aid: this.vInfo.aid ?? 0,
               playlistActive: this.sessionActive,
+              rotationPolicyEnabled: true,
               switchRequest: this.switchRequest,
               displayHeight: this.playerFullScreen ? 0 : this.currentPlayerH(),
               onVideoRatioChange: (ratio: number) => {
