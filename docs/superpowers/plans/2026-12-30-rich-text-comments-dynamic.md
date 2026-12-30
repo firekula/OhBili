@@ -329,7 +329,7 @@ Expected: push 成功。
 - 评审结论 With fixes，已修复并提交 `3dd611b`：
   - MF1：opus 摘要与转发原 opus 补传 `summary.rich_text_nodes`；`hasOrigContent` 纳入节点（避免只含节点的原动态被判失效）。
   - MF2：真机探针实测——收起态被截断链接区域点击不导航；外链节点（WEB/jump_url）点击拉起系统浏览器 example.com ✓。
-  - 一并采纳：@ 扫描边界字符补全（ASCII `.`/引号/`、`/`]`/全角空格）；抽奖/投票/商品类型节点即使带 jump_url 也不跳转；新增 `LinkOpener.openUserSpace`（phone 应用内、平板回退网页空间），评论与动态 @ 统一走它；`requestVideoView`/`startAbility` 异常兜底。
+  - 一并采纳：@ 扫描边界字符补全（`、`/`.`/`]`/引号/全角空格；复审发现首轮漏改，已由 `fix(richtext): 补齐 @ 边界字符` 提交补上并真机验证 `@昵称、` 与 `前导]@昵称` 均可点）；抽奖/投票/商品类型节点即使带 jump_url 也不跳转；新增 `LinkOpener.openUserSpace`（phone 应用内、平板回退网页空间），评论与动态 @ 统一走它；`requestVideoView`/`startAbility` 异常兜底。
 - 已接受不修并记录：
   - 展开态在列表 reload（点赞/加载更多）后重置（实例内 @State；不串项）。如需持久化按 rpid 会话缓存，另行立项。
   - 动态正文行距由显式 20 改为文本默认（复用 ReplyTextView 的代价，真机观感正常）。
