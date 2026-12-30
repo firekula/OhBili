@@ -14,6 +14,7 @@ import { ResUtils } from './../../utils/ResUtils';
 import { StringUtil } from './../../utils/StringUtil';
 import { LoginHelper } from './../../utils/LoginHelper';
 import { NavHelper } from './../../utils/NavHelper';
+import { LinkOpener } from './../../utils/LinkOpener';
 import { theme } from '../../theme/ThemeManager';
 import { SpatialMaterial } from '../../spatial/SpatialMaterial';
 import { ReplyTextView } from './ReplyTextView';
@@ -130,9 +131,20 @@ export struct ReplyItemView {
           ReplyTextView({
             message: this.item.content.message,
             emote: this.item.content.emote,
+            members: this.item.content.members ?? null,
             fontSize: 16,
             fontColor: theme.textPrimary,
-            maxLines: this.item.content.max_line
+            maxLines: this.item.content.max_line,
+            expandable: true,
+            onLink: (url: string) => {
+              LinkOpener.open(url, this.getUIContext());
+            },
+            onAt: (mid: number) => {
+              NavHelper.goUserSpace(mid);
+            },
+            onVideo: (bvid: string) => {
+              LinkOpener.openVideoBvid(bvid, this.getUIContext());
+            }
           })
             .margin({ top: 12, bottom: 12 })
         }
@@ -202,11 +214,21 @@ export struct ReplyItemView {
                   ReplyTextView({
                     message: item.content.message,
                     emote: item.content.emote,
+                    members: item.content.members ?? null,
                     fontSize: 14,
                     fontColor: theme.textPrimary,
                     maxLines: 2,
                     prefix: item.member.uname + ': ',
-                    prefixColor: theme.brandSecondary
+                    prefixColor: theme.brandSecondary,
+                    onLink: (url: string) => {
+                      LinkOpener.open(url, this.getUIContext());
+                    },
+                    onAt: (mid: number) => {
+                      NavHelper.goUserSpace(mid);
+                    },
+                    onVideo: (bvid: string) => {
+                      LinkOpener.openVideoBvid(bvid, this.getUIContext());
+                    }
                   })
                 }.padding({ top: 12 })
               }, item => item.rpid + '')
