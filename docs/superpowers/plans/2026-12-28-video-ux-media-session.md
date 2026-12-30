@@ -40,7 +40,7 @@
 - Consumes: `NavHelper.goGallery(urls: string[], index: number): void`（已存在，phone 门禁）；`NavHelper` 已在 ReplyItem.ets 导入。
 - Produces: 无新接口。
 
-- [ ] **Step 1: ReplyItem 图片绑定预览**
+- [x] **Step 1: ReplyItem 图片绑定预览**
 
 新增私有方法 `pictureUrls(): string[]`：优先 `item.content.pictures`，为空时用 `[item.content.picture as ReplyPicture]`，过滤 `img_src` 非空后返回。`PictureList` 的 `Image(...)` 增加：
 ```ts
@@ -49,7 +49,7 @@
 })
 ```
 
-- [ ] **Step 2: Chat 图片绑定预览**
+- [x] **Step 2: Chat 图片绑定预览**
 
 从 `@ohos/common` 导入 `NavHelper`；`bubbleRow` 两处图片消息（self/other）增加：
 ```ts
@@ -58,12 +58,12 @@
 })
 ```
 
-- [ ] **Step 3: 静态检查**
+- [x] **Step 3: 静态检查**
 
 Run: `"C:/Users/Firekula/.cache/deveco/bin/devecocli.cmd" check arkts common/src/main/ets/components/video/ReplyItem.ets product/phone/src/main/ets/pages/Chat.ets`
 Expected: 无新增 error/warning（与基线对比）。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add common/src/main/ets/components/video/ReplyItem.ets product/phone/src/main/ets/pages/Chat.ets
@@ -88,15 +88,15 @@ git commit -m "feat(reply): 评论与私信图片支持全屏预览"
   - `PlayerView` 普通成员 `videoCover: string`、`videoUpName: string`
   - `private updateAVSessionMetadata(): void`、`private updateAVPlaybackState(playing: boolean): void`、`private syncAVSessionPlaylistCommands(): void`
 
-- [ ] **Step 1: 扩展请求快照并更新构造点**
+- [x] **Step 1: 扩展请求快照并更新构造点**
 
 `SwitchRequest` 增加 `public cover: string = ''`、`public upName: string = ''` 并扩展构造函数；`BangumiEpisodeRequest` 增加 `public title/cover/upName` 并扩展构造函数。更新：Player 内两个哨兵默认值、phone Video 的哨兵与 `switchToEntry` 构造（`data.pic`、`data.owner?.name`）、Bangumi 的哨兵与 `applyEpisode` 构造（`(mSeason?.title ?? '') + ' ' + (ep.long_title ?? ep.index_title ?? '')`、`ep.cover ?? mSeason?.cover ?? ''`、`mSeason?.title ?? ''`）。
 
-- [ ] **Step 2: PlayerView 元数据成员与切歌/切集更新**
+- [x] **Step 2: PlayerView 元数据成员与切歌/切集更新**
 
 新增 `private videoCover: string = ''`、`private videoUpName: string = ''`。`onSwitchVideoChanged` 设置三字段并调用 `updateAVSessionMetadata()`；`onBangumiEpChanged` 同样从 `req` 更新三字段并调用 `updateAVSessionMetadata()`。
 
-- [ ] **Step 3: 控制命令与元数据/状态上报**
+- [x] **Step 3: 控制命令与元数据/状态上报**
 
 `ensureAVSession` 创建后：
 - 注册 `seek`（`time: number` → `seekTo(clamp)`）、`fastForward`/`rewind`（±15000ms 后 seek）。
@@ -108,19 +108,19 @@ git commit -m "feat(reply): 评论与私信图片支持全屏预览"
 - `destroyAVSession`：`off` 各命令、释放 `mCoverPixelMap`、`session.destroy()`。
 - 新增 import：`http`（@kit.NetworkKit）、`image`（@kit.ImageKit）。
 
-- [ ] **Step 4: 记录已缓冲毫秒**
+- [x] **Step 4: 记录已缓冲毫秒**
 
 缓冲回调 `CACHED_DURATION` 分支新增 `thisClass.mCachedMs = value;`（保留原百分比计算），`mCachedMs` 为 `private` 数值字段，切歌/起播时归零。
 
-- [ ] **Step 5: 页面传入元数据**
+- [x] **Step 5: 页面传入元数据**
 
 phone Video：`PlayerView` 增加 `videoCover: this.vInfo.pic ?? ''`、`videoUpName: this.vInfo.owner?.name ?? ''`。tablet Video 两处 `PlayerView`：`videoTitle: this.vInfo.title ?? ''`、`videoCover: this.vInfo.pic ?? ''`、`videoUpName: this.vInfo.owner?.name ?? ''`。Bangumi：`videoTitle/videoCover/videoUpName` 按当前集/季信息传入。
 
-- [ ] **Step 6: 静态检查**
+- [x] **Step 6: 静态检查**
 
 Run: `check arkts` 覆盖上述 4 个文件。Expected: 无新增。
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 git add common/src/main/ets/components/video/Player.ets product/phone/src/main/ets/pages/Video.ets product/tablet/src/main/ets/pages/Video.ets product/phone/src/main/ets/pages/Bangumi.ets
@@ -143,27 +143,27 @@ git commit -m "feat(player): 播控中心补封面/时长/进度与快进快退/
   - `VideoReply`：`@Link mReplyFailed: boolean`、`@Link mReplyLoaded: boolean`
   - `VideoOverview`：`@Link mRelatedFailed: boolean`、`@Link mRelatedLoaded: boolean`、`onReloadRelated: () => Promise<boolean>`
 
-- [ ] **Step 1: VideoReply 失败/空态与状态写入**
+- [x] **Step 1: VideoReply 失败/空态与状态写入**
 
 新增两个 `@Link` 状态。`onRefresh`/`onLoadMore`/`refreshReplies` 中：`cursor == null` 或 catch → `mReplyFailed = true`；成功 → `false`；请求结束后 `mReplyLoaded = true`。`build()` 的列表块外套 `Stack`：当 `DataSourceManager.getReplySource(this.vInfo.bvid).totalCount() == 0 && this.mReplyLoaded` 时居中显示 `Text(this.mReplyFailed ? '评论加载失败' : '暂无评论')` + 失败时 `Button('重试')`（onClick → `this.refreshReplies()`）；列表非空不渲染。
 
-- [ ] **Step 2: VideoOverview 推荐刷新与重试行**
+- [x] **Step 2: VideoOverview 推荐刷新与重试行**
 
 新增两个 `@Link` 与 `onReloadRelated`。用 `PullToRefresh`（`data: $dataList`、`scroller: this.scroller`、`refreshOpt`、`customList` 内保留原 `List`+`LazyForEach`+`nestedScroll`、`onRefresh` → `this.onReloadRelated().then(() => '' as string)`、`customLoad: null`、`customRefresh: null`）包裹列表。List 末尾增加条件 `ListItem`：`mRelatedFailed || (mRelatedLoaded && DataSourceManager.getRelatedSource(bvid).totalCount() <= 2)` 时显示「推荐加载失败 / 暂无推荐」+「重新加载」按钮（onClick → 同 onRefresh 逻辑）。
 
-- [ ] **Step 3: phone Video 状态接线**
+- [x] **Step 3: phone Video 状态接线**
 
 新增 `@State mReplyFailed/mReplyLoaded/mRelatedFailed/mRelatedLoaded`；`loadVideoData` 中 `requestReply` 的 then/catch 写入评论状态，`requestRelated` 改为 `.then((ok: boolean) => { mRelatedLoaded = true; mRelatedFailed = !ok; })`。传 `VideoReply({ ..., mReplyFailed: $mReplyFailed, mReplyLoaded: $mReplyLoaded })`；传 `VideoOverview({ ..., mRelatedFailed: $mRelatedFailed, mRelatedLoaded: $mRelatedLoaded, onReloadRelated: () => this.reloadRelated() })`。新增 `reloadRelated(): Promise<boolean>`：related 源 `setData([EmptyBaseVideo('VideoInfoView'), EmptyBaseVideo('VideoTopBar')])` 后 `requestRelated(bvid)` 并写状态返回。
 
-- [ ] **Step 4: tablet Video 状态接线**
+- [x] **Step 4: tablet Video 状态接线**
 
 同 Step 3（tablet 有两处 `VideoOverview`/`VideoReply` 挂载则各自传入；共享同一组页面状态）。
 
-- [ ] **Step 5: 静态检查**
+- [x] **Step 5: 静态检查**
 
 Run: `check arkts` 覆盖 4 个文件。Expected: 无新增。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add common/src/main/ets/components/video/VideoReply.ets common/src/main/ets/components/video/VideoOverview.ets product/phone/src/main/ets/pages/Video.ets product/tablet/src/main/ets/pages/Video.ets
@@ -185,24 +185,24 @@ git commit -m "feat(video): 弱网下评论与相关推荐提供失败提示与�
   - `LocalDashServer.getSegmentPercent(): number`（活跃分段加权进度 0-100，无活跃分段 -1）
   - PlayerView `@State mNetAvailable/mBufferSpeedBps/mSegmentPercent/mBufferCardVisible`（`mCachedMs` 已在 Task 2 引入为 private 字段）
 
-- [ ] **Step 1: LocalDashServer 进程级统计**
+- [x] **Step 1: LocalDashServer 进程级统计**
 
 新增私有静态：1s 滑桶（3 桶）字节计数与桶秒号、活跃分段表 `Map<number, {received: number, total: number}>`（用流对象 id 或递增 id 关联）。在 `onUpstreamData` 累加当前桶与该流 received；`headersReceive` 解析 `content-length` 写入 total；流结束/清理时移除。实现 `getSpeedBps()`（桶和/窗口秒数）与 `getSegmentPercent()`（∑received/∑total*100，total 全为 0 返回 -1）。
 
-- [ ] **Step 2: Player 网络监听与缓冲采集**
+- [x] **Step 2: Player 网络监听与缓冲采集**
 
 新增 import：`connection` from `@kit.NetworkKit`。`aboutToAppear`（或现有初始化入口）注册 `connection.on('netAvailable'/'netLost'/'netUnavailable')` 更新 `mNetAvailable`；`aboutToDisappear` `off`。缓冲中启动 1s ticker（`mBufferTicker`）：`mBufferSpeedBps = LocalDashServer.getSpeedBps()`、`mSegmentPercent = LocalDashServer.getSegmentPercent()`，无新增字节累计 `mStallTicks`，有流量归零；缓冲结束停 ticker。
 
-- [ ] **Step 3: 胶囊文案与状态卡**
+- [x] **Step 3: 胶囊文案与状态卡**
 
 现有缓冲胶囊（约 1162 行）改为状态文本（优先级）：断网 → `网络已断开，等待重连`；`mStallTicks >= 3` → `网络无响应，正在重连…`；否则 `缓冲中 {round(mBufferPercent)}%` + `mBufferSpeedBps > 0` 时追加 ` · {formatSpeed}/s`（formatSpeed：<1024 KB/s 显示 KB/s，否则 MB/s，一位小数）。胶囊加 `onClick` 切换 `mBufferCardVisible`。状态卡（玩家区内右下浮层，可关闭）：分段进度（`mSegmentPercent >= 0` 时显示进度条+百分比）、已缓冲百分比/时长（`mCachedMs`）、实时网速、连接状态；断网/无响应时显示「重试」按钮（复用 `retryFromError()`）。起播 loading 超过 5s（`mLoadSlow`）时在「网络较慢，请稍候」下追加同一状态行。
 
-- [ ] **Step 4: 静态检查**
+- [x] **Step 4: 静态检查**
 
 Run: `check arkts common/src/main/ets/player/LocalDashServer.ets common/src/main/ets/components/video/Player.ets`
 Expected: 无新增。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add common/src/main/ets/player/LocalDashServer.ets common/src/main/ets/components/video/Player.ets
@@ -220,16 +220,16 @@ git commit -m "feat(player): 缓冲状态卡显示分段进度/网速/连接状�
 - Consumes: `mStoredQn`、`mCurrentQn`、`qualityDescAt(qn)`。
 - Produces: `private shortQualityLabel(qn: number): string`
 
-- [ ] **Step 1: 抽出短标签并改自动档文案**
+- [x] **Step 1: 抽出短标签并改自动档文案**
 
 将现 token 提取逻辑抽为 `shortQualityLabel(qn)`。`qualityPillLabel()`：`mStoredQn <= 0` 时，`mCurrentQn > 0` 返回 `'自动(' + shortQualityLabel(mCurrentQn) + ')'`，否则返回 `'自动'`；锁定档分支改用 `shortQualityLabel`。`currentQualityDesc()`：自动档且 `mCurrentQn > 0` 返回 `'自动(' + qualityDescAt(mCurrentQn) + ')'`。
 
-- [ ] **Step 2: 静态检查**
+- [x] **Step 2: 静态检查**
 
 Run: `check arkts common/src/main/ets/components/video/Player.ets`
 Expected: 无新增。
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add common/src/main/ets/components/video/Player.ets
@@ -249,30 +249,30 @@ git commit -m "feat(player): 自动清晰度显示实际档位"
 - Consumes: 现有 `menuPane/danmakuPane/qualityPane/subtitlePane/codecPane/speedPane`、`sheetTitle()`、`mWinW/mWinH`、`onSheetVisibleChanged`。
 - Produces: AppStorage 键 `'playerSidePanelVisible'`（boolean）；`private isPhoneLandscape(): boolean`
 
-- [ ] **Step 1: 面板状态与开关方法**
+- [x] **Step 1: 面板状态与开关方法**
 
 新增 `@StorageLink('playerSidePanelVisible') mSidePanelVisible: boolean = false`、`private mSidePanelWidth: number = 320`。`isPhoneLandscape()`：`deviceInfo.deviceType === 'phone' && this.mWinW > this.mWinH`（补 `deviceInfo` import）。设置图标 onClick：`isPhoneLandscape()` → `mSidePanelVisible = true`、`mSheetMode = 'menu'`、`onSheetVisibleChanged(true)`；否则保持原 `mSheetVisible = true`。关闭方法：`mSidePanelVisible = false`、`mSheetMode = 'menu'`、`onSheetVisibleChanged(false)`。
 
-- [ ] **Step 2: 右侧面板 UI（复用 pane builders）**
+- [x] **Step 2: 右侧面板 UI（复用 pane builders）**
 
 Player Stack 顶层条件渲染（`if (this.mSidePanelVisible && this.isPhoneLandscape())`）：
 - 遮罩：全屏半透明黑（`#66000000`），`onClick` 关闭。
 - 面板：`.height('100%')`、`.width(Math.min(360, this.mWinW * 0.45))`、右对齐、`theme.surfaceElevated`、左侧圆角 16、`hitTestBehavior(HitTestMode.Default)`；`transition(TransitionEffect.translate({ x: 40 }).combine(TransitionEffect.OPACITY))` 或 `animateTo` 滑入；头部：子页返回箭头（`mSheetMode='menu'`）/ `sheetTitle()` / 关闭 X；`Scroll` 内复用各 pane。
 - `.hitTestBehavior(HitTestMode.Block)` 阻止事件穿透。
 
-- [ ] **Step 3: 旋转与弹层互斥**
+- [x] **Step 3: 旋转与弹层互斥**
 
 给 `mWinW` 加 `@Watch('onWindowSizeChangedForSettings')`：旋转到竖屏且面板打开 → 关闭面板；旋转到横屏且 `mSheetVisible` 为 true → `mSheetVisible = false`（避免系统 sheet 残留）。竖屏 `bindSheet` 保持原样（横屏不打开）。
 
-- [ ] **Step 4: 返回键关闭**
+- [x] **Step 4: 返回键关闭**
 
 phone `Video.ets` 与 `Bangumi.ets` 的 `onBackPress()` 顶部：`if (AppStorage.get<boolean>('playerSidePanelVisible') === true) { AppStorage.setOrCreate('playerSidePanelVisible', false); return true; }`，其余逻辑不变。
 
-- [ ] **Step 5: 静态检查**
+- [x] **Step 5: 静态检查**
 
 Run: `check arkts` 覆盖 3 个文件。Expected: 无新增。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add common/src/main/ets/components/video/Player.ets product/phone/src/main/ets/pages/Video.ets product/phone/src/main/ets/pages/Bangumi.ets
@@ -291,16 +291,16 @@ git commit -m "feat(player): 横屏设置面板改为右侧滑入"
 - Consumes: 前 6 个任务。
 - Produces: v0.10.0 文档条目。
 
-- [ ] **Step 1: 更新 CHANGE.md / README.md**
+- [x] **Step 1: 更新 CHANGE.md / README.md**
 
 CHANGE.md 顶部新增 v0.10.0 小节（图片预览、播控中心、弱网刷新、缓冲状态、自动清晰度、横屏面板 6 条）；README.md 演进图版本行更新 v0.10.0 + 「← 当前版本」。
 
-- [ ] **Step 2: 整包构建**
+- [x] **Step 2: 整包构建**
 
 Run: `"C:/Users/Firekula/.cache/deveco/bin/devecocli.cmd" build --modules phone tablet`
 Expected: `Build completed successfully (exitCode=0)`。
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add CHANGE.md README.md
@@ -312,3 +312,13 @@ git commit -m "docs: CHANGE/README 更新至 v0.10.0（图片预览/播控中心
 ## Verification (device, after build)
 
 真机 phone（nova 14 Ultra）按设计文档 Verification 节逐项走查；设备离线时后置。平板只回归编译与底部弹层。
+
+---
+
+## 交付后走查修复（2026-12-30）
+
+- [x] **播控中心切页会话冲突（6600101）**
+  - 现象：视频页内跳转（相关视频/换集）后，播控中心仍停留在旧视频，新页无会话。
+  - 根因（hilog 实证）：新页 `createAVSession failed: 6600101`——旧页隐藏后未释放进程内唯一 AVSession。
+  - 修复（`Player.ets`）：onPageHide「页内跳转」分支 `reportProgress` 后 `this.destroyAVSession()`；`createAVSession` 失败增加 800ms 一次性重试（`mSessionRetryTimer`，`releasePlayer` 中清理）；回旧页由 PLAY 分支 `ensureAVSession()` 幂等重建。
+  - 待验证：跳转后播控中心元数据/进度/暂停命令、hilog 不再出现 6600101、Back 回旧页与退后台路径。
