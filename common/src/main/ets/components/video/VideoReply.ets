@@ -20,6 +20,9 @@ import { ReplyItemView } from './ReplyItem';
 import { DataSourceManager } from './../../model/DataSourceManager';
 import { theme } from '../../theme/ThemeManager';
 
+/** 评论列表骨架行 id（固定数量，静态灰块占位） */
+const REPLY_SKELETON_IDS: number[] = [0, 1, 2, 3];
+
 @Component
 export struct VideoReply {
   private scroller: Scroller = new Scroller();
@@ -261,6 +264,41 @@ export struct VideoReply {
     .layoutWeight(1)
   }
 
+  /** 评论骨架行：32 圆头像灰块 + 右三条灰条，对齐 ReplyItemView 行高 */
+  @Builder
+  private replySkeletonRow() {
+    Row() {
+      Column()
+        .width(32)
+        .height(32)
+        .borderRadius(16)
+        .backgroundColor(theme.surfaceSoft)
+      Column({ space: 8 }) {
+        Column()
+          .width('30%')
+          .height(12)
+          .borderRadius(4)
+          .backgroundColor(theme.divider)
+        Column()
+          .width('90%')
+          .height(12)
+          .borderRadius(4)
+          .backgroundColor(theme.surfaceSoft)
+        Column()
+          .width('55%')
+          .height(12)
+          .borderRadius(4)
+          .backgroundColor(theme.surfaceSoft)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      .margin({ left: 10 })
+    }
+    .width('100%')
+    .padding({ top: 14, bottom: 14 })
+    .alignItems(VerticalAlign.Top)
+  }
+
   /** 是否可发送：有内容、非发送中 */
   private canSend(): boolean {
     return !this.isSending && this.inputText.trim().length > 0;
@@ -449,6 +487,13 @@ export struct VideoReply {
   private getListView(onItemClick: (item: any, index: number) => void,
                       onListStatus: (isListStart: boolean, isListEnd: boolean) => void) {
     List({ scroller: this.scroller }) {
+      if (!this.mReplyLoaded) {
+        ForEach(REPLY_SKELETON_IDS, (id: number) => {
+          ListItem() {
+            this.replySkeletonRow()
+          }
+        }, (id: number) => 'replySk_' + id)
+      }
       LazyForEach(DataSourceManager.getReplySource(AppStorage.Get('bvid')), (item: ReplyItem, index: number) => {
         ListItem() {
           ReplyItemView({
