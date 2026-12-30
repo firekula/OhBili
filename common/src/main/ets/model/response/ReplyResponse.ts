@@ -80,6 +80,14 @@ export interface MemberContent {
     pictures?: ReplyPicture[]
     /** 单图评论（兼容部分接口） */
     picture?: ReplyPicture
+    /** message 中 @昵称 的 mid 映射（接口返回时用于点击进空间） */
+    members?: ReplyMember[]
+}
+
+/** 评论 @ 提及用户（uname 与 message 中 @昵称 对应） */
+export interface ReplyMember {
+    mid?: string | number
+    uname?: string
 }
 
 /** 评论配图 */

@@ -70,6 +70,19 @@ export interface DynamicDesc {
 export interface DynamicRichTextNode {
   type?: string;
   text?: string;
+  /** @ 节点为 mid，BV/AV 节点为 rid，话题为话题 id */
+  rid?: number | string;
+  orig_text?: string;
+  /** 链接节点目标 URL */
+  jump_url?: string;
+  /** 内嵌表情节点 */
+  emoji?: DynamicRichTextEmoji;
+}
+
+/** 动态正文内嵌表情节点 */
+export interface DynamicRichTextEmoji {
+  url?: string;
+  size?: number;
 }
 
 /**
