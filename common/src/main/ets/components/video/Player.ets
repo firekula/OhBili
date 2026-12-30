@@ -326,6 +326,15 @@ export struct PlayerView {
   /** 待进入全屏意图：旋转窗口前置位，由 windowSizeChange 消费，
    * 用于区分"旋转到竖屏是进入竖屏视频全屏"还是"退出横屏全屏"（平板横屏等场景） */
   private mPendingFsEnter: boolean = false;
+  /** 横屏全屏来源：true=手动按钮（LANDSCAPE_RESTRICTED）；false=传感器（UNSPECIFIED） */
+  private mFsByManual: boolean = false;
+
+  /** 应用当前手机方向策略（平板内为空操作）：竖屏视频/锁定/手动全屏/跟随传感器 */
+  private applyRotationPolicy(): void {
+    WindowManager.applyVideoRotationPolicy(this.aspRatio < 1, this.mIsFullScreen,
+      this.mFsByManual, this.mIsLocked);
+  }
+
   private mSizeCb: (size: window.Size) => void = (size: window.Size) => {
     this.onWindowSizeChange(size.width, size.height);
   };
@@ -1010,6 +1019,9 @@ export struct PlayerView {
   }
 
   aboutToAppear() {
+    // 方向策略状态复位：新会话不继承上一页的来源标志/显式竖屏标记
+    this.mFsByManual = false;
+    WindowManager.consumeExplicitPortrait();
     this.setupNetListener();
     // 初始化窗口尺寸并监听变化：窗口旋转（横竖屏切换）后布局在 windowSizeChange 中跟随，
     // 布局永远不先于窗口旋转（官方最佳实践"方式一"）
@@ -1071,22 +1083,37 @@ export struct PlayerView {
       + ', fullScreen: ' + this.mIsFullScreen + ', pendingFsEnter: ' + this.mPendingFsEnter);
     if (wPx > hPx) {
       // 窗口已旋转为横屏：全屏布局跟随生效（不预先改布局，避免割裂）
+      if (this.mPendingFsEnter) {
+        // 手动按钮触发的旋转完成：横屏全屏来源记为手动（横向内跟随、不掉回竖屏）
+        this.mFsByManual = true;
+      } else if (!this.mIsFullScreen) {
+        // 传感器横持进入全屏
+        this.mFsByManual = false;
+      }
       this.isPortrait = false;
       this.mPendingFsEnter = false;
       this.mIsFullScreen = true;
       // 自动旋转进横屏同样隐藏系统栏（手动全屏路径已在 enterFullScreen 调过，幂等）
       WindowManager.setFullScreen(false);
+      this.applyRotationPolicy();
     } else {
       this.isPortrait = true;
       if (this.mPendingFsEnter) {
         // 竖屏视频全屏的进入旋转（横窗→竖窗，平板横屏场景）：旋转完成即进入全屏
         this.mPendingFsEnter = false;
         this.mIsFullScreen = true;
-      } else if (this.mIsFullScreen) {
-        // 横屏全屏退出：恢复布局与系统栏
+      } else if (this.mIsFullScreen && this.aspRatio >= 1) {
+        // 横屏全屏退出：恢复布局与系统栏（竖屏视频保留竖屏全屏样式，见下）
         this.mIsLocked = false;
+        this.mFsByManual = false;
         this.mIsFullScreen = false;
         WindowManager.setFullScreen(true);
+      }
+      if (WindowManager.consumeExplicitPortrait()) {
+        // 退出按钮/返回键主动旋回竖屏：固定竖屏、传感器暂停（与现状一致）
+        WindowManager.changeWindowDirection(window.Orientation.PORTRAIT);
+      } else {
+        this.applyRotationPolicy();
       }
     }
     this.scheduleDanmakuScaleRefresh();
@@ -1161,6 +1188,7 @@ export struct PlayerView {
   private enterFullScreen(): void {
     BLog.i('BiliPlayer enterFullScreen, aspRatio: ' + this.aspRatio
       + ', isPortrait: ' + this.isPortrait);
+    this.mFsByManual = true;
     WindowManager.setFullScreen(false);
     if (this.aspRatio >= 1) {
       if (this.isPortrait) {
@@ -1199,6 +1227,7 @@ export struct PlayerView {
    */
   private exitFullScreen(): void {
     BLog.i('BiliPlayer exitFullScreen, isPortrait: ' + this.isPortrait);
+    this.mFsByManual = false;
     if (!this.isPortrait) {
       WindowManager.rotateWindowPortrait();
     } else {
@@ -1619,6 +1648,7 @@ export struct PlayerView {
         .onClick(() => {
           this.mIsLocked = true;
           this.mIsShowCtl = false;
+          this.applyRotationPolicy();
         })
       }
 
@@ -1640,6 +1670,7 @@ export struct PlayerView {
           .onClick(() => {
             this.mIsLocked = false;
             this.mIsShowCtl = true;
+            this.applyRotationPolicy();
           })
         }
         .width('100%')
@@ -3270,6 +3301,7 @@ export struct PlayerView {
         if (width > 0 && height > 0) {
           thisClass.aspRatio = width / height;
           thisClass.onVideoRatioChange(thisClass.aspRatio);
+          thisClass.applyRotationPolicy();
           thisClass.scheduleDanmakuScaleRefresh();
         }
       }
