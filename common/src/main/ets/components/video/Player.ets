@@ -258,7 +258,7 @@ export struct PlayerView {
    * @Prop 随会话建立（无会话进入后点选集）同步更新） */
   @Prop @Watch('syncAVSessionPlaylistCommands') playlistActive: boolean = false;
   /** 是否启用手机视频页方向策略（仅 phone Video 页为 true；番剧/平板保持页面原有方向控制） */
-  rotationPolicyEnabled: boolean = false;
+  @Prop rotationPolicyEnabled: boolean = false;
   /** 播完回调：返回 true 表示已接管（切歌中），播放器不再显示重播遮罩 */
   onPlayFinished: () => boolean = (): boolean => false;
   onPrevTrack: () => void = (): void => {
@@ -488,6 +488,8 @@ export struct PlayerView {
     switch (this.pageState) {
       case "onPageShow":
         this.mActive = true;
+        // 页面重新可见：恢复本页方向策略（栈内隐藏页不参与，见 onWindowSizeChange 的 mActive 守卫）
+        this.applyRotationPolicy();
         // 取消未决的隐藏判定（快速后台往返/页内往返场景）
         if (this.mHideCheckTimer >= 0) {
           clearTimeout(this.mHideCheckTimer);
@@ -1102,24 +1104,29 @@ export struct PlayerView {
       this.mIsFullScreen = true;
       // 自动旋转进横屏同样隐藏系统栏（手动全屏路径已在 enterFullScreen 调过，幂等）
       WindowManager.setFullScreen(false);
-      this.applyRotationPolicy();
+      if (this.mActive) {
+        this.applyRotationPolicy();
+      }
     } else {
       this.isPortrait = true;
+      // 显式退出标记只由当前可见页消费（栈内隐藏页不抢标记）
+      const explicitExit: boolean = this.mActive && this.rotationPolicyEnabled &&
+        WindowManager.consumeExplicitPortrait();
       if (this.mPendingFsEnter) {
         // 竖屏视频全屏的进入旋转（横窗→竖窗，平板横屏场景）：旋转完成即进入全屏
         this.mPendingFsEnter = false;
         this.mIsFullScreen = true;
-      } else if (this.mIsFullScreen && this.aspRatio >= 1) {
-        // 横屏全屏退出：恢复布局与系统栏（竖屏视频保留竖屏全屏样式，见下）
+      } else if (this.mIsFullScreen && (this.aspRatio >= 1 || explicitExit)) {
+        // 横屏全屏退出：恢复布局与系统栏（竖屏视频仅显式退出时退出，切歌进入的竖屏全屏保持）
         this.mIsLocked = false;
         this.mFsByManual = false;
         this.mIsFullScreen = false;
         WindowManager.setFullScreen(true);
       }
-      if (this.rotationPolicyEnabled && WindowManager.consumeExplicitPortrait()) {
+      if (explicitExit) {
         // 退出按钮/返回键主动旋回竖屏：固定竖屏、传感器暂停（与现状一致）
         WindowManager.changeWindowDirection(window.Orientation.PORTRAIT);
-      } else {
+      } else if (this.mActive) {
         this.applyRotationPolicy();
       }
     }
@@ -3308,7 +3315,9 @@ export struct PlayerView {
         if (width > 0 && height > 0) {
           thisClass.aspRatio = width / height;
           thisClass.onVideoRatioChange(thisClass.aspRatio);
-          thisClass.applyRotationPolicy();
+          if (thisClass.mActive) {
+            thisClass.applyRotationPolicy();
+          }
           thisClass.scheduleDanmakuScaleRefresh();
         }
       }
