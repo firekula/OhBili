@@ -57,7 +57,7 @@ function isAtStopChar(ch: string): boolean {
   if (ch === '' || ch === ' ') {
     return true;
   }
-  return '：:，,。；;！!？?）)（(【】「」《》\n\t\r'.indexOf(ch) >= 0;
+  return "：:，,。；;！!？?）)（(【】「」《》“”‘’、.…\n\t\r\u3000]".indexOf(ch) >= 0;
 }
 
 /** @ 起始边界：行首、空白或标点（避免把邮箱 a@b.com 识别为 @） */
@@ -68,7 +68,7 @@ function isAtBoundaryChar(ch: string): boolean {
   if (ch === ' ') {
     return true;
   }
-  return "，。；：！？、（）【】「」《》“”‘’…—\"'\n\t\r:;,.!?(".indexOf(ch) >= 0;
+  return "，。；：！？、（）【】「」《》“”‘’…—\"'\n\t\r:;,.!?()\\]\u3000".indexOf(ch) >= 0;
 }
 
 /** 剔除 URL 尾部的成对/多余标点（保留 URL 内部的合法字符） */
@@ -123,11 +123,8 @@ function parseBvid(raw: string): string {
 
 /** 抽奖/投票/商品等节点即使带 jump_url 也不做跳转（与设计非目标一致） */
 function isNonNavigableNodeType(type: string): boolean {
-  if (type == null || type.length === 0) {
-    return false;
-  }
-  let upper: string = type.toUpperCase();
-  return upper.indexOf('VOTE') >= 0 || upper.indexOf('LOTTERY') >= 0 || upper.indexOf('GOODS') >= 0;
+  return type === 'RICH_TEXT_NODE_TYPE_VOTE' || type === 'RICH_TEXT_NODE_TYPE_LOTTERY'
+    || type === 'RICH_TEXT_NODE_TYPE_GOODS';
 }
 
 /** 构造分段（统一入口，保证字段齐全） */

@@ -76,7 +76,11 @@ export class LinkOpener {
     }
     let mid: number = LinkOpener.parseSpaceMid(url);
     if (mid > 0) {
-      await LinkOpener.openUserSpace(mid, ui);
+      if (deviceInfo.deviceType === 'phone') {
+        NavHelper.goUserSpace(mid);
+      } else {
+        await LinkOpener.openExternal(url, ui);
+      }
       return;
     }
     if (url.startsWith('http://') || url.startsWith('https://')) {
