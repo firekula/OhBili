@@ -10,7 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-import { MajorDrawItem, ModuleAuthor, ModuleDynamic } from '../../model/response/DynamicFeedResponse';
+import { MajorDrawItem, ModuleAuthor, ModuleDynamic, DynamicRichTextNode } from '../../model/response/DynamicFeedResponse';
 import { NavHelper } from '../../utils/NavHelper';
 import { theme } from '../../theme/ThemeManager';
 import { DynamicVideoCard } from './DynamicVideoCard';
@@ -28,13 +28,19 @@ export struct DynamicForwardContent {
   private orig?: ModuleDynamic;
   /** 转发理由 */
   private reason: string;
+  /** 转发理由富文本节点（module_dynamic.desc.rich_text_nodes） */
+  private reasonNodes: DynamicRichTextNode[] | null = null;
   /** 原动态作者（orig.module_author，可能缺失） */
   private origAuthor?: ModuleAuthor;
 
   build() {
     Column() {
-      if (this.reason != null && this.reason !== '') {
-        DynamicTextView({ text: this.reason })
+      if ((this.reason != null && this.reason !== '')
+        || (this.reasonNodes != null && this.reasonNodes.length > 0)) {
+        DynamicTextView({
+          text: this.reason ?? '',
+          nodes: this.reasonNodes != null && this.reasonNodes.length > 0 ? this.reasonNodes : null
+        })
           .margin({ bottom: 8 })
       }
 
@@ -96,8 +102,11 @@ export struct DynamicForwardContent {
     } else if (this.hasOrigDraw()) {
       // 原动态为旧版图文
       Column() {
-        if (this.origDescText() !== '') {
-          DynamicTextView({ text: this.origDescText() })
+        if (this.origDescText() !== '' || this.origDescNodes().length > 0) {
+          DynamicTextView({
+            text: this.origDescText(),
+            nodes: this.origDescNodes().length > 0 ? this.origDescNodes() : null
+          })
         }
         if (this.origDrawImages().length > 0) {
           DynamicDrawGrid({ images: this.origDrawImages() })
@@ -115,9 +124,12 @@ export struct DynamicForwardContent {
             .margin({ top: 6 })
         }
       }.width('100%').alignItems(HorizontalAlign.Start)
-    } else if (this.origDescText() !== '') {
+    } else if (this.origDescText() !== '' || this.origDescNodes().length > 0) {
       // 其余类型：文字提示降级
-      DynamicTextView({ text: this.origDescText() })
+      DynamicTextView({
+        text: this.origDescText(),
+        nodes: this.origDescNodes().length > 0 ? this.origDescNodes() : null
+      })
     } else {
       Text("原动态已失效")
         .fontSize(13)
@@ -185,5 +197,13 @@ export struct DynamicForwardContent {
       return '';
     }
     return this.orig.desc.text ?? '';
+  }
+
+  /** 原动态正文富文本节点，无 desc 时为空数组 */
+  private origDescNodes(): DynamicRichTextNode[] {
+    if (this.orig == null || this.orig.desc == null || this.orig.desc.rich_text_nodes == null) {
+      return [];
+    }
+    return this.orig.desc.rich_text_nodes;
   }
 }

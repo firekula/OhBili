@@ -13,7 +13,7 @@
 import { pasteboard } from '@kit.BasicServicesKit';
 import { DynamicItem, DynamicMajor, DynamicModules, MajorArticle, MajorDrawItem, MajorLive,
   MajorPgc, MajorUgcSeason, ModuleAuthor, ModuleDynamic, ModuleStat, ModuleStatCount, LivePlayInfo,
-  parseLiveRcmdInfo } from '../../model/response/DynamicFeedResponse';
+  parseLiveRcmdInfo, DynamicRichTextNode } from '../../model/response/DynamicFeedResponse';
 import { NavHelper } from '../../utils/NavHelper';
 import { ApiManager } from '../../network/ApiManager';
 import { theme } from '../../theme/ThemeManager';
@@ -112,6 +112,7 @@ export struct DynamicItemView {
       DynamicForwardContent({
         orig: this.origDynamic(),
         reason: this.descText(),
+        reasonNodes: this.descNodes().length > 0 ? this.descNodes() : null,
         origAuthor: this.origAuthor()
       })
         .margin({ top: 8 })
@@ -122,8 +123,11 @@ export struct DynamicItemView {
     } else if (this.hasDraw()) {
       // 旧版图文动态（major.draw.items）
       Column() {
-        if (this.descText() !== '') {
-          DynamicTextView({ text: this.descText() })
+        if (this.descText() !== '' || this.descNodes().length > 0) {
+          DynamicTextView({
+            text: this.descText(),
+            nodes: this.descNodes().length > 0 ? this.descNodes() : null
+          })
         }
         if (this.drawImages().length > 0) {
           DynamicDrawGrid({ images: this.drawImages() })
@@ -206,9 +210,12 @@ export struct DynamicItemView {
     } else if (this.major() != null) {
       // 未知 major 类型：desc 文字降级，无 desc 时占位提示（不崩溃不空白）
       this.UnknownMajorBody()
-    } else if (this.descText() !== '') {
+    } else if (this.descText() !== '' || this.descNodes().length > 0) {
       // 纯文字动态（无 major 有 desc），超长折叠
-      DynamicTextView({ text: this.descText() })
+      DynamicTextView({
+        text: this.descText(),
+        nodes: this.descNodes().length > 0 ? this.descNodes() : null
+      })
         .margin({ top: 8 })
     } else {
       // 无 major 无 desc 的未知类型：文字占位（不空白）
@@ -226,8 +233,11 @@ export struct DynamicItemView {
    */
   @Builder
   private UnknownMajorBody() {
-    if (this.descText() !== '') {
-      DynamicTextView({ text: this.descText() })
+    if (this.descText() !== '' || this.descNodes().length > 0) {
+      DynamicTextView({
+        text: this.descText(),
+        nodes: this.descNodes().length > 0 ? this.descNodes() : null
+      })
         .margin({ top: 8 })
     } else {
       Text('暂不支持的内容类型')
@@ -517,6 +527,16 @@ export struct DynamicItemView {
       return '';
     }
     return this.item.modules.module_dynamic.desc.text ?? '';
+  }
+
+  /** 动态正文富文本节点（表情/链接/@/BV），无 desc 时为空数组 */
+  private descNodes(): DynamicRichTextNode[] {
+    if (this.item == null || this.item.modules == null || this.item.modules.module_dynamic == null
+      || this.item.modules.module_dynamic.desc == null
+      || this.item.modules.module_dynamic.desc.rich_text_nodes == null) {
+      return [];
+    }
+    return this.item.modules.module_dynamic.desc.rich_text_nodes;
   }
 
   /**

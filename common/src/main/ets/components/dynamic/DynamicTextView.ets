@@ -10,44 +10,48 @@
  * See the Mulan PSL v2 for more details.
  */
 
+import { DynamicRichTextNode } from '../../model/response/DynamicFeedResponse';
+import { NavHelper } from '../../utils/NavHelper';
+import { LinkOpener } from '../../utils/LinkOpener';
 import { theme } from '../../theme/ThemeManager';
-
-/** 折叠判定阈值（字符数启发式：不低于该值的长文显示展开/收起按钮） */
-const TEXT_EXPAND_THRESHOLD: number = 120;
+import { ReplyTextView } from '../video/ReplyTextView';
 
 /**
- * 动态文字内容：默认最多 6 行，超长折叠显示"展开"，点击切换折叠态；空文本不渲染。
+ * 动态文字内容：复用 ReplyTextView 渲染（富文本节点/表情/链接/@/BV），
+ * 默认最多 6 行，超长折叠显示"展开"；空文本不渲染。
  */
 @Component
 export struct DynamicTextView {
   @Prop text: string;
-  @State expanded: boolean = false;
+  /** 富文本节点（module_dynamic.desc.rich_text_nodes），优先于纯文本渲染 */
+  private nodes: DynamicRichTextNode[] | null = null;
 
   build() {
-    if (this.text != null && this.text !== '') {
-      Column() {
-        Text(this.text)
-          .fontSize(14)
-          .fontColor(theme.textPrimary)
-          .width('100%')
-          .textAlign(TextAlign.Start)
-          .lineHeight(20)
-          .maxLines(this.expanded ? 100 : 6)
-          .textOverflow({ overflow: this.expanded ? TextOverflow.None : TextOverflow.Ellipsis })
-        if (this.isLongText()) {
-          Text(this.expanded ? '收起' : '展开')
-            .fontSize(12)
-            .fontColor(theme.brandSecondary)
-            .margin({ top: 4 })
-            .onClick(() => {
-              this.expanded = !this.expanded;
-            })
+    if (this.hasContent()) {
+      ReplyTextView({
+        message: this.text ?? '',
+        nodes: this.nodes,
+        fontSize: 14,
+        fontColor: theme.textPrimary,
+        maxLines: 6,
+        expandable: true,
+        onLink: (url: string) => {
+          LinkOpener.open(url, this.getUIContext());
+        },
+        onAt: (mid: number) => {
+          NavHelper.goUserSpace(mid);
+        },
+        onVideo: (bvid: string) => {
+          LinkOpener.openVideoBvid(bvid, this.getUIContext());
         }
-      }.width('100%')
+      })
     }
   }
 
-  private isLongText(): boolean {
-    return this.text != null && this.text.length >= TEXT_EXPAND_THRESHOLD;
+  private hasContent(): boolean {
+    if (this.text != null && this.text !== '') {
+      return true;
+    }
+    return this.nodes != null && this.nodes.length > 0;
   }
 }
