@@ -11,12 +11,17 @@
  */
 
 import window from '@ohos.window';
+import deviceInfo from '@ohos.deviceInfo';
 
 /**
  * 应用窗口工具
  */
 export class WindowManager {
     static STATUS_BAR_HEIGHT = 36;
+
+    /** 显式请求回竖屏的一次性标记：Player 在竖屏尺寸落定时消费，
+     * 区分"退出按钮/返回键旋回竖屏"与"用户物理转回竖屏"（后者需保留传感器跟随） */
+    private static explicitPortraitPending: boolean = false;
 
     static COLOR_WHITE = '#ffffff';
     static COLOR_BLACK = '#000000';
@@ -91,6 +96,44 @@ export class WindowManager {
                 });
             })
         }
+    }
+
+    /**
+     * 视频页方向策略（仅 phone 生效）：
+     * 竖屏视频固定竖屏（传感器不驱动；手动全屏仍是竖屏样式）＞ 锁定冻结当前方向 ＞
+     * 手动按钮进入的横屏全屏跟随横向（反向横屏可跟，不掉回竖屏）＞ 其余跟随系统判定方向
+     * （AUTO_ROTATION_UNSPECIFIED：通常排除反向竖屏，且受控制中心旋转开关控制）
+     */
+    static applyVideoRotationPolicy(portraitVideo: boolean, fullscreen: boolean,
+                                    byManual: boolean, locked: boolean): void {
+        if (deviceInfo.deviceType !== 'phone') {
+            return;
+        }
+        if (portraitVideo) {
+            WindowManager.changeWindowDirection(window.Orientation.PORTRAIT);
+            return;
+        }
+        if (locked) {
+            WindowManager.changeWindowDirection(window.Orientation.LOCKED);
+            return;
+        }
+        if (fullscreen && byManual) {
+            WindowManager.changeWindowDirection(window.Orientation.AUTO_ROTATION_LANDSCAPE_RESTRICTED);
+            return;
+        }
+        WindowManager.changeWindowDirection(window.Orientation.AUTO_ROTATION_UNSPECIFIED);
+    }
+
+    /** 启用传感器跟随（系统判定方向集合，排除反向竖屏；尊重控制中心旋转开关） */
+    static enableSensorRotation(): void {
+        WindowManager.changeWindowDirection(window.Orientation.AUTO_ROTATION_UNSPECIFIED);
+    }
+
+    /** 消费显式回竖屏标记：true 表示本次竖屏尺寸变化来自退出按钮/返回键的主动旋转 */
+    static consumeExplicitPortrait(): boolean {
+        let pending: boolean = WindowManager.explicitPortraitPending;
+        WindowManager.explicitPortraitPending = false;
+        return pending;
     }
 
     static changeWindowDirection(orientation: window.Orientation) {
@@ -208,6 +251,7 @@ export class WindowManager {
      * 不在旋转前预先改布局（setPreferredOrientation 存在延迟，先改布局会造成割裂动画）
      */
     static rotateWindowPortrait(): void {
+        WindowManager.explicitPortraitPending = true;
         WindowManager.changeWindowDirection(window.Orientation.PORTRAIT);
     }
 
