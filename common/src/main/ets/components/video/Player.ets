@@ -401,6 +401,8 @@ export struct PlayerView {
   private mBgTaskRunning: boolean = false;
   /** onPageHide 延迟判定定时器 id（区分页内跳转/应用退后台） */
   private mHideCheckTimer: number = -1;
+  /** AVSession 创建失败后的一次性重试定时器 id（-1 无） */
+  private mSessionRetryTimer: number = -1;
   /** 控制栏 3s 自动隐藏定时器 id（-1 无） */
   private mCtlAutoHideTimer: number = -1;
   /** 起播看门狗定时器 id（15s 未就绪触发超时恢复，-1 无） */
@@ -545,6 +547,9 @@ export struct PlayerView {
           }
           // 关键事件：页内跳转立即上报当前进度（播放中 pause 触发的上报同秒会被去重）
           this.reportProgress(this.mCurSec * 1000, this.player.getDuration());
+          // 页内跳转：释放本页会话，避免新视频页 createAVSession 因会话单例占用失败（6600101），
+          // 播控中心继续驱动已隐藏的旧视频；回到本页起播时 PLAY 分支 ensureAVSession 重建
+          this.destroyAVSession();
         }, 200);
         break;
       case "aboutToDisappear":
@@ -581,6 +586,10 @@ export struct PlayerView {
     if (this.mHideCheckTimer >= 0) {
       clearTimeout(this.mHideCheckTimer);
       this.mHideCheckTimer = -1;
+    }
+    if (this.mSessionRetryTimer >= 0) {
+      clearTimeout(this.mSessionRetryTimer);
+      this.mSessionRetryTimer = -1;
     }
     this.clearCtlHideTimer();
     this.clearLoadWatchdog();
@@ -746,7 +755,6 @@ export struct PlayerView {
           return;
         }
         this.mAVSession = session;
-        this.updateAVSessionMetadata();
         session.on('play', () => {
           if (!this.mDestroyed) {
             this.player.play();
@@ -781,13 +789,34 @@ export struct PlayerView {
           }
         });
         this.syncAVSessionPlaylistCommands();
-        this.updateAVPlaybackState(this.mState == IPlayStatus.PLAY);
-        session.activate().catch((err: BusinessError) => {
+        // 先激活再推元数据/播控状态：未激活时 setAVMetadata 会报 401，播控中心首帧拿不到标题
+        session.activate().then(() => {
+          if (this.mDestroyed || this.mAVSession !== session) {
+            return;
+          }
+          this.updateAVSessionMetadata();
+          this.updateAVPlaybackState(this.mState == IPlayStatus.PLAY);
+        }).catch((err: BusinessError) => {
           BLog.e('BiliPlayer activate AVSession failed: ' + err.code);
+          if (this.mDestroyed || this.mAVSession !== session) {
+            return;
+          }
+          this.updateAVSessionMetadata();
+          this.updateAVPlaybackState(this.mState == IPlayStatus.PLAY);
         });
       })
       .catch((err: BusinessError) => {
         BLog.e('BiliPlayer createAVSession failed: ' + err.code);
+        if (this.mDestroyed || this.mAVSession != null || this.mSessionRetryTimer >= 0) {
+          return;
+        }
+        // 竞态兜底：新视频页起播可能早于旧页隐藏 200ms 判定里的会话释放，一次性延迟重试
+        this.mSessionRetryTimer = setTimeout(() => {
+          this.mSessionRetryTimer = -1;
+          if (!this.mDestroyed && this.mAVSession == null) {
+            this.ensureAVSession();
+          }
+        }, 800);
       });
   }
 
@@ -846,10 +875,16 @@ export struct PlayerView {
     let metadata: avSession.AVMetadata = {
       assetId: this.epId > 0 ? 'ep_' + this.epId : this.bvid + '_' + this.cid,
       title: this.videoTitle != '' ? this.videoTitle : this.bvid,
-      artist: this.videoUpName,
-      duration: this.player.getDuration(),
-      mediaImage: this.mCoverPixelMap ?? undefined
+      artist: this.videoUpName
     };
+    // duration 为 0（起播瞬间未就绪）时不能下发，否则 setAVMetadata 报 401 参数错误
+    let duration: number = this.player.getDuration();
+    if (duration > 0) {
+      metadata.duration = duration;
+    }
+    if (this.mCoverPixelMap != null) {
+      metadata.mediaImage = this.mCoverPixelMap;
+    }
     this.mAVSession.setAVMetadata(metadata).catch((err: BusinessError) => {
       BLog.e('BiliPlayer setAVMetadata failed: ' + err.code);
     });
