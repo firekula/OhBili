@@ -11,7 +11,6 @@
  */
 
 import { DynamicRichTextNode } from '../../model/response/DynamicFeedResponse';
-import { NavHelper } from '../../utils/NavHelper';
 import { LinkOpener } from '../../utils/LinkOpener';
 import { theme } from '../../theme/ThemeManager';
 import { ReplyTextView } from '../video/ReplyTextView';
@@ -39,7 +38,7 @@ export struct DynamicTextView {
           LinkOpener.open(url, this.getUIContext());
         },
         onAt: (mid: number) => {
-          NavHelper.goUserSpace(mid);
+          LinkOpener.openUserSpace(mid, this.getUIContext());
         },
         onVideo: (bvid: string) => {
           LinkOpener.openVideoBvid(bvid, this.getUIContext());

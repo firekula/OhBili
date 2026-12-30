@@ -33,7 +33,13 @@ export class LinkOpener {
     if (bvid == null || bvid.length === 0) {
       return;
     }
-    let data: ViewData | null = await ApiManager.getInstance().requestVideoView(bvid);
+    let data: ViewData | null = null;
+    try {
+      data = await ApiManager.getInstance().requestVideoView(bvid);
+    } catch (error) {
+      let err: BusinessError = error as BusinessError;
+      BLog.e('LinkOpener requestVideoView err=' + err.code + ', msg=' + err.message);
+    }
     if (data == null) {
       ui.getPromptAction().showToast({ message: '视频信息获取失败' });
       return;
@@ -70,11 +76,7 @@ export class LinkOpener {
     }
     let mid: number = LinkOpener.parseSpaceMid(url);
     if (mid > 0) {
-      if (deviceInfo.deviceType === 'phone') {
-        NavHelper.goUserSpace(mid);
-      } else {
-        await LinkOpener.openExternal(url, ui);
-      }
+      await LinkOpener.openUserSpace(mid, ui);
       return;
     }
     if (url.startsWith('http://') || url.startsWith('https://')) {
@@ -84,18 +86,37 @@ export class LinkOpener {
     BLog.w('LinkOpener ignored url: ' + url);
   }
 
+  /** 进入用户空间：phone 应用内直达，其他设备打开网页空间页 */
+  static async openUserSpace(mid: number, ui: UIContext): Promise<void> {
+    if (mid <= 0) {
+      return;
+    }
+    if (deviceInfo.deviceType === 'phone') {
+      NavHelper.goUserSpace(mid);
+      return;
+    }
+    await LinkOpener.openExternal('https://space.bilibili.com/' + mid, ui);
+  }
+
   private static openExternal(url: string, ui: UIContext): Promise<void> {
     let ctx: common.UIAbilityContext | undefined = ui.getHostContext() as common.UIAbilityContext;
     if (ctx == undefined) {
       BLog.w('LinkOpener external skip, no host context');
       return Promise.resolve();
     }
-    return ctx.startAbility({ action: 'ohos.want.action.viewData', uri: url })
-      .then(() => {
-      })
-      .catch((err: BusinessError) => {
-        BLog.w('LinkOpener external err=' + err.code + ', msg=' + err.message);
-      });
+    let opener: Promise<void> = Promise.resolve();
+    try {
+      opener = ctx.startAbility({ action: 'ohos.want.action.viewData', uri: url })
+        .then(() => {
+        })
+        .catch((err: BusinessError) => {
+          BLog.w('LinkOpener external err=' + err.code + ', msg=' + err.message);
+        });
+    } catch (error) {
+      let err: BusinessError = error as BusinessError;
+      BLog.w('LinkOpener external sync err=' + err.code + ', msg=' + err.message);
+    }
+    return opener;
   }
 
   /** 从 URL 提取 BV 号（bilibili.com/video/BV...） */

@@ -140,7 +140,7 @@ export struct ReplyItemView {
               LinkOpener.open(url, this.getUIContext());
             },
             onAt: (mid: number) => {
-              NavHelper.goUserSpace(mid);
+              LinkOpener.openUserSpace(mid, this.getUIContext());
             },
             onVideo: (bvid: string) => {
               LinkOpener.openVideoBvid(bvid, this.getUIContext());
@@ -224,7 +224,7 @@ export struct ReplyItemView {
                       LinkOpener.open(url, this.getUIContext());
                     },
                     onAt: (mid: number) => {
-                      NavHelper.goUserSpace(mid);
+                      LinkOpener.openUserSpace(mid, this.getUIContext());
                     },
                     onVideo: (bvid: string) => {
                       LinkOpener.openVideoBvid(bvid, this.getUIContext());

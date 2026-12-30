@@ -150,8 +150,11 @@ export struct DynamicItemView {
             .width('100%')
             .textAlign(TextAlign.Start)
         }
-        if (this.opusSummaryText() !== '') {
-          DynamicTextView({ text: this.opusSummaryText() })
+        if (this.opusSummaryText() !== '' || this.opusSummaryNodes().length > 0) {
+          DynamicTextView({
+            text: this.opusSummaryText(),
+            nodes: this.opusSummaryNodes().length > 0 ? this.opusSummaryNodes() : null
+          })
             .margin({ top: 4 })
         }
         if (this.opusPics().length > 0) {
@@ -606,6 +609,16 @@ export struct DynamicItemView {
       return '';
     }
     return major.opus.summary.text ?? '';
+  }
+
+  /** opus 摘要富文本节点（表情/链接/@/BV） */
+  private opusSummaryNodes(): DynamicRichTextNode[] {
+    let major = this.major();
+    if (major == null || major.opus == null || major.opus.summary == null
+      || major.opus.summary.rich_text_nodes == null) {
+      return [];
+    }
+    return major.opus.summary.rich_text_nodes;
   }
 
   private opusPics(): MajorDrawItem[] {

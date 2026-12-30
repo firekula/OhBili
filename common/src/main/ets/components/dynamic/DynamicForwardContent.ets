@@ -116,8 +116,11 @@ export struct DynamicForwardContent {
     } else if (this.hasOrigOpus()) {
       // 原动态为新版图文
       Column() {
-        if (this.origOpusSummaryText() !== '') {
-          DynamicTextView({ text: this.origOpusSummaryText() })
+        if (this.origOpusSummaryText() !== '' || this.origOpusSummaryNodes().length > 0) {
+          DynamicTextView({
+            text: this.origOpusSummaryText(),
+            nodes: this.origOpusSummaryNodes().length > 0 ? this.origOpusSummaryNodes() : null
+          })
         }
         if (this.origOpusPics().length > 0) {
           DynamicDrawGrid({ images: this.origOpusPics() })
@@ -147,7 +150,8 @@ export struct DynamicForwardContent {
       return false;
     }
     return this.orig.major != null || (this.orig.desc != null
-      && this.orig.desc.text != null && this.orig.desc.text !== '');
+      && ((this.orig.desc.text != null && this.orig.desc.text !== '')
+        || (this.orig.desc.rich_text_nodes != null && this.orig.desc.rich_text_nodes.length > 0)));
   }
 
   private origMajor() {
@@ -182,6 +186,16 @@ export struct DynamicForwardContent {
       return '';
     }
     return major.opus.summary.text ?? '';
+  }
+
+  /** 原动态 opus 摘要富文本节点 */
+  private origOpusSummaryNodes(): DynamicRichTextNode[] {
+    let major = this.origMajor();
+    if (major == null || major.opus == null || major.opus.summary == null
+      || major.opus.summary.rich_text_nodes == null) {
+      return [];
+    }
+    return major.opus.summary.rich_text_nodes;
   }
 
   private origOpusPics(): MajorDrawItem[] {

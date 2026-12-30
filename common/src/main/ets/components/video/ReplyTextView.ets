@@ -121,6 +121,15 @@ function parseBvid(raw: string): string {
   return raw;
 }
 
+/** 抽奖/投票/商品等节点即使带 jump_url 也不做跳转（与设计非目标一致） */
+function isNonNavigableNodeType(type: string): boolean {
+  if (type == null || type.length === 0) {
+    return false;
+  }
+  let upper: string = type.toUpperCase();
+  return upper.indexOf('VOTE') >= 0 || upper.indexOf('LOTTERY') >= 0 || upper.indexOf('GOODS') >= 0;
+}
+
 /** 构造分段（统一入口，保证字段齐全） */
 function makeSegment(key: string, kind: RichSegKind, text: string, emoteUrl: string,
                      emoteBig: boolean, url: string, mid: number, bvid: string): ReplyTextSegment {
@@ -253,7 +262,8 @@ export class ReplyTextParser {
           text, emojiUrl, big, '', 0, ''));
         continue;
       }
-      let isTopic: boolean = text.length >= 2 && text.startsWith('#') && text.endsWith('#');
+      let trimmed: string = text.trim();
+      let isTopic: boolean = trimmed.length >= 2 && trimmed.startsWith('#') && trimmed.endsWith('#');
       if (!isTopic && text.startsWith('@')) {
         let midNum: number = Number(ridText);
         if (!Number.isNaN(midNum) && midNum > 0) {
@@ -273,7 +283,7 @@ export class ReplyTextParser {
           continue;
         }
       }
-      if (!isTopic && jumpUrl.length > 0) {
+      if (!isTopic && jumpUrl.length > 0 && !isNonNavigableNodeType(node.type ?? '')) {
         segments.push(makeSegment('l' + (segCount++), RichSegKind.Link,
           text.length > 0 ? text : jumpUrl, '', false, jumpUrl, 0, ''));
         continue;
