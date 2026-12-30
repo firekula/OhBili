@@ -20,6 +20,9 @@ import { UgcSeason, UgcSeasonEpisode } from './../../model/response/ViewResponse
 import { DataSourceManager } from './../../model/DataSourceManager';
 import { theme } from '../../theme/ThemeManager';
 
+/** 相关列表骨架行 id（固定数量，静态灰块占位） */
+const RELATED_SKELETON_IDS: number[] = [0, 1, 2, 3];
+
 @Component
 export struct VideoOverview {
   @Link @Watch('onVideoChanged') vInfo: BaseVideo;
@@ -88,6 +91,35 @@ export struct VideoOverview {
       .height('100%')
   }
 
+  /** 相关列表骨架行：左 50% 16:9 灰块 + 右两条灰条，对齐 PopularItemView 行高 */
+  @Builder
+  private relatedSkeletonRow() {
+    Row() {
+      Column()
+        .width('50%')
+        .aspectRatio(16 / 9)
+        .borderRadius(4)
+        .backgroundColor(theme.surfaceSoft)
+      Column({ space: 10 }) {
+        Column()
+          .width('80%')
+          .height(14)
+          .borderRadius(4)
+          .backgroundColor(theme.surfaceSoft)
+        Column()
+          .width('50%')
+          .height(12)
+          .borderRadius(4)
+          .backgroundColor(theme.divider)
+      }
+      .width('50%')
+      .alignItems(HorizontalAlign.Start)
+      .padding({ left: 12 })
+    }
+    .width('100%')
+    .margin({ top: 8, bottom: 8 })
+  }
+
   @Builder
   private getRelatedListView(onListStatus: (isListStart: boolean, isListEnd: boolean) => void) {
     List({ scroller: this.scroller }) {
@@ -119,6 +151,14 @@ export struct VideoOverview {
           }
         }
       }, item => item.bvid)
+      if (!this.mRelatedLoaded) {
+        ForEach(RELATED_SKELETON_IDS, (id: number) => {
+          ListItem() {
+            this.relatedSkeletonRow()
+          }
+          .padding({ left: 16, right: 16 })
+        }, (id: number) => 'relatedSk_' + id)
+      }
       if (this.mRelatedFailed ||
         (this.mRelatedLoaded && DataSourceManager.getRelatedSource(this.vInfo.bvid).totalCount() <= 2)) {
         ListItem() {
