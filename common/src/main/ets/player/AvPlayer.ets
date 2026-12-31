@@ -15,6 +15,7 @@ import { IPlayStatus } from './IPlayStatus';
 import media from '@ohos.multimedia.media';
 import fs from '@ohos.file.fs';
 import { BusinessError } from '@ohos.base';
+import { audio } from '@kit.AudioKit';
 import { StringUtil } from '../utils/StringUtil';
 
 let xcSeq: number = 0;
@@ -33,6 +34,8 @@ export class AvPlayer extends IPlayer {
     private initSeq: number = 0;
     /** prepared 后是否自动起播（页面隐藏时置 false，防止被覆盖时自动出声） */
     private autoPlay: boolean = true;
+    /** 是否处于系统音频焦点强制暂停中（来电/闹钟等）：仅此状态下收到 RESUME 才自动续播 */
+    private audioInterrupted: boolean = false;
     /** 播放实例标识（多视频页叠栈时保证 XComponent id 唯一） */
     private myId: string = "xcomponent_" + (xcSeq++);
     /** 本实例的 playId（原为空实现导致上层 bvid==getPlayId() 恒 false，离开页面从不停止播放） */
@@ -87,6 +90,7 @@ export class AvPlayer extends IPlayer {
         this.pendingSourceHeaders = null;
         this.pendingSourceStrategy = null;
         this.isSwitchingSource = false;
+        this.audioInterrupted = false;
         this.stopProgressTask();
         let old: media.AVPlayer | null = this.avPlayer;
         this.avPlayer = null;
@@ -118,6 +122,7 @@ export class AvPlayer extends IPlayer {
         if (this.isReleased || !this.avPlayer) {
             return;
         }
+        this.audioInterrupted = false;
         let state: string = this.avPlayer.state;
         if (state === 'released') {
             // 实例已释放（idle 分支自动 release 过），不可恢复
@@ -147,6 +152,7 @@ export class AvPlayer extends IPlayer {
         if (this.isReleased || !this.avPlayer) {
             return;
         }
+        this.audioInterrupted = false;
         let state: string = this.avPlayer.state;
         if (state === 'idle') {
             this.isSeek = false;
@@ -234,6 +240,8 @@ export class AvPlayer extends IPlayer {
         if (this.isReleased || !this.avPlayer) {
             return;
         }
+        // 显式起播（用户/上层）：清除打断续播标记，迟到的 RESUME 不得再次起播
+        this.audioInterrupted = false;
         this.avPlayer.play();
     }
 
@@ -241,6 +249,8 @@ export class AvPlayer extends IPlayer {
         if (this.isReleased || !this.avPlayer) {
             return;
         }
+        // 显式暂停（用户操作/页面隐藏）：清除打断续播标记，占用解除后不再自动继续
+        this.audioInterrupted = false;
         if (this.avPlayer.state === 'playing') {
             this.avPlayer.pause();
         }
@@ -250,6 +260,7 @@ export class AvPlayer extends IPlayer {
         if (this.isReleased || !this.avPlayer) {
             return;
         }
+        this.audioInterrupted = false;
         this.avPlayer.stop();
     }
 
@@ -258,6 +269,7 @@ export class AvPlayer extends IPlayer {
             return;
         }
         this.isReleased = true;
+        this.audioInterrupted = false;
         this.stopProgressTask();
         this.closeLocalFile();
         try {
@@ -271,6 +283,10 @@ export class AvPlayer extends IPlayer {
 
     public setAutoPlay(auto: boolean): void {
         this.autoPlay = auto;
+        if (!auto) {
+            // 页面隐藏/退出：放弃打断续播意图，隐藏页不得在占用解除后自行出声
+            this.audioInterrupted = false;
+        }
     }
 
     public seekTo(value: number) {
@@ -428,6 +444,38 @@ export class AvPlayer extends IPlayer {
             this.updateState(IPlayStatus.ERROR);
             this.avPlayer.reset(); // 调用reset重置资源，触发idle状态
         })
+        // 音频焦点中断（来电/闹钟/其他媒体抢占）：FORCE 型操作已由系统执行，应用只需同步状态；
+        // RESUME 为 SHARE 型，必须由应用自行调用 play() 续播——不监听会停在暂停态（占用解除不自动继续）
+        this.avPlayer.on('audioInterrupt', (info: audio.InterruptEvent) => {
+            if (this.isReleased || this.avPlayer !== player) {
+                return;
+            }
+            console.info(`AVPlayer audioInterrupt force=${info.forceType} hint=${info.hintType}`);
+            // 默认策略下 RESUME 为 SHARE 型；按 hint 判断以兼容个别设备的上报差异
+            if (info.hintType === audio.InterruptHint.INTERRUPT_HINT_RESUME) {
+                if (!this.audioInterrupted) {
+                    // 打断期间用户已手动暂停/切源/页面隐藏：尊重用户意图，不续播
+                    return;
+                }
+                this.audioInterrupted = false;
+                if (!this.autoPlay || this.avPlayer.state !== 'paused') {
+                    return;
+                }
+                console.info('AVPlayer audioInterrupt RESUME, resume playback');
+                this.avPlayer.play();
+                return;
+            }
+            if (info.forceType === audio.InterruptForceType.INTERRUPT_FORCE) {
+                if (info.hintType === audio.InterruptHint.INTERRUPT_HINT_PAUSE) {
+                    // 临时失去焦点（系统已暂停）：标记等待 RESUME
+                    this.audioInterrupted = true;
+                } else if (info.hintType === audio.InterruptHint.INTERRUPT_HINT_STOP) {
+                    // 永久失去焦点：后续不再有 RESUME，不自动续播
+                    this.audioInterrupted = false;
+                }
+                // DUCK/UNDUCK 音量由系统调节，无需处理
+            }
+        });
         // 状态机变化回调函数
         this.avPlayer.on('stateChange', async (state, reason) => {
             if (this.avPlayer !== player) {
