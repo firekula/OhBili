@@ -67,6 +67,18 @@ class SegmentStreamContext {
     /** 流式统计：上游首块数据到达时间戳（ms） */
     public firstByteTime: number = 0;
     public statId: number = 0;
+    /** 客户端连接已被本方关闭（空闲止损后不再重试、不再回 502） */
+    public clientClosed: boolean = false;
+    /** 空闲止损定时器句柄（-1 表示未武装） */
+    private idleTimer: number = -1;
+    /** 空闲止损回调（武装时登记，重新武装复用） */
+    private idleHandler: (() => void) | null = null;
+    /** 当前空闲止损窗口（ms） */
+    private idleMs: number = 0;
+    /** 响应头提交后的空闲止损阈值：上游连续无字节即视为卡流 */
+    public static readonly IDLE_ABORT_MS: number = 5000;
+    /** 响应头提交前的空闲止损阈值：含建连与首包等待，过短会误杀正常起播 */
+    public static readonly IDLE_PREHEAD_ABORT_MS: number = 15000;
 
     /** 响应头入队提交（队首，先于数据写出），随后接力排空队列 */
     public commitHead(headStr: string): void {
@@ -83,6 +95,7 @@ class SegmentStreamContext {
         if (this.finished) {
             return;
         }
+        this.touchIdle();
         if (this.totalBytes === 0) {
             this.firstByteTime = Date.now();
         }
@@ -99,9 +112,40 @@ class SegmentStreamContext {
         if (this.finished) {
             return;
         }
+        this.clearIdleWatch();
         this.closeAfterDrain = true;
         if (this.headCommitted) {
             this.pump();
+        }
+    }
+
+    /** 武装空闲止损：超过 timeoutMs 无上游数据即回调（数据到达时经 touchIdle 重新计时） */
+    public startIdleWatch(onIdle: () => void, timeoutMs: number): void {
+        this.idleHandler = onIdle;
+        this.idleMs = timeoutMs;
+        this.touchIdle();
+    }
+
+    /** 收到上游数据后按当前窗口重新计时 */
+    public touchIdle(): void {
+        if (this.finished || this.idleHandler == null || this.idleMs <= 0) {
+            return;
+        }
+        this.clearIdleWatch();
+        this.idleTimer = setTimeout(() => {
+            this.idleTimer = -1;
+            let handler: (() => void) | null = this.idleHandler;
+            if (handler != null) {
+                handler();
+            }
+        }, this.idleMs);
+    }
+
+    /** 撤销空闲止损定时器 */
+    public clearIdleWatch(): void {
+        if (this.idleTimer !== -1) {
+            clearTimeout(this.idleTimer);
+            this.idleTimer = -1;
         }
     }
 
@@ -157,6 +201,7 @@ class SegmentStreamContext {
             return;
         }
         this.finished = true;
+        this.clearIdleWatch();
         LocalDashServer.removeSegment(this.statId);
         this.pendingWrites = [];
         this.headBytes = null;
@@ -187,11 +232,13 @@ class SegmentStreamContext {
             return;
         }
         this.finished = true;
+        this.clearIdleWatch();
         LocalDashServer.removeSegment(this.statId);
         this.pendingWrites = [];
         this.headBytes = null;
         this.destroyUpstream();
         if (this.client != null) {
+            this.clientClosed = true;
             LocalDashServer.closeQuietly(this.client);
         }
     }
@@ -202,6 +249,7 @@ class SegmentStreamContext {
             return;
         }
         this.finished = true;
+        this.clearIdleWatch();
         LocalDashServer.removeSegment(this.statId);
         this.pendingWrites = [];
         this.headBytes = null;
@@ -214,6 +262,8 @@ class SegmentStreamContext {
             return;
         }
         this.finished = true;
+        this.clientClosed = true;
+        this.clearIdleWatch();
         LocalDashServer.removeSegment(this.statId);
         this.pendingWrites = [];
         this.headBytes = null;
@@ -222,6 +272,7 @@ class SegmentStreamContext {
 
     /** 销毁上游流式请求（取消事件订阅防泄漏） */
     public destroyUpstream(): void {
+        this.clearIdleWatch();
         let req: http.HttpRequest | null = this.upstream;
         this.upstream = null;
         if (req == null) {
@@ -281,6 +332,8 @@ export class LocalDashServer {
     private static speedBucketBytes: number[] = [0, 0, 0];
     private static activeSegments: Map<number, SegmentProgressStat> = new Map<number, SegmentProgressStat>();
     private static nextSegmentId: number = 0;
+    /** 最近一次收到上游分段字节的时间戳（ms，真实毫秒口径；0 表示无数据） */
+    private static lastByteMs: number = 0;
 
     private server: socket.TCPSocketServer | null = null;
     private boundPort: number = -1;
@@ -328,6 +381,7 @@ export class LocalDashServer {
             LocalDashServer.speedBucketBytes[slot] = 0;
         }
         LocalDashServer.speedBucketBytes[slot] += bytes;
+        LocalDashServer.lastByteMs = Date.now();
     }
 
     static removeSegment(id: number): void {
@@ -343,6 +397,11 @@ export class LocalDashServer {
             }
         }
         return Math.round(bytes / LocalDashServer.SPEED_WINDOW_SEC);
+    }
+
+    /** 最近一次收到上游分段字节的时间戳（ms）；0 表示尚无数据 */
+    public static getLastByteMs(): number {
+        return LocalDashServer.lastByteMs;
     }
 
     public static getSegmentPercent(): number {
@@ -454,6 +513,7 @@ export class LocalDashServer {
         }
         this.stopped = true;
         LocalDashServer.activeSegments.clear();
+        LocalDashServer.lastByteMs = 0;
         for (let i: number = 0; i < LocalDashServer.SPEED_BUCKET_COUNT; i++) {
             LocalDashServer.speedBucketSec[i] = -1;
             LocalDashServer.speedBucketBytes[i] = 0;
@@ -609,6 +669,27 @@ export class LocalDashServer {
     }
 
     /**
+     * 武装分段空闲止损。
+     * 未提交响应头（preHead）：窗口放宽到 15s（含建连与首包等待），到点只销毁上游并走既有重试，
+     * 客户端连接保留——提交前放弃不会产生半段污染，关连接反而会打断正常起播。
+     * 已提交响应头：5s 无字节即视为流内卡流，断连交由播放器重试。
+     */
+    private static armSegmentIdle(ctx: SegmentStreamContext, preHead: boolean): void {
+        ctx.startIdleWatch(() => {
+            if (ctx.finished) {
+                return;
+            }
+            if (ctx.headCommitted) {
+                BLog.w('LocalDashServer: segment idle abort, committed=true, bytes=' + ctx.totalBytes);
+                ctx.abortStream();
+                return;
+            }
+            BLog.w('LocalDashServer: segment idle abort before head, retry with new upstream');
+            ctx.discardForRetry();
+        }, preHead ? SegmentStreamContext.IDLE_PREHEAD_ABORT_MS : SegmentStreamContext.IDLE_ABORT_MS);
+    }
+
+    /**
      * 单次上游流式转发。返回 STREAM_DONE / STREAM_RETRY / STREAM_RETRY_COMMIT。
      * 注：netstack 在 dataEnd 之后才 resolve 响应码，故非 2xx 与超时/连接失败
      * 统一在 Promise 结束后判定；响应头在 headersReceive 事件时按内容类型提前提交。
@@ -640,6 +721,8 @@ export class LocalDashServer {
                 mediaSuspect = true;
                 return;
             }
+            // 响应头已到：切换到提交后的短窗口，此后无字节即视为流内卡流
+            LocalDashServer.armSegmentIdle(ctx, false);
             let contentLength: string = LocalDashServer.extractHeaderValue(headersJson, 'content-length');
             ctx.chunked = contentLength.length === 0;
             let declaredBytes: number = parseInt(contentLength);
@@ -668,12 +751,16 @@ export class LocalDashServer {
             if (range.length > 0) {
                 header['Range'] = range;
             }
+            LocalDashServer.armSegmentIdle(ctx, true);
             let code: number = await req.requestInStream(target, {
                 method: http.RequestMethod.GET,
                 header: header,
-                readTimeout: 30000,
+                readTimeout: 120000,
                 connectTimeout: 10000
             });
+            if (ctx.clientClosed) {
+                return LocalDashServer.STREAM_DONE;
+            }
             if (code !== 200 && code !== 206) {
                 BLog.w('LocalDashServer: upstream status ' + code + ', url=' + target.substring(0, 80));
                 if (ctx.headCommitted) {
@@ -691,6 +778,7 @@ export class LocalDashServer {
             }
             if (!ctx.headCommitted) {
                 // 响应头事件缺失兜底：此刻响应码已确认 2xx，直接补写响应头接力排空
+                LocalDashServer.armSegmentIdle(ctx, false);
                 let contentLength: string = LocalDashServer.extractHeaderValue(headersJson, 'content-length');
                 ctx.chunked = contentLength.length === 0;
                 let declaredBytes: number = parseInt(contentLength);
@@ -702,6 +790,10 @@ export class LocalDashServer {
             // 正常路径：响应头已写、数据块经串行队列即时转发；dataEnd 已/将触发收尾
             return LocalDashServer.STREAM_DONE;
         } catch (err) {
+            if (ctx.clientClosed) {
+                // 空闲止损已断开客户端：重试无意义，且不可回 502
+                return LocalDashServer.STREAM_DONE;
+            }
             // 上游连接失败/超时/中断：首字节前可重试，已写出则断连交由播放器
             let committed: boolean = ctx.headCommitted;
             if (committed) {
