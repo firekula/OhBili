@@ -1451,12 +1451,6 @@ export struct PlayerView {
           },
           onSelect: (video: BaseVideo): void => {
             router.pushUrl({ url: 'pages/Video', params: { vInfo: video } });
-          },
-          onToggleControls: (): void => {
-            this.mIsShowCtl = !this.mIsShowCtl;
-            if (this.mIsShowCtl) {
-              this.resetCtlHideTimer();
-            }
           }
         })
       }
@@ -3035,6 +3029,8 @@ export struct PlayerView {
     // 播完进入端屏时自动解除锁定：端屏需要交互（重播/推荐），
     // 避免锁定拦截层覆盖端屏导致点击全部失效
     this.mIsLocked = false;
+    // 端屏期间控制栏被端屏层压住不可交互：强制收起，避免残留死控件
+    this.mIsShowCtl = false;
     this.replayVisible = true;
     this.loadReplayRelated();
   }
@@ -4835,6 +4831,10 @@ struct PlayerControlView {
         }),
       TapGesture({ count: 1 })
         .onAction(() => {
+          // 端屏期间不唤出控制栏：端屏层盖在控制栏之上，唤出后按钮不可点（死控件）
+          if (this.replayVisible) {
+            return;
+          }
           this.mIsShowCtl = !this.mIsShowCtl;
         }),
       PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })

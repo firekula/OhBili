@@ -20,8 +20,6 @@ export struct PlayerEndPanel {
   };
   onSelect: (video: BaseVideo) => void = (video: BaseVideo): void => {
   };
-  onToggleControls: () => void = (): void => {
-  };
   @State private panelW: number = 0;
   @State private panelH: number = 0;
 
@@ -117,10 +115,6 @@ export struct PlayerEndPanel {
       .layoutWeight(1)
       .height('100%')
       .padding({ top: 10, bottom: 10, right: 10 })
-      // 列表空白区域点击 → 切换控制栏显隐（保留端屏下唤出控制栏的通道）
-      .onClick(() => {
-        this.onToggleControls();
-      })
     }
     .width('100%')
     .height('100%')
