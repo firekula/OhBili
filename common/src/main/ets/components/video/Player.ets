@@ -1436,7 +1436,17 @@ export struct PlayerView {
           aspRatio: this.aspRatio,
           cutoutPad: this.mCutoutSidePad,
           onReplay: (): void => {
+            if (!this.mNetAvailable) {
+              // 断网重播：complete 态 play() 会直接进 PLAY 并清掉起播看门狗，
+              // 画面冻结在末端帧且无任何反馈；直接收敛到重试遮罩
+              this.hideLoadIng();
+              this.mErrorRetryVisible = true;
+              this.getUIContext().getPromptAction().showToast({ message: '网络已断开，请检查网络连接' });
+              return;
+            }
             this.showLoadIng();
+            // 端屏重播同样受起播看门狗保护：弱网/服务端挂起时收敛到回退/重试
+            this.startLoadWatchdog();
             this.player.play();
           },
           onSelect: (video: BaseVideo): void => {
