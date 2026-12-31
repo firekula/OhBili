@@ -271,9 +271,16 @@ struct VideoPlayer {
         }
         this.season = data.ugc_season ?? null;
         let curStat: Stat | undefined = this.vInfo.stat;
-        if (curStat != null && curStat.reply == undefined && data.stat != null) {
+        if (data.stat != null && (curStat == null || curStat.reply == undefined)) {
           this.vInfo.stat = data.stat;
           this.replyCount = data.stat.reply ?? 0;
+        } else if (data.stat != null && curStat != null && this.isStatPlaceholder(curStat)) {
+          // 收藏/历史等入口的 vInfo 由 EmptyStat 起底（like/coin/favorite/share 恒为 0），
+          // 需用 view 完整 stat 回填互动计数；已有真实计数时不覆盖，评论数不被低值回落
+          this.vInfo.stat = data.stat;
+          if (this.replyCount <= 0) {
+            this.replyCount = data.stat.reply ?? 0;
+          }
         }
         if (this.isDescMissing() && data.desc != undefined && data.desc !== '') {
           this.vInfo.desc = data.desc;
@@ -335,6 +342,12 @@ struct VideoPlayer {
   private isDescMissing(): boolean {
     let desc: string = this.vInfo.desc ?? '';
     return desc.trim() === '';
+  }
+
+  /** 互动计数占位判定：四项均为 0 视为 EmptyStat 起底，需由 view stat 回填 */
+  private isStatPlaceholder(stat: Stat): boolean {
+    return (stat.like ?? 0) === 0 && (stat.coin ?? 0) === 0
+      && (stat.favorite ?? 0) === 0 && (stat.share ?? 0) === 0;
   }
 
   /**
