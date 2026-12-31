@@ -1,7 +1,7 @@
 # 播放器增强设计：弹幕比例缩放 / 物理音量键音量条 / 播放结束端屏
 
 日期：2026-12-23
-状态：已确认并已实现（真机 + 模拟器验证通过，2026-12-24）
+状态：已确认并已实现（真机 + 模拟器验证通过，2026-12-24；端屏交互修订见 v0.11.3，2026-12-31 真机复测通过）
 
 ## 意图与原因
 
@@ -71,13 +71,13 @@
     - 封面 16:9（`cardW × 9/16`）+ 1 行标题（12~14vp，省略号）；封面右下角时长角标。
     - 面板尺寸通过 `onAreaChange` 获取并驱动上述计算。
   - 卡片点击 → `onSelect(video)`；重播 → `onReplay()`。
-  - 容器 `hitTestBehavior(HitTestMode.Transparent)`：空白区域不拦截下层控制栏手势；卡片与重播按钮自身可点。
+  - 容器 `hitTestBehavior(HitTestMode.Transparent)`：空白区域透传触摸，卡片与重播按钮自身可点。端屏期间控制栏强制收起、单击手势在 `replayVisible` 时早退（v0.11.3）：端屏层 z 序盖在控制栏之上，唤出后按钮被遮挡成死控件，因此端屏空白点击不唤出控制栏。
 - PlayerView：
   - `@State mReplayRelated: BaseVideo[] = []`。
   - `showRePlay()` 时加载数据：读取 `DataSourceManager.getRelatedSource(this.bvid).getAllData()`，过滤 `bvid` 非 `BV` 开头（内部占位项 `VideoInfoView`/`VideoTopBar`）与空标题；若为空则 `ApiManager.requestRelated(this.bvid)` 后重读并更新。
   - 端屏替换现有 `if (this.replayVisible)` 的居中图标遮罩，接入 `PlayerEndPanel`。
   - 点击卡片：`router.pushUrl({ url: 'pages/Video', params: { vInfo: video } })`（与相关推荐列表一致）。
-  - 重播：沿用 `showLoadIng(); this.player.play();`，面板随 `replayVisible=false` 消失。
+  - 重播：沿用 `showLoadIng(); this.player.play();`，同时保持控制栏收起（`mIsShowCtl = false`，v0.11.3），面板随 `replayVisible=false` 消失；起播后单击唤出控制栏，按钮恢复可交互。
   - 切集（`onSwitchVideoChanged`）与重新起播时清空 `mReplayRelated`。
   - 面板高度使用与播放器一致的高度：`displayHeight > 0 && !mIsFullScreen ? displayHeight : mWinW / effectiveRatio()`。
 

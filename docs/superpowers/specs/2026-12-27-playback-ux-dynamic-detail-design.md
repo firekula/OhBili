@@ -1,7 +1,7 @@
 # 播放体验与动态互动增强 设计文档
 
 **Created**: 2026-12-27
-**Status**: Approved（2026-12-27）
+**Status**: Approved（2026-12-27）；v0.11.2 重播收敛修订（2026-12-31）
 **Input**: 用户反馈 6 项播放/动态体验问题（网络慢卡住无提示、无字幕、动态底栏不可点、播放页三图标配色不一致、分享格式、偶发起播卡加载）
 
 ## Overview
@@ -89,7 +89,7 @@
 ### B. PlayerView（common/components/video/Player.ets）
 
 1. 状态：`mBuffering`、`mBufferPercent`、`mLoadSlow`（>5s 提示弱网）。
-2. 起播看门狗：`initPlay/switchSource` 开始时启动 15s 定时器；PREPARED/PLAY/ERROR/DONE 清除。超时：DASH 激活且未回退 → `fallbackFromDashOnError()`；否则隐藏 loading、显示重试遮罩并 toast「加载超时，请检查网络」。
+2. 起播看门狗：`initPlay/switchSource` 开始时启动 15s 定时器；PREPARED/PLAY/ERROR/DONE 清除。超时：DASH 激活且未回退 → `fallbackFromDashOnError()`；否则隐藏 loading、显示重试遮罩并 toast「加载超时，请检查网络」。v0.11.2 起重播（`onReplay`）同样纳入看门狗；断网时重播直接收敛到重试遮罩并提示「网络已断开，请检查网络连接」（原 complete 态 `play()` 画面冻结在末端帧且无反馈）。
 3. `fetchDurlPlay`、`getBangumiPlayUrl` 补 `.catch` 收敛到重试遮罩；`requestPlayUrl` 系列用 12s 超时竞速（taskPool 可能不 settle）。
 4. UI：
    - loading 遮罩：LoadingProgress + 「加载中…」（超过 5s 追加「网络较慢，请稍候」）。
