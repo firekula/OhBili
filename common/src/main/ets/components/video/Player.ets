@@ -23,6 +23,14 @@ import { IjkPlayer } from '../../player/IjkPlayer';
 import { IPlayStatus } from '../../player/IPlayStatus';
 import { BufferingKind, BufferingUpdateCallback } from '../../player/IPlayerCallback';
 import { LocalDashServer } from '../../player/LocalDashServer';
+import {
+  GestureGuardParams,
+  resolveGestureGuardParams,
+  isEdgeBlocked,
+  isContactBlocked,
+  isDoubleTapTooFar,
+  MISTOUCH_GUARD_KEY
+} from './MistouchGuard';
 import { DashMpdBuilder, DashMpdOptions } from '../../player/DashMpdBuilder';
 import { media } from '@kit.MediaKit';
 import { audio, AVVolumePanel, AVVolumePanelParameter } from '@kit.AudioKit';
@@ -4549,6 +4557,18 @@ struct PlayerControlView {
   private mGestureStartValue: number = 1.0;
   @State mGestureHintVisible: boolean = false;
   @State mGestureHintText: string = '';
+  /** 防误触档位参数（null=关；每个触点序列开始时解析一次） */
+  private mGuardParams: GestureGuardParams | null = null;
+  /** 当前触点序列被判定为误触：整屏手势组的四个回调一律忽略 */
+  private mGestureBlocked: boolean = false;
+  /** 当前序列内已有拖动手势生效：生效后不再改判多指，避免中止正在进行的调节 */
+  private mGestureActive: boolean = false;
+  private mPrevUpX: number = -1;
+  private mPrevUpY: number = -1;
+  private mPrevUpMs: number = -1;
+  private mLastUpX: number = -1;
+  private mLastUpY: number = -1;
+  private mLastUpMs: number = -1;
   /** 系统媒体音量当前刻度（0~mSysVolumeMax；-1=未初始化，越界值会被 AVVolumePanel 丢弃不设置），
    * 绑定隐藏 AVVolumePanel：本值变化即经面板设置系统媒体音量 */
   @State mSysVolume: number = -1;
@@ -4898,42 +4918,156 @@ struct PlayerControlView {
       }
     }.width('100%')
     .height('100%')
+    // 触点序列裁决（防误触）：只记录按下点/触点数/接触面积，不消费事件
+    .onTouch((event: TouchEvent) => {
+      this.onGestureTouch(event);
+    })
     // 手势互斥组：双击播/停、单击显隐控制栏、横向拖动快进快退、
-    // 竖向拖动调节亮度（左半屏）/播放器音量（右半屏）
+    // 竖向拖动调节亮度（左半屏）/播放器音量（右半屏）；
+    // 误触序列（边缘起手/掌根大面/多指）整段作废，拖动门槛 16vp 防手滑
     .gesture(GestureGroup(GestureMode.Exclusive,
       TapGesture({ count: 2 })
         .onAction(() => {
+          if (this.mGestureBlocked) {
+            return;
+          }
+          if (!this.mIsShowCtl && this.isDoubleTapMisfire()) {
+            return;
+          }
           this.togglePlayByTap();
         }),
       TapGesture({ count: 1 })
         .onAction(() => {
+          if (this.mGestureBlocked) {
+            return;
+          }
           // 端屏期间不唤出控制栏：端屏层盖在控制栏之上，唤出后按钮不可点（死控件）
           if (this.replayVisible) {
             return;
           }
           this.mIsShowCtl = !this.mIsShowCtl;
         }),
-      PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 8 })
+      PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 16 })
         .onActionStart((event: GestureEvent) => {
+          this.mGestureActive = true;
+          if (this.mGestureBlocked) {
+            return;
+          }
           this.onPanStart(event);
         })
         .onActionUpdate((event: GestureEvent) => {
+          if (this.mGestureBlocked) {
+            return;
+          }
           this.onPanUpdate(event);
         })
         .onActionEnd((event: GestureEvent) => {
+          if (this.mGestureBlocked) {
+            return;
+          }
           this.onPanEnd(event);
         }),
-      PanGesture({ fingers: 1, direction: PanDirection.Vertical, distance: 8 })
+      PanGesture({ fingers: 1, direction: PanDirection.Vertical, distance: 16 })
         .onActionStart((event: GestureEvent) => {
+          this.mGestureActive = true;
+          if (this.mGestureBlocked) {
+            return;
+          }
           this.onVPanStart(event);
         })
         .onActionUpdate((event: GestureEvent) => {
+          if (this.mGestureBlocked) {
+            return;
+          }
           this.onVPanUpdate(event);
         })
         .onActionEnd((event: GestureEvent) => {
+          if (this.mGestureBlocked) {
+            return;
+          }
           this.onVPanEnd(event);
         })
     ))
+  }
+
+  /** 手机横屏判定（防误触只在横屏生效；本组件无窗口尺寸缓存，按屏幕朝向判） */
+  private isPhoneLandscape(): boolean {
+    let dis: display.Display = display.getDefaultDisplaySync();
+    return deviceInfo.deviceType === 'phone' && dis.width > dis.height;
+  }
+
+  /** 读取防误触档位（设置页写入 AppStorage；关/未知 → null） */
+  private gestureGuardParams(): GestureGuardParams | null {
+    let setting: string = AppStorage.get<string>(MISTOUCH_GUARD_KEY) ?? '标准';
+    return resolveGestureGuardParams(setting);
+  }
+
+  /**
+   * 触点序列裁决：手机横屏下，左右边缘起手、掌根大面接触、或拖动生效前落下多指 → 整段作废。
+   * 只记录不消费（不 return true、不 stopPropagation），控制栏按钮与进度条交互不受影响。
+   */
+  private onGestureTouch(event: TouchEvent): void {
+    if (event.type === TouchType.Down) {
+      if (event.touches.length <= 1) {
+        // 新序列：清空上一序列的裁决，按当前档位重新判定
+        this.mGestureBlocked = false;
+        this.mGestureActive = false;
+        this.mGuardParams = this.gestureGuardParams();
+        if (this.mGuardParams == null || !this.isPhoneLandscape()) {
+          return;
+        }
+        let touch: TouchObject = event.touches[0];
+        let winWvp: number = px2vp(display.getDefaultDisplaySync().width);
+        let contactW: number = touch.width ?? 0;
+        let contactH: number = touch.height ?? 0;
+        if (isEdgeBlocked(this.mGuardParams, touch.windowX, winWvp)
+          || isContactBlocked(this.mGuardParams, contactW, contactH)) {
+          this.mGestureBlocked = true;
+          BLog.i('BiliPlayer gesture blocked, x=' + Math.round(touch.windowX)
+            + ', contact=' + Math.round(contactW) + 'x' + Math.round(contactH)
+            + ', edgeDead=' + this.mGuardParams.edgeDeadVp
+            + ', contactMax=' + this.mGuardParams.contactMaxVp);
+        }
+        return;
+      }
+      // 序列内追加手指：拖动尚未生效才作废；已生效的调节让它走完，避免进度/音量跳变
+      if (!this.mGestureActive && this.mGuardParams != null && this.isPhoneLandscape()) {
+        this.mGestureBlocked = true;
+      }
+      return;
+    }
+    if (event.type === TouchType.Up) {
+      let changed: TouchObject[] = event.changedTouches;
+      if (changed.length > 0) {
+        this.mPrevUpX = this.mLastUpX;
+        this.mPrevUpY = this.mLastUpY;
+        this.mPrevUpMs = this.mLastUpMs;
+        this.mLastUpX = changed[0].windowX;
+        this.mLastUpY = changed[0].windowY;
+        this.mLastUpMs = Date.now();
+      }
+      this.mGestureActive = false;
+      return;
+    }
+    if (event.type === TouchType.Cancel) {
+      this.mGestureBlocked = false;
+      this.mGestureActive = false;
+    }
+  }
+
+  /** 双击落点校验：两次落点相距过远视为两次独立接触；仅控制栏隐藏时启用（无控件点击污染落点记录） */
+  private isDoubleTapMisfire(): boolean {
+    let params: GestureGuardParams | null = this.mGuardParams;
+    if (params == null || !this.isPhoneLandscape()) {
+      return false;
+    }
+    if (this.mLastUpMs < 0 || this.mPrevUpMs < 0) {
+      return false;
+    }
+    if (this.mLastUpMs - this.mPrevUpMs > 500) {
+      return false;
+    }
+    return isDoubleTapTooFar(params, this.mPrevUpX, this.mPrevUpY, this.mLastUpX, this.mLastUpY);
   }
 
   // 双击切换播放/暂停
