@@ -229,3 +229,10 @@ git push origin main
   - 横持状态打开竖屏视频：会先进横屏全屏再被策略拉回竖屏全屏（约 1 帧级过程），最终状态正确。
   - 番剧回归：真机入口全部「会员」无法起播，改为源码级确认（rotationPolicyEnabled 默认 false，Player 在番剧页不做任何方向调用）；构建 phone+tablet 通过。
   - 切歌专项（横屏全屏切竖屏视频）：未单独构造样本，逻辑由 aspRatio 回调统一驱动（与竖屏视频门禁同路径）。
+
+### 评审修复（2026-12-31）
+
+- `bab1809`：方向策略仅当前可见页生效（mActive 守卫 onWindowSizeChange/OnSizeChange 的策略调用与显式退出标记消费；onPageShow 恢复本页策略），修复栈内隐藏 PlayerView 抢 consume 标记导致全屏→相关视频→返回 场景被拽回横屏。
+- `b97ea71` 之前已含：rotationPolicyEnabled 仅 phone Video 传 true，番剧/平板零方向调用。
+- 评审采纳：竖屏分支只有显式退出才打断竖屏全屏（`aspRatio>=1 || explicitExit`），平板保持原行为（`|| !rotationPolicyEnabled`）；`rotationPolicyEnabled` 改为 @Prop。
+- 复审后真机回归：横持进全屏、竖持退全屏往返正常。
