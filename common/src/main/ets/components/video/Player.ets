@@ -411,6 +411,8 @@ export struct PlayerView {
   private mCoverUrl: string = '';
   private mCachedMs: number = 0;
   private mAVStatePushMs: number = 0;
+  /** 弹幕漂移守护采样节流时间戳 */
+  private mLastDanmakuGuardMs: number = 0;
   /** audioPlayback 长时任务运行中 */
   private mBgTaskRunning: boolean = false;
   /** onPageHide 延迟判定定时器 id（区分页内跳转/应用退后台） */
@@ -529,6 +531,10 @@ export struct PlayerView {
               this.mErrorRetryVisible = true;
             });
           }
+        }
+        if (this.mState == IPlayStatus.PLAY) {
+          // 锁屏/后台期间系统冻结会让弹幕墙钟计时在解冻后追补，回前台重新对齐到视频进度
+          this.alignDanmakuToVideo('pageshow');
         }
         break;
       case "onPageHide":
@@ -3008,19 +3014,71 @@ export struct PlayerView {
    * 避免重载期间弹幕继续推进造成的重复/时间轴漂移；无挂起点按暂停位置恢复
    */
   private resumeDanmakuAfterSourceSwitch(): void {
-    if (this.mDanmakuResumeAtMs < 0) {
+    if (this.mDanmakuResumeAtMs >= 0) {
+      if (!this.mDanmakuModel.isPrepared()) {
+        // 弹幕分段仍在拉取：保留挂起点，待 prepared() 回调按位置起播
+        return;
+      }
+      let offset: number = this.mDanmakuResumeAtMs - (this.danmakuPn - 1) * DANMAKU_TIME;
+      if (offset < 0) {
+        offset = 0;
+      }
+      this.mDanmakuResumeAtMs = -1;
+      this.mDanmakuModel.start(offset);
+      return;
+    }
+    // 普通恢复：按视频当前进度对齐起播。库 resume() 内部有 100~400ms 延迟重试链，
+    // 每次暂停恢复会让弹幕累计滞后约 1s；直接 start(offset) 一次定位到位。
+    // PLAY 回调瞬间 avplayer 位置可能仍是旧值（重播/换源后），延迟一拍再读真实进度
+    if (this.mDanmakuModel.isPrepared()) {
+      this.alignDanmakuSoon('play');
+    } else {
+      // 弹幕数据/视图尚未就绪：交给库内部重试，prepared() 回调会再按进度对齐
       this.mDanmakuModel.resume();
+    }
+  }
+
+  /** 延迟一拍对齐弹幕（等 avplayer 位置刷新，避免重播瞬间读到陈旧进度） */
+  private alignDanmakuSoon(reason: string): void {
+    setTimeout(() => {
+      if (this.mDestroyed) {
+        return;
+      }
+      this.alignDanmakuToVideo(reason);
+    }, 250);
+  }
+
+  /**
+   * 将弹幕时间轴锚定到视频当前进度（应用侧漂移守护）。
+   * 弹幕引擎按墙钟计时，锁屏/进程冻结/缓冲/起播延迟都会使两者漂移；
+   * 跨分段时交给 danmakuPn @Watch 重新拉取，prepared() 回调会再次对齐。
+   */
+  private alignDanmakuToVideo(reason: string): void {
+    if (this.mDestroyed || this.mDanmakuModel == null || !this.mDanmakuModel.isPrepared()) {
       return;
     }
-    if (!this.mDanmakuModel.isPrepared()) {
-      // 弹幕分段仍在拉取：保留挂起点，待 prepared() 回调按位置起播
+    if (this.mState != IPlayStatus.PLAY) {
+      // 仅播放态对齐；暂停/拖动/换源期间各自的路径已处理
       return;
     }
-    let offset: number = this.mDanmakuResumeAtMs - (this.danmakuPn - 1) * DANMAKU_TIME;
+    if (this.mDanmakuResumeAtMs >= 0) {
+      // 换源挂起点优先，由 resumeDanmakuAfterSourceSwitch 处理
+      return;
+    }
+    let videoMs: number = this.player.getCurrentTime();
+    if (isNaN(videoMs) || videoMs < 0) {
+      return;
+    }
+    let pn: number = Math.floor(videoMs / DANMAKU_TIME) + 1;
+    if (pn !== this.danmakuPn) {
+      this.danmakuPn = pn;
+      return;
+    }
+    let offset: number = videoMs - (this.danmakuPn - 1) * DANMAKU_TIME;
     if (offset < 0) {
       offset = 0;
     }
-    this.mDanmakuResumeAtMs = -1;
+    BLog.i('BiliPlayer danmaku align reason=' + reason + ', offset=' + Math.floor(offset));
     this.mDanmakuModel.start(offset);
   }
 
@@ -3298,6 +3356,17 @@ export struct PlayerView {
           // 历史进度心跳：15s 间隔触发上报（<5s/片尾抑制与同秒去重在 reportProgress 内）；
           // 回退跳转（curSec < 上报秒）也触发一次，重置计窗防心跳长时间静默
           thisClass.mCurSec = Math.floor(current / 1000);
+          let syncNow: number = Date.now();
+          if (syncNow - thisClass.mLastDanmakuGuardMs >= 3000) {
+            thisClass.mLastDanmakuGuardMs = syncNow;
+            let dmAbs: number = thisClass.mDanmakuModel.getCurrentTime() + (thisClass.danmakuPn - 1) * DANMAKU_TIME;
+            if (thisClass.mState == IPlayStatus.PLAY && !thisClass.mBuffering
+              && thisClass.mDanmakuResumeAtMs < 0 && !thisClass.mDanmakuModel.isPaused()
+              && !isNaN(dmAbs) && Math.abs(dmAbs - current) > 3000) {
+              // 漂移守护（锁屏冻结/恢复延迟/倍速等兜底）：超过 3s 直接按视频进度重锚
+              thisClass.alignDanmakuToVideo('drift');
+            }
+          }
           let nowMs: number = Date.now();
           if (nowMs - thisClass.mAVStatePushMs >= 1000) {
             thisClass.mAVStatePushMs = nowMs;
@@ -3337,10 +3406,16 @@ export struct PlayerView {
           thisClass.mBuffering = true;
           thisClass.mStallTicks = 0;
           thisClass.startBufferTicker();
+          // 缓冲停滞：视频时间冻结，弹幕墙钟仍在走，先冻结弹幕防漂移
+          thisClass.mDanmakuModel.pause();
         } else if (kind == BufferingKind.END) {
           thisClass.mBuffering = false;
           if (!thisClass.loadingVisible) {
             thisClass.stopBufferTicker();
+          }
+          if (thisClass.mState == IPlayStatus.PLAY) {
+            // 缓冲结束按视频进度重新对齐起播（停滞期间可能已冻结数秒）
+            thisClass.alignDanmakuToVideo('bufferend');
           }
         } else if (kind == BufferingKind.PERCENT) {
           thisClass.mBufferPercent = value;
@@ -3494,7 +3569,8 @@ export struct PlayerView {
               that.mDanmakuResumeAtMs = -1;
               that.mDanmakuModel.start(offset);
             } else {
-              that.mDanmakuModel.start();
+              // 首次加载/分段切换完成：按视频当前进度起播（避免分段从 0 起播造成超前/重复）
+              that.alignDanmakuToVideo('prepared');
             }
           }
         }
