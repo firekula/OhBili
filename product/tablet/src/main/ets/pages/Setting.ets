@@ -33,6 +33,7 @@ struct Setting {
   @StorageLink('pagePlayOver') pagePlayOver: string = '1';
   @StorageLink('videoQuality') videoQuality: string = '1080P';
   @StorageLink('playSpeed') playSpeed: string = '1.0X';
+  @StorageLink('ohBiliMistouchGuard') mistouchGuard: string = '标准';
 
   private danmuOpacityArr: string[] = ['50%', '60%', '70%', '80%', '90%', '100%']
   private danmuRenderStyleArr: string[] = ['描边', '投影']
@@ -40,6 +41,7 @@ struct Setting {
   private danmuColorArr: string[] = DANMAKU_COLOR_OPTIONS;
   private videoQualityArr: string[] = ['4K超清', '1080P高码率', '1080P', '720P', '480P', '360P']
   private playSpeedArr: string[] = ['2.0X', '1.5X', '1.25X', '1.0X', '0.75X', '0.5X']
+  private mistouchGuardArr: string[] = ['关', '标准', '严格']
 
   private pageNavStack: NavPathStack = new NavPathStack();
 
@@ -218,6 +220,8 @@ struct Setting {
       SettingTextItem({ title: "偏好画质", value: $videoQuality, arr: this.videoQualityArr })
       this.ItemDivider()
       SettingTextItem({ title: "播放速度", value: $playSpeed, arr: this.playSpeedArr })
+      this.ItemDivider()
+      SettingTextItem({ title: "横屏防误触", value: $mistouchGuard, arr: this.mistouchGuardArr })
     }.borderRadius(18)
     .padding({ left: 16, right: 16 })
     .margin({ top: 24 })

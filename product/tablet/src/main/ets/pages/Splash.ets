@@ -87,6 +87,7 @@ function storageInit() {
   PersistentStorage.PersistProp('pagePlayOver', '1');
   PersistentStorage.PersistProp('videoQuality', '1080P');
   PersistentStorage.PersistProp('playSpeed', '1.0X');
+  PersistentStorage.PersistProp('ohBiliMistouchGuard', '标准');
 
   PersistentStorage.PersistProp('appLogDebug', '0');
   PersistentStorage.PersistProp('appUuid', 'undefined');

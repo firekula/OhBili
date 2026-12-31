@@ -112,6 +112,7 @@ function storageInit() {
   PersistentStorage.PersistProp('pagePlayOver', '1');
   PersistentStorage.PersistProp('videoQuality', '1080P');
   PersistentStorage.PersistProp('playSpeed', '1.0X');
+  PersistentStorage.PersistProp('ohBiliMistouchGuard', '标准');
   // 播放器内选择的清晰度档位（qn，0=未指定走默认链路），跨启动记忆
   PersistentStorage.PersistProp('ohBiliPlayQn', 0);
 

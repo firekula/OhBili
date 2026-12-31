@@ -37,6 +37,7 @@ struct Setting {
   @StorageLink('pagePlayOver') pagePlayOver: string = '1';
   @StorageLink('videoQuality') videoQuality: string = '1080P';
   @StorageLink('playSpeed') playSpeed: string = '1.0X';
+  @StorageLink('ohBiliMistouchGuard') mistouchGuard: string = '标准';
   @StorageLink('ohBiliColorMode') @Watch('onColorModeChange') colorMode: string = '跟随系统';
   @State currentSkinName: string = this.skinNameOf(ThemeManager.currentSkinId());
 
@@ -47,6 +48,7 @@ struct Setting {
   private videoQualityArr: string[] = ['4K超清', '1080P高码率', '1080P', '720P', '480P', '360P']
   // 播放速度：系统 AvPlayer 仅支持 0.75/1.0/1.25/1.75/2.0 五档
   private playSpeedArr: string[] = ['2.0X', '1.75X', '1.25X', '1.0X', '0.75X']
+  private mistouchGuardArr: string[] = ['关', '标准', '严格']
   private colorModeArr: string[] = ['跟随系统', '浅色', '深色']
 
   onColorModeChange() {
@@ -276,6 +278,8 @@ struct Setting {
       SettingTextItem({ title: "偏好画质", value: $videoQuality, arr: this.videoQualityArr })
       this.ItemDivider()
       SettingTextItem({ title: "播放速度", value: $playSpeed, arr: this.playSpeedArr })
+      this.ItemDivider()
+      SettingTextItem({ title: "横屏防误触", value: $mistouchGuard, arr: this.mistouchGuardArr })
     }.borderRadius(18)
     .padding({ left: 16, right: 16 })
     .margin({ top: 24 })
