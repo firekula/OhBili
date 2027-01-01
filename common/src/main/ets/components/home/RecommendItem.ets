@@ -23,21 +23,97 @@ import { WatchLaterItem, WatchLaterOwner, WatchLaterResult } from './../../model
 import { theme } from '../../theme/ThemeManager'
 import { SpatialMaterial } from '../../spatial/SpatialMaterial'
 
-/** 稍后再看列表刷新 TTL：卡片首现与三点图标点击共用，避免高频请求 */
+/** 稍后再看列表刷新 TTL：仅用于卡片首现预取；菜单打开时强制刷新（在途请求去重） */
 const WATCH_LATER_REFRESH_TTL_MS: number = 20000;
+/** 本地加入/移除覆盖的有效期：期间菜单与列表以本地结果为准，避免刷新快照晚到回滚 */
+const WATCH_LATER_OVERRIDE_TTL_MS: number = 15000;
 let watchLaterLastFetchMs: number = 0;
 let watchLaterLoading: boolean = false;
 
+/** 最近一次本地加入/移除的覆盖记录（bvid -> 结果），刷新成功后回放 */
+interface WatchLaterLocalOverride {
+  inList: boolean;
+  at: number;
+  item?: WatchLaterItem;
+}
+
+let watchLaterOverrides: Map<string, WatchLaterLocalOverride> = new Map();
+
+/** 在数据源中按 bvid 查找下标，未找到返回 -1 */
+function findWatchLaterIndex(bvid: string): number {
+  if (bvid === '') {
+    return -1;
+  }
+  let items: WatchLaterItem[] = DataSourceManager.getWatchLaterSource().getAllData();
+  for (let i = 0; i < items.length; i++) {
+    if (items[i].bvid === bvid) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/** 读取未过期的本地覆盖；过期条目顺手清理，无覆盖返回 undefined */
+function getWatchLaterOverride(bvid: string): boolean | undefined {
+  let entry: WatchLaterLocalOverride | undefined = watchLaterOverrides.get(bvid);
+  if (entry == undefined) {
+    return undefined;
+  }
+  if (Date.now() - entry.at > WATCH_LATER_OVERRIDE_TTL_MS) {
+    watchLaterOverrides.delete(bvid);
+    return undefined;
+  }
+  return entry.inList;
+}
+
+/** 记录本地加入/移除结果，供菜单判断与刷新快照回放 */
+function markWatchLaterOverride(bvid: string, inList: boolean, item?: WatchLaterItem): void {
+  if (bvid === '') {
+    return;
+  }
+  let entry: WatchLaterLocalOverride = { inList: inList, at: Date.now() };
+  if (item != undefined) {
+    entry.item = item;
+  }
+  watchLaterOverrides.set(bvid, entry);
+}
+
+/** 将未过期覆盖回放到数据源：加入快照丢失时补回，移除后快照残留时删除 */
+function applyWatchLaterOverrides(): void {
+  let now: number = Date.now();
+  let expired: string[] = [];
+  watchLaterOverrides.forEach((entry: WatchLaterLocalOverride, bvid: string) => {
+    if (now - entry.at > WATCH_LATER_OVERRIDE_TTL_MS) {
+      expired.push(bvid);
+      return;
+    }
+    let index: number = findWatchLaterIndex(bvid);
+    if (entry.inList) {
+      if (index < 0 && entry.item != undefined) {
+        DataSourceManager.getWatchLaterSource().pushData(entry.item);
+      }
+    } else if (index >= 0) {
+      DataSourceManager.getWatchLaterSource().deleteData(index);
+    }
+  });
+  for (let i = 0; i < expired.length; i++) {
+    watchLaterOverrides.delete(expired[i]);
+  }
+}
+
 /**
- * 已登录且距上次拉取超过 TTL 时后台刷新稍后再看列表，
- * 保证卡片菜单能按最新列表显示「稍后再看 / 从稍后再看移除」（失败静默，下次再试）。
+ * 已登录时拉取稍后再看列表：force=false 走 TTL（卡片首现批量预取用），
+ * force=true 忽略 TTL（菜单打开时调用，保证文案尽量新鲜）；在途请求始终去重。
  */
-function ensureWatchLaterLoaded(): void {
+function ensureWatchLaterLoaded(force: boolean = false): void {
   let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
   if (!loggedIn) {
     return;
   }
-  if (watchLaterLoading || Date.now() - watchLaterLastFetchMs < WATCH_LATER_REFRESH_TTL_MS) {
+  if (watchLaterLoading) {
+    return;
+  }
+  if (!force && Date.now() - watchLaterLastFetchMs < WATCH_LATER_REFRESH_TTL_MS) {
     return;
   }
   watchLaterLoading = true;
@@ -45,6 +121,7 @@ function ensureWatchLaterLoaded(): void {
     watchLaterLoading = false;
     if (result.success) {
       watchLaterLastFetchMs = Date.now();
+      applyWatchLaterOverrides();
     }
   }).catch(() => {
     watchLaterLoading = false;
@@ -74,7 +151,13 @@ export struct RecommendItemView {
       .onClick(() => {
         this.goVideo()
       })
-      .bindContextMenu(this.DislikeMenuBuilder(), ResponseType.LongPress, { systemMaterial: SpatialMaterial.menu() })
+      .bindContextMenu(this.DislikeMenuBuilder(), ResponseType.LongPress, {
+        systemMaterial: SpatialMaterial.menu(),
+        onAppear: () => {
+          // 菜单打开期间先用缓存即时出文案，同时后台强制刷新，下次打开即为最新状态
+          ensureWatchLaterLoaded(true);
+        }
+      })
       .borderRadius(4)
       .backgroundColor(theme.surface)
       .shadow({radius: 3, color: theme.mask})
@@ -169,10 +252,15 @@ export struct RecommendItemView {
           .margin({ left: 4, right: 12 })
           .onClick(() => {
             // 消费点击，避免冒泡到卡片 onClick 触发跳转；菜单由 bindMenu 弹出。
-            // 顺带按 TTL 刷新稍后再看列表，使菜单文案反映最新加入/移除状态
-            ensureWatchLaterLoaded();
+            // 先发起强制刷新，菜单打开时按缓存即时出文案，刷新结果供下次打开使用
+            ensureWatchLaterLoaded(true);
           })
-          .bindMenu(this.DislikeMenuBuilder(), { systemMaterial: SpatialMaterial.menu() })
+          .bindMenu(this.DislikeMenuBuilder(), {
+            systemMaterial: SpatialMaterial.menu(),
+            onAppear: () => {
+              ensureWatchLaterLoaded(true);
+            }
+          })
       }
     }
     .width('100%')
@@ -201,20 +289,19 @@ export struct RecommendItemView {
   }
 
   /**
-   * 当前视频是否已在稍后再看（共享数据源快照；菜单每次打开重建，文案随之刷新）
+   * 当前视频是否已在稍后再看：本地覆盖优先（刚加入/移除的结果），其次共享数据源快照；
+   * 菜单每次打开重建，文案随之刷新
    */
   private isInWatchLater(): boolean {
     let bvid: string = this.item.bvid ?? '';
     if (bvid === '') {
       return false;
     }
-    let items: WatchLaterItem[] = DataSourceManager.getWatchLaterSource().getAllData();
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].bvid === bvid) {
-        return true;
-      }
+    let override: boolean | undefined = getWatchLaterOverride(bvid);
+    if (override != undefined) {
+      return override;
     }
-    return false;
+    return findWatchLaterIndex(bvid) >= 0;
   }
 
   /**
@@ -272,7 +359,12 @@ export struct RecommendItemView {
    * 稍后再看页返回时会静默刷新，本地占位条目只用于过渡。
    */
   private appendWatchLaterLocal(aid: number): void {
-    if (this.isInWatchLater()) {
+    let bvid: string = this.item.bvid ?? '';
+    if (bvid === '') {
+      return;
+    }
+    if (findWatchLaterIndex(bvid) >= 0) {
+      markWatchLaterOverride(bvid, true);
       return;
     }
     let owner: WatchLaterOwner = {};
@@ -292,6 +384,7 @@ export struct RecommendItemView {
       add_dt: Math.floor(Date.now() / 1000)
     };
     DataSourceManager.getWatchLaterSource().pushData(watchLaterItem);
+    markWatchLaterOverride(bvid, true, watchLaterItem);
   }
 
   /**
@@ -299,14 +392,14 @@ export struct RecommendItemView {
    */
   private removeWatchLaterLocal(): void {
     let bvid: string = this.item.bvid ?? '';
-    let source = DataSourceManager.getWatchLaterSource();
-    let items: WatchLaterItem[] = source.getAllData();
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].bvid === bvid) {
-        source.deleteData(i);
-        return;
-      }
+    if (bvid === '') {
+      return;
     }
+    let index: number = findWatchLaterIndex(bvid);
+    if (index >= 0) {
+      DataSourceManager.getWatchLaterSource().deleteData(index);
+    }
+    markWatchLaterOverride(bvid, false);
   }
 
   private showToast(message: string): void {
