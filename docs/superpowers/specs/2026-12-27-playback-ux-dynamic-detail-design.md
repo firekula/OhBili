@@ -156,3 +156,4 @@
 - 字幕入口最终放在播放器三点菜单「字幕选择」，未做控制栏「字幕」胶囊：手机竖屏控制行宽度不足以稳定容纳胶囊，菜单行右侧直接展示当前语言/「本视频暂无字幕」。
 - 动态点赞接口实现为 `x/dynamic/feed/dyn/thumb`（原设计稿写 `x/dynamic/feed/dyn/like`，以实际接口为准），参数为 `dyn_id_str` + `up=1/0` + csrf。
 - 字幕语言偏好为会话级记忆：仅存 AppStorage `ohBiliSubtitleLang`，同一次运行内跨视频生效，重启应用不保留（未接 Preferences/PersistentStorage）。
+- D 节图标统一在 v0.9.0 只解决了「颜色」：`colorFilter` 能把固有色统一到 textPrimary/brandPrimary，但「稍后再看」「缓存」当时仍是细描边 SVG（2px 空心表盘 + 发丝箭头），细线抗锯齿后在同等色调下观感偏灰偏轻，与左侧实心 PNG（赞/踩/币/藏/分享，字形墨量 52%–70%）不是一种风格。v0.11.7 将两者替换为同规格实心 66px PNG（实心表盘挖空指针、粗杆下载箭头 + 托盘），canvas 与字面尺寸对齐其余五个，染色仍走同一 `colorFilter`；真机逐格取均值为 `#D6`–`#DC`，选中态 brandPrimary 染色同样生效（详见 v0.11.7 变更记录）。
