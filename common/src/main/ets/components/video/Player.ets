@@ -435,24 +435,64 @@ export struct PlayerView {
   private mLoadSlowTimer: number = -1;
   private mBufferTicker: number = -1;
   @State mStallTicks: number = 0;
+  /** 卡流自动恢复中（遮罩文案「正在重连…」与 8s 超时兜底） */
+  @State mStallRecovering: boolean = false;
+  /** 最近一次观测到播放进展的时间戳（ms） */
+  private mProgressMs: number = 0;
+  /** 当前卡流 episode 是否已用掉唯一一次自动恢复 */
+  private mStallRecoveredOnce: boolean = false;
+  /** 卡流 episode 是否已成立（无进展 ≥3s），供网络恢复联动与配额判定 */
+  private mStallEpisodeActive: boolean = false;
+  /** 自动恢复发起时间戳（ms） */
+  private mStallRecoverAtMs: number = 0;
+  /** 健康推进计窗起点（ms，0=未计窗） */
+  private mHealthySinceMs: number = 0;
+  /** 非 DASH 源的上次位置快照（ms，位置驱动口径） */
+  private mLastTickPosMs: number = 0;
   private mNetConn: connection.NetConnection | null = null;
+  /** 断网开始时间戳（ms，0=当前在线）：网络恢复时判定遮罩是否由本次断网引起 */
+  private mNetDownAtMs: number = 0;
+  /** 最近一次重试遮罩亮起时间戳（ms） */
+  private mLastErrorMaskAtMs: number = 0;
   private mNetAvailableCb: (data: connection.NetHandle) => void = (data: connection.NetHandle) => {
     if (this.mDestroyed) {
       return;
     }
+    let wasDown: boolean = !this.mNetAvailable;
     this.mNetAvailable = true;
+    let downAt: number = this.mNetDownAtMs;
+    this.mNetDownAtMs = 0;
+    if (wasDown && this.mStallEpisodeActive) {
+      // 断网期间不消耗自动恢复配额，网络恢复时补一次
+      this.mStallRecoveredOnce = false;
+      this.mProgressMs = Date.now();
+      this.recoverFromStall('net-available');
+      return;
+    }
+    if (wasDown && downAt > 0 && this.mActive && this.mErrorRetryVisible
+      && this.mLastErrorMaskAtMs >= downAt - 3000) {
+      // 断网窗口内亮起的重试遮罩（DASH 硬错误/取流失败走不到卡流 episode）：联网后自动恢复一次
+      BLog.w('BiliPlayer auto retry on net restore, bvid=' + this.bvid);
+      this.retryFromError();
+    }
   };
   private mNetLostCb: (data: connection.NetHandle) => void = (data: connection.NetHandle) => {
     if (this.mDestroyed) {
       return;
     }
     this.mNetAvailable = false;
+    if (this.mNetDownAtMs === 0) {
+      this.mNetDownAtMs = Date.now();
+    }
   };
   private mNetUnavailableCb: () => void = () => {
     if (this.mDestroyed) {
       return;
     }
     this.mNetAvailable = false;
+    if (this.mNetDownAtMs === 0) {
+      this.mNetDownAtMs = Date.now();
+    }
   };
   /** 三点菜单/清晰度弹层打开中：打开时控制栏不自动隐藏 */
   private mSheetOpen: boolean = false;
@@ -479,7 +519,7 @@ export struct PlayerView {
   /** DASH 本地代理基址（如 http://127.0.0.1:34567）：切换清晰度重建 MPD 时复用，代理不重启 */
   private mDashProxyBase: string = '';
   /** 播放错误重试遮罩（ERROR 且 durl 自动回退不可用/已用尽时展示，点击全链路重试） */
-  @State mErrorRetryVisible: boolean = false;
+  @State @Watch('onErrorRetryVisibleChanged') mErrorRetryVisible: boolean = false;
   /** 充电专属提示遮罩（playurl 业务码 62002/消息含"充电"判定命中；不进 durl 回退） */
   @State mElecExclusiveVisible: boolean = false;
   /** 充电专属提示按登录态分支文案（判定命中时快照登录态） */
@@ -703,6 +743,13 @@ export struct PlayerView {
       this.clearCtlHideTimer();
     } else if (this.mIsShowCtl) {
       this.resetCtlHideTimer();
+    }
+  }
+
+  /** 重试遮罩亮起时间快照：网络恢复联动据此判定遮罩是否由本次断网引起 */
+  onErrorRetryVisibleChanged(): void {
+    if (this.mErrorRetryVisible) {
+      this.mLastErrorMaskAtMs = Date.now();
     }
   }
 
@@ -1482,7 +1529,7 @@ export struct PlayerView {
             .onClick(() => {
               this.retryFromError();
             })
-          Text('播放出错，点击重试')
+          Text(this.errorRetryText())
             .fontSize(14)
             .fontColor('#FFFFFF')
             .onClick(() => {
@@ -1537,7 +1584,7 @@ export struct PlayerView {
           Text('加载中…')
             .fontSize(13)
             .fontColor('#FFFFFF')
-          if (this.mLoadSlow) {
+          if (this.mLoadSlow || this.mStallRecovering) {
             Text('网络较慢，请稍候')
               .fontSize(12)
               .fontColor('#B3FFFFFF')
@@ -2489,22 +2536,26 @@ export struct PlayerView {
    * error→reset→idle→release，重建为唯一恢复路径）→ getPlayUrl 全链路重跑
    * （DASH 会话 MPD/白名单刷新、playurl 新时效地址）；续播位置沿用最近心跳秒快照。
    */
-  private retryFromError(): void {
+  private retryFromError(resumeSec?: number): void {
     // 仅拦页面销毁；mPlayContext 空不拦截：XComponent onLoad 只在首个视频页实例
     // 触发一次（组件复用架构），后续实例恒为 null，而 AvPlayer.initPlay 不依赖
     // context（播放链路已验证可正常工作），此前的空守卫会静默吞掉重试点击
     if (this.mDestroyed) {
       return;
     }
+    let manual: boolean = resumeSec === undefined || resumeSec <= 0;
     BLog.i('BiliPlayer retryFromError bvid=' + this.bvid + ', cid=' + this.cid
-      + ', resumeSec=' + this.mCurSec);
+      + ', resumeSec=' + (manual ? this.mCurSec : resumeSec) + ', manual=' + manual);
+    if (manual) {
+      this.resetStallEpisode();
+    }
     this.mErrorRetryVisible = false;
     this.mElecExclusiveVisible = false;
     this.mDashFallbackUsed = false;
     this.mFallbackInFlight = false;
     this.mDanmakuResumeAtMs = -1;
     // ERROR 后播放器 currentTime 不可靠，用最近 onTimeUpdate 秒快照续播（0=从头播）
-    this.startAt = this.mCurSec;
+    this.startAt = manual ? this.mCurSec : resumeSec as number;
     this.showLoadIng();
     this.player.initPlay(this.mPlayContext).then(_ => {
       if (this.mDestroyed) {
@@ -2608,6 +2659,7 @@ export struct PlayerView {
 
   /** 记忆播放位置 + 弹幕分段对齐后带请求头切换数据源（切清晰度共用） */
   private switchSourceResume(curMs: number): void {
+    this.resetStallEpisode();
     // 换源同样走 prepare：重启起播看门狗，弱网停滞时收敛到回退/重试
     this.startLoadWatchdog();
     // 关键事件：清晰度/解码重建切换前立即上报当前位置（换源后位置续接，上报不丢段）
@@ -2911,6 +2963,39 @@ export struct PlayerView {
     this.mSegmentPercent = -1;
   }
 
+  /**
+   * 无进展毫秒数（真实毫秒口径）：
+   * 本地文件恒为 0（不参与卡流判定）；DASH 取代理最近字节时间戳；
+   * durl 用播放位置前进与否推算（位置不动即无进展）。
+   */
+  private stallIdleMs(): number {
+    if (this.localPath != '') {
+      return 0;
+    }
+    if (this.mDashActive) {
+      let last: number = LocalDashServer.getLastByteMs();
+      if (last === 0) {
+        return 0;
+      }
+      return Math.max(0, Date.now() - last);
+    }
+    let pos: number = this.player.getCurrentTime();
+    if (isNaN(pos)) {
+      pos = 0;
+    }
+    if (this.mProgressMs === 0) {
+      this.mProgressMs = Date.now();
+      this.mLastTickPosMs = pos;
+      return 0;
+    }
+    if (pos > this.mLastTickPosMs) {
+      this.mLastTickPosMs = pos;
+      this.mProgressMs = Date.now();
+      return 0;
+    }
+    return Math.max(0, Date.now() - this.mProgressMs);
+  }
+
   private onBufferTick(): void {
     if (this.mDestroyed || (!this.mBuffering && !this.loadingVisible)) {
       this.stopBufferTicker();
@@ -2919,19 +3004,111 @@ export struct PlayerView {
     let speed: number = LocalDashServer.getSpeedBps();
     this.mBufferSpeedBps = speed;
     this.mSegmentPercent = LocalDashServer.getSegmentPercent();
-    if (speed > 0) {
+    let idle: number = this.stallIdleMs();
+    if (idle === 0) {
+      this.mProgressMs = Date.now();
       this.mStallTicks = 0;
-    } else if (this.dashStatsVisible()) {
-      this.mStallTicks++;
+      this.mStallRecovering = false;
+      this.noteHealthyProgress();
+      return;
     }
+    this.mHealthySinceMs = 0;
+    this.mStallTicks = Math.ceil(idle / 1000);
+    if (idle >= 3000) {
+      this.mStallEpisodeActive = true;
+    }
+    if (idle >= 6000 && this.mStallEpisodeActive && this.stallGuardArmed()) {
+      if (!this.mNetAvailable) {
+        // 断网期不烧配额：等 netAvailable 联动
+      } else if (!this.mStallRecoveredOnce && !this.mStallRecovering) {
+        this.recoverFromStall('idle');
+      } else if (this.mStallRecoveredOnce && !this.mStallRecovering && !this.mErrorRetryVisible) {
+        // 配额已用尽：直接给出重试入口，不再第二次自动恢复
+        this.hideLoadIng();
+        this.mErrorRetryVisible = true;
+      }
+    }
+    if (this.mStallRecovering && Date.now() - this.mStallRecoverAtMs >= 8000) {
+      this.mStallRecovering = false;
+      this.hideLoadIng();
+      this.mErrorRetryVisible = true;
+    }
+  }
+
+  /** 卡流看门狗仅对已起播的视频生效（起播阶段走既有 5s/15s 看门狗） */
+  private stallGuardArmed(): boolean {
+    return this.mCurSec > 0 || this.startAt > 0;
+  }
+
+  /** 健康推进：起播/恢复后连续推进满 10s 复位 episode，允许下一轮再自动恢复一次 */
+  private noteHealthyProgress(): void {
+    if (this.mDestroyed) {
+      return;
+    }
+    let now: number = Date.now();
+    if (this.mHealthySinceMs === 0) {
+      this.mHealthySinceMs = now;
+      return;
+    }
+    if (this.mStallEpisodeActive && now - this.mHealthySinceMs >= 10000) {
+      this.mStallEpisodeActive = false;
+      this.mStallRecoveredOnce = false;
+      this.mStallRecovering = false;
+      this.mHealthySinceMs = 0;
+    }
+  }
+
+  /** 复位卡流 episode（用户主动重试/换源/切清晰度后，给下一轮一次新的自动恢复机会） */
+  private resetStallEpisode(): void {
+    this.mStallEpisodeActive = false;
+    this.mStallRecoveredOnce = false;
+    this.mStallRecovering = false;
+    this.mProgressMs = Date.now();
+    this.mHealthySinceMs = 0;
+    this.mLastTickPosMs = 0;
+  }
+
+  /**
+   * 卡流自动恢复：每个 episode 最多一次，续播位置沿用当前播放位置（不可用则最近秒快照），
+   * 走全链路重试（重建 AvPlayer + 重新取流，刷新 CDN 时效地址）。
+   */
+  private recoverFromStall(reason: string): void {
+    if (this.mDestroyed || !this.mNetAvailable || this.mStallRecoveredOnce) {
+      return;
+    }
+    let posMs: number = this.player.getCurrentTime();
+    let resumeSec: number = (isNaN(posMs) || posMs <= 0) ? this.mCurSec : posMs / 1000.0;
+    if (resumeSec < 0) {
+      resumeSec = 0;
+    }
+    this.mStallRecoveredOnce = true;
+    this.mStallRecovering = true;
+    this.mStallRecoverAtMs = Date.now();
+    BLog.w('BiliPlayer stall recover reason=' + reason + ', resumeSec=' + resumeSec
+      + ', idleMs=' + this.stallIdleMs() + ', bvid=' + this.bvid);
+    this.retryFromError(resumeSec);
+  }
+
+  /** 全屏重试遮罩文案：断网/卡流如实提示，其余错误沿用通用文案 */
+  private errorRetryText(): string {
+    if (!this.mNetAvailable) {
+      return '网络已断开，点击重试';
+    }
+    if (this.dashStatsVisible() && this.mStallTicks >= 3) {
+      return '网络无响应，点击重试';
+    }
+    return '播放出错，点击重试';
   }
 
   private bufferStatusText(): string {
     if (!this.mNetAvailable) {
       return '网络已断开，等待重连';
     }
-    if (this.dashStatsVisible() && this.mStallTicks >= 3) {
+    if (this.mStallRecovering) {
       return '网络无响应，正在重连…';
+    }
+    if (this.dashStatsVisible() && this.mStallTicks >= 3) {
+      return '网络无响应';
     }
     let text: string = '缓冲中 ' + Math.round(this.mBufferPercent) + '%';
     if (this.dashStatsVisible() && this.mBufferSpeedBps > 0) {
@@ -3364,6 +3541,7 @@ export struct PlayerView {
           // 历史进度心跳：15s 间隔触发上报（<5s/片尾抑制与同秒去重在 reportProgress 内）；
           // 回退跳转（curSec < 上报秒）也触发一次，重置计窗防心跳长时间静默
           thisClass.mCurSec = Math.floor(current / 1000);
+          thisClass.noteHealthyProgress();
           let syncNow: number = Date.now();
           if (syncNow - thisClass.mLastDanmakuGuardMs >= 3000) {
             thisClass.mLastDanmakuGuardMs = syncNow;
