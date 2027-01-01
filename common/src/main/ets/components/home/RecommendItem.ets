@@ -16,8 +16,40 @@ import { ImageKnifeComponent, ImageKnifeOption, ScaleType,
 import { BaseVideo } from './../../model/response/Response'
 import { BLog } from './../../utils/BLog'
 import { StringUtil } from './../../utils/StringUtil'
+import { ApiManager } from './../../network/ApiManager'
+import { DataSourceManager } from './../../model/DataSourceManager'
+import { NavHelper } from './../../utils/NavHelper'
+import { WatchLaterItem, WatchLaterOwner, WatchLaterResult } from './../../model/response/WatchLaterResponse'
 import { theme } from '../../theme/ThemeManager'
 import { SpatialMaterial } from '../../spatial/SpatialMaterial'
+
+/** 稍后再看列表刷新 TTL：卡片首现与三点图标点击共用，避免高频请求 */
+const WATCH_LATER_REFRESH_TTL_MS: number = 20000;
+let watchLaterLastFetchMs: number = 0;
+let watchLaterLoading: boolean = false;
+
+/**
+ * 已登录且距上次拉取超过 TTL 时后台刷新稍后再看列表，
+ * 保证卡片菜单能按最新列表显示「稍后再看 / 从稍后再看移除」（失败静默，下次再试）。
+ */
+function ensureWatchLaterLoaded(): void {
+  let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+  if (!loggedIn) {
+    return;
+  }
+  if (watchLaterLoading || Date.now() - watchLaterLastFetchMs < WATCH_LATER_REFRESH_TTL_MS) {
+    return;
+  }
+  watchLaterLoading = true;
+  ApiManager.getInstance().requestWatchLater().then((result: WatchLaterResult) => {
+    watchLaterLoading = false;
+    if (result.success) {
+      watchLaterLastFetchMs = Date.now();
+    }
+  }).catch(() => {
+    watchLaterLoading = false;
+  });
+}
 
 @Component
 export struct RecommendItemView {
@@ -29,6 +61,10 @@ export struct RecommendItemView {
   private onDislike: (item: BaseVideo) => void = () => {}
   /** 长按菜单：不看该 UP 的视频（隐藏该 UP 全部视频） */
   private onDislikeUp: (item: BaseVideo) => void = () => {}
+
+  aboutToAppear(): void {
+    ensureWatchLaterLoaded();
+  }
 
   build() {
     if (this.showDislikeMenu) {
@@ -132,7 +168,9 @@ export struct RecommendItemView {
           .fillColor(theme.textFaint)
           .margin({ left: 4, right: 12 })
           .onClick(() => {
-            // 空实现消费点击，避免冒泡到卡片 onClick 触发跳转；菜单由 bindMenu 弹出
+            // 消费点击，避免冒泡到卡片 onClick 触发跳转；菜单由 bindMenu 弹出。
+            // 顺带按 TTL 刷新稍后再看列表，使菜单文案反映最新加入/移除状态
+            ensureWatchLaterLoaded();
           })
           .bindMenu(this.DislikeMenuBuilder(), { systemMaterial: SpatialMaterial.menu() })
       }
@@ -143,6 +181,10 @@ export struct RecommendItemView {
   @Builder
   DislikeMenuBuilder() {
     Menu() {
+      MenuItem({ content: this.isInWatchLater() ? '从稍后再看移除' : '稍后再看' })
+        .onClick(() => {
+          this.toggleWatchLater();
+        })
       MenuItem({ content: '不感兴趣' })
         .onClick(() => {
           if (this.onDislike != null) {
@@ -155,6 +197,122 @@ export struct RecommendItemView {
             this.onDislikeUp(this.item)
           }
         })
+    }
+  }
+
+  /**
+   * 当前视频是否已在稍后再看（共享数据源快照；菜单每次打开重建，文案随之刷新）
+   */
+  private isInWatchLater(): boolean {
+    let bvid: string = this.item.bvid ?? '';
+    if (bvid === '') {
+      return false;
+    }
+    let items: WatchLaterItem[] = DataSourceManager.getWatchLaterSource().getAllData();
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].bvid === bvid) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 解析卡片条目的 aid：推荐接口无 aid 字段，缺失时由 bvid 离线推导（与云端 dislike 上报同法）
+   */
+  private resolveCardAid(): number {
+    let aid: number = this.item.aid ?? 0;
+    if (aid > 0) {
+      return aid;
+    }
+    return StringUtil.bv2av(this.item.bvid ?? '');
+  }
+
+  /**
+   * 稍后再看点击：未登录引导登录；已登录按当前列表状态加入/移除切换（与播放页操作行一致）
+   */
+  private toggleWatchLater(): void {
+    let loggedIn: boolean = AppStorage.get<boolean>('isOhBiliLoggedIn') ?? false;
+    if (!loggedIn) {
+      NavHelper.goLogin();
+      return;
+    }
+    let aid: number = this.resolveCardAid();
+    if (aid <= 0) {
+      this.showToast('视频信息获取失败，请重试');
+      return;
+    }
+    if (this.isInWatchLater()) {
+      ApiManager.getInstance().removeWatchLater(aid).then((ok: boolean) => {
+        if (ok) {
+          this.removeWatchLaterLocal();
+          this.showToast('已从稍后再看移除');
+        } else {
+          this.showToast('移除失败，请重试');
+        }
+      }).catch(() => {
+        this.showToast('移除失败，请重试');
+      });
+      return;
+    }
+    ApiManager.getInstance().addWatchLater(aid).then((ok: boolean) => {
+      if (ok) {
+        this.appendWatchLaterLocal(aid);
+        this.showToast('已加入稍后再看');
+      } else {
+        this.showToast('加入稍后再看失败，请重试');
+      }
+    }).catch(() => {
+      this.showToast('加入稍后再看失败，请重试');
+    });
+  }
+
+  /**
+   * 加入成功后同步本地数据源（按 bvid 去重），再次打开菜单即显示「从稍后再看移除」；
+   * 稍后再看页返回时会静默刷新，本地占位条目只用于过渡。
+   */
+  private appendWatchLaterLocal(aid: number): void {
+    if (this.isInWatchLater()) {
+      return;
+    }
+    let owner: WatchLaterOwner = {};
+    if (this.item.owner != null) {
+      owner.mid = this.item.owner.mid;
+      owner.name = this.item.owner.name;
+      owner.face = this.item.owner.face;
+    }
+    let watchLaterItem: WatchLaterItem = {
+      aid: aid,
+      bvid: this.item.bvid,
+      cid: this.item.cid,
+      pic: this.item.pic,
+      title: this.item.title,
+      pubdate: this.item.pubdate,
+      owner: owner,
+      add_dt: Math.floor(Date.now() / 1000)
+    };
+    DataSourceManager.getWatchLaterSource().pushData(watchLaterItem);
+  }
+
+  /**
+   * 移除成功后同步本地数据源；列表未加载或无该条目时直接返回，避免越界删除
+   */
+  private removeWatchLaterLocal(): void {
+    let bvid: string = this.item.bvid ?? '';
+    let source = DataSourceManager.getWatchLaterSource();
+    let items: WatchLaterItem[] = source.getAllData();
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].bvid === bvid) {
+        source.deleteData(i);
+        return;
+      }
+    }
+  }
+
+  private showToast(message: string): void {
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: message });
+    } catch (error) {
     }
   }
 
