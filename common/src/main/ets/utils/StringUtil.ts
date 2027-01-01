@@ -113,12 +113,12 @@ export class StringUtil {
      * BV 号转 av 号（bvid → aid）：B 站标准 58 进制混淆算法，离线推导。
      * 供推荐流等响应缺失 aid 字段时兜底（推荐流 item 仅有 bvid，云端 dislike
      * 上报需 av 号作 id）。非法输入返回 0。
-     * 算法实证：BV17x411w7KC→av170001、BV1xx411c7mD→av2（PiliPlus 同款）
+     * 算法实证：BV17x411w7KC→av170001、BV1xx411c7mD→av2、BV1s91fzgEr1→av117864505809623
      */
     public static bv2av(bvid: string): number {
         const ALPHABET = 'FcwAPNKTMug3GV5Lj7EJnHpWsx4tb8haYeviqBz6rkCy12mUSDQX9RdoZf';
         const XOR_CODE = 23442827791579;
-        const MASK_CODE = 2251799813685247;
+        const MASK_BOUND = 2251799813685248;
         if (bvid == null || bvid.length < 12) {
             return 0;
         }
@@ -137,7 +137,20 @@ export class StringUtil {
             }
             tmp = tmp * 58 + idx;
         }
-        return (tmp & MASK_CODE) ^ XOR_CODE;
+        // JS 位运算按 32 位截断，大 aid（超过 2^31）会算错；改用取模与逐位异或还原
+        let a: number = tmp % MASK_BOUND;
+        let b: number = XOR_CODE;
+        let result: number = 0;
+        let bit: number = 1;
+        while (a > 0 || b > 0) {
+            if ((a % 2) !== (b % 2)) {
+                result += bit;
+            }
+            a = Math.floor(a / 2);
+            b = Math.floor(b / 2);
+            bit *= 2;
+        }
+        return result;
     }
 
     public static timeStampToAgoDate(timeStamp: number): string {
