@@ -14,8 +14,7 @@ import { ApiManager } from '@ohos/common'
 import { RecommendItem, BaseVideo } from '@ohos/common';
 import { DataSourceManager } from '@ohos/common';
 import { RecommendItemView } from '@ohos/common';
-import { SpatialLayout, StringUtil } from '@ohos/common';
-import { PullToRefresh } from '@ohos/pulltorefresh';
+import { SpatialLayout, StringUtil, PullToRefresh } from '@ohos/common';
 import promptAction from '@ohos.promptAction';
 
 /**

@@ -10,7 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-import { PullToRefresh, PullToRefreshOpt } from '@ohos/pulltorefresh'
+import { PullToRefresh, PullToRefreshOpt } from '../widget/PullToRefresh'
 import { VideoInfoView } from './VideoRelated';
 import { VideoTopBar } from './VideoTopBar';
 import { SeasonCard } from './SeasonCard';

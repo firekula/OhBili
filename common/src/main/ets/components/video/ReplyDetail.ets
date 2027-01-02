@@ -10,7 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-import { PullToRefresh, PullToRefreshOpt } from '@ohos/pulltorefresh';
+import { PullToRefresh, PullToRefreshOpt } from '../widget/PullToRefresh';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { BaseVideo } from './../../model/response/Response';
 import { DataSourceManager } from './../../model/DataSourceManager';
@@ -20,6 +20,9 @@ import { ApiManager } from './../../network/ApiManager';
 import { BLog } from './../../utils/BLog';
 import { theme } from '../../theme/ThemeManager';
 import { ReplyPage } from './../../model/response/ReplyDetailResponse';
+
+/** 下拉刷新进入阈值（vp）：手势净下移超过该值才允许库进入下拉刷新，过滤按压抖动 */
+const REPLY_DETAIL_PULL_ENTER_THRESHOLD: number = 10;
 
 @Component
 export struct ReplyDetailView {
@@ -41,6 +44,17 @@ export struct ReplyDetailView {
   @State replyTarget: ReplyItem = null;
   /** 回复发送中 */
   @State isSending: boolean = false;
+  /** 本次手势起点 Y（Touch Down 记录）：净下移量用于刷新入口判定 */
+  private gestureStartY: number = 0;
+
+  private isListAtTop(): boolean {
+    try {
+      let offset = this.scroller.currentOffset();
+      return offset == null || Math.round(offset.yOffset) <= 0;
+    } catch (err) {
+      return false;
+    }
+  }
 
   aboutToAppear() {
     this.isLoading = true;
@@ -218,6 +232,18 @@ export struct ReplyDetailView {
         }.layoutWeight(1)
       }
     }.width('100%').height('100%')
+    .onTouch((event: TouchEvent) => {
+      // 动态维护库的刷新开关：先上滑再折返下拉时，回顶前的折返段不得计入刷新拉动
+      if (event.type === TouchType.Down) {
+        this.gestureStartY = event.touches[0].y;
+        this.refreshOpt.enableRefresh = false;
+      } else if (event.type === TouchType.Move) {
+        this.refreshOpt.enableRefresh = this.isListAtTop()
+          && (event.touches[0].y - this.gestureStartY) > REPLY_DETAIL_PULL_ENTER_THRESHOLD;
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.refreshOpt.enableRefresh = true;
+      }
+    })
   }
 
   /** 是否可发送：有内容、非发送中 */
@@ -491,7 +517,8 @@ export struct ReplyDetailView {
     .edgeEffect(EdgeEffect.None)
     .scrollBar(BarState.Off)
     .onScrollIndex((start, end) => {
-      onListStatus(start == 0,
+      // 首个可见项为 0 不代表已回顶（首项部分可见时 offset 仍 >0），须同时回顶才放行
+      onListStatus(start == 0 && this.isListAtTop(),
         end == DataSourceManager.getReplyDetailSource().totalCount() - 1)
     })
   }

@@ -10,7 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-import { PullToRefresh, PullToRefreshOpt } from '@ohos/pulltorefresh'
+import { PullToRefresh, PullToRefreshOpt } from '../widget/PullToRefresh'
 import { pasteboard } from '@kit.BasicServicesKit';
 import { ApiManager } from './../../network/ApiManager';
 import { BLog } from './../../utils/BLog';
@@ -22,6 +22,9 @@ import { theme } from '../../theme/ThemeManager';
 
 /** 评论列表骨架行 id（固定数量，静态灰块占位） */
 const REPLY_SKELETON_IDS: number[] = [0, 1, 2, 3];
+
+/** 下拉刷新进入阈值（vp）：手势净下移超过该值才允许库进入下拉刷新，过滤按压抖动 */
+const REPLY_PULL_ENTER_THRESHOLD: number = 10;
 
 @Component
 export struct VideoReply {
@@ -49,6 +52,30 @@ export struct VideoReply {
   @State replyTarget: ReplyItem | null = null;
   /** 评论发送中 */
   @State isSending: boolean = false;
+  /** 本次手势起点 Y（Touch Down 记录）：净下移量用于刷新入口判定 */
+  private gestureStartY: number = 0;
+
+  private isListAtTop(): boolean {
+    try {
+      let offset = this.scroller.currentOffset();
+      return offset == null || Math.round(offset.yOffset) <= 0;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  /**
+   * 动态维护库的刷新开关（每次 Move 重新求值）。
+   * 库仅在 FREE 态按"列表 offset==0 && 下拉增量>0 && enableRefresh"进入下拉刷新，
+   * 进入 IS_PULL_DOWN 后不再校验位置；因此必须保证"外层页面(视频头)与评论列表
+   * 都已回顶、且手势净下移超过阈值"时开关才为 true。先上滑再折返下拉时，
+   * 折返段先由外层 Scroll/列表自身消费滚动，回顶前开关保持 false，
+   * 只有回顶后的继续下拉才会计入刷新，避免未回顶就出现刷新拉动。
+   */
+  private updateRefreshGate(currentY: number): void {
+    this.refreshOpt.enableRefresh = this.headerExpanded && this.isListAtTop()
+      && (currentY - this.gestureStartY) > REPLY_PULL_ENTER_THRESHOLD;
+  }
 
   aboutToAppear() {
     this.refreshOpt.enableRefresh = this.headerExpanded;
@@ -149,8 +176,14 @@ export struct VideoReply {
     .background(theme.surface)
     .onTouch((event: TouchEvent) => {
       if (event.type === TouchType.Down) {
-        // 锁存本次手势的刷新资格：视频未完全展开时只展开，不刷新
-        this.refreshOpt.enableRefresh = this.headerExpanded;
+        this.gestureStartY = event.touches[0].y;
+        // 先关开关，Move 中按"外层+列表回顶且净下移超阈值"再放开：
+        // 一次手势内先上滑后折返下拉时，回顶前的折返段不得计入刷新拉动
+        this.refreshOpt.enableRefresh = false;
+      } else if (event.type === TouchType.Move) {
+        this.updateRefreshGate(event.touches[0].y);
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.refreshOpt.enableRefresh = true;
       }
     })
   }
@@ -528,7 +561,9 @@ export struct VideoReply {
     .edgeEffect(EdgeEffect.None)
     .scrollBar(BarState.Off)
     .onScrollIndex((start, end) => {
-      onListStatus(start == 0,
+      // 库用 isListStart 做刷新入口短路：首个可见项为 0 不代表已回顶
+      // （首项部分可见时 offset 仍 >0），必须同时回顶才放行，避免提前进入刷新
+      onListStatus(start == 0 && this.isListAtTop(),
         end == DataSourceManager.getReplySource(AppStorage.Get('bvid')).totalCount() - 1)
     })
   }

@@ -10,7 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-import { PullToRefresh, PullToRefreshOpt, PullToRefreshConfigurator } from '@ohos/pulltorefresh'
+import { PullToRefresh, PullToRefreshOpt, PullToRefreshConfigurator } from '../widget/PullToRefresh'
 
 @Component
 export struct HomePullToRefresh {

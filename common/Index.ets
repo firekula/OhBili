@@ -112,6 +112,8 @@ export { UserHeadView } from './src/main/ets/components/mine/UserHead'
 export { UserStateView } from './src/main/ets/components/mine/UserState'
 
 export { HomePullToRefresh } from './src/main/ets/components/home/HomePullToRefresh'
+export { PullToRefresh } from './src/main/ets/components/widget/PullToRefresh'
+export { PullToRefreshOpt, PullToRefreshConfigurator } from './src/main/ets/components/widget/PullToRefreshConfigurator'
 export { HomeQuickActions, HomeQuickActionBridge } from './src/main/ets/components/home/HomeQuickActions'
 export { PopularItemView } from './src/main/ets/components/home/PopularItem'
 export { RecommendItemView } from './src/main/ets/components/home/RecommendItem'

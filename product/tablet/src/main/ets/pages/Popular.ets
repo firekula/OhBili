@@ -13,8 +13,7 @@
 import { ApiManager } from '@ohos/common';
 import { PopularItem } from '@ohos/common';
 import { DataSourceManager } from '@ohos/common';
-import { PopularItemView, SpatialLayout } from '@ohos/common';
-import { PullToRefresh } from '@ohos/pulltorefresh';
+import { PopularItemView, SpatialLayout, PullToRefresh } from '@ohos/common';
 
 @Component
 export struct PopularView {
